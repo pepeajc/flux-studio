@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi>=0.165,<0.166",
+    "psutil>=7.2,<8",
     "pydantic-settings>=2.16,<3",
     "uvicorn[standard]>=0.55,<0.56",
 ]
@@ -16,6 +17,7 @@ dev = [
     "mypy>=2.4",
     "pytest>=9.2",
     "ruff>=0.17",
+    "types-psutil>=7.2.2.20261122",
 ]
 
 [build-system]

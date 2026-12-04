@@ -1,43 +1,77 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
+
+import AppRail from '@/components/layout/AppRail.vue'
+import EngineStatus from '@/components/layout/EngineStatus.vue'
+import { useModelsStore } from '@/stores/models'
+import { useSystemStore } from '@/stores/system'
+
+const route = useRoute()
+const system = useSystemStore()
+const models = useModelsStore()
+
+const title = computed(() => (route.meta.title as string | undefined) ?? 'Flux Studio')
+
+onMounted(() => {
+  system.startHealthPolling()
+  void models.load()
+})
+
+// When the API comes back after being down, retry what failed while it was unreachable.
+watch(
+  () => system.health.status,
+  (status, previous) => {
+    if (status === 'success' && previous !== 'success') void models.reloadIfFailed()
+  },
+)
+onUnmounted(() => system.stopHealthPolling())
 </script>
 
 <template>
-  <header class="topbar">
-    <span class="brand">Flux Studio</span>
-    <nav>
-      <RouterLink to="/diagnostics">Diagnóstico</RouterLink>
-    </nav>
-  </header>
-
-  <main class="content">
-    <RouterView />
-  </main>
+  <div class="shell">
+    <AppRail />
+    <header class="topbar">
+      <h1>{{ title }}</h1>
+      <EngineStatus />
+    </header>
+    <main class="content">
+      <RouterView />
+    </main>
+  </div>
 </template>
 
 <style scoped>
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail-width) 1fr;
+  grid-template-rows: var(--topbar-height) 1fr;
+  grid-template-areas:
+    'rail topbar'
+    'rail content';
+  /* Tool layout: rail and top bar stay put, only the content area scrolls. */
+  height: 100vh;
+  height: 100dvh;
+}
+
+.shell > :first-child {
+  grid-area: rail;
+}
+
 .topbar {
+  grid-area: topbar;
   display: flex;
   align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-3) var(--space-6);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.brand {
-  font-weight: 600;
-}
-
-nav a {
-  color: var(--color-muted);
-  text-decoration: none;
-}
-
-nav a.router-link-active {
-  color: var(--color-text);
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .content {
-  padding: var(--space-6);
+  grid-area: content;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-5);
 }
 </style>

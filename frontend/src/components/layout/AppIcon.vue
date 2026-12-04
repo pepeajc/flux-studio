@@ -1,0 +1,41 @@
+<script setup lang="ts">
+export type IconName = 'editor' | 'history' | 'models' | 'settings'
+
+defineProps<{ name: IconName }>()
+</script>
+
+<!-- 20×20 line icons, stroke uses currentColor. -->
+<template>
+  <svg
+    class="app-icon"
+    viewBox="0 0 20 20"
+    width="20"
+    height="20"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <template v-if="name === 'editor'">
+      <rect x="3" y="3" width="14" height="14" rx="1.5" />
+      <path d="m3 13 4-4 3 3 2-2 5 5" />
+      <circle cx="13" cy="7" r="1.25" />
+    </template>
+    <template v-else-if="name === 'history'">
+      <path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6" />
+      <path d="M3 3.5v3h3" />
+      <path d="M10 6.5V10l2.5 1.5" />
+    </template>
+    <template v-else-if="name === 'models'">
+      <path d="m10 2.5 6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" />
+      <path d="M3.5 6.25 10 10l6.5-3.75M10 10v7.5" />
+    </template>
+    <template v-else>
+      <path d="M4 5.5h7M15 5.5h1M4 14.5h1M9 14.5h7" />
+      <circle cx="13" cy="5.5" r="2" />
+      <circle cx="7" cy="14.5" r="2" />
+    </template>
+  </svg>
+</template>

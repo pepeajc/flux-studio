@@ -57,3 +57,16 @@ describe('api.getHealth', () => {
     await expect(api.getHealth()).rejects.toMatchObject({ kind: 'parse' })
   })
 })
+
+describe('api endpoints', () => {
+  it.each([
+    ['getSystemResources', '/system/resources'],
+    ['getModels', '/models'],
+  ] as const)('%s calls %s', async (method, path) => {
+    const fetchSpy = mockFetch(async () => Response.json({}))
+
+    await api[method]()
+
+    expect(fetchSpy).toHaveBeenCalledWith(`${apiBaseUrl}${path}`, expect.any(Object))
+  })
+})
