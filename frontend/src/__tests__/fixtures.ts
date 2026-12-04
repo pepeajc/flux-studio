@@ -4,7 +4,14 @@ import {
   type GenerationResult,
   type JobProgress,
 } from '@/services/generation'
-import type { HealthResponse, ModelInfo, SystemResourcesResponse } from '@/types/api'
+import type {
+  AssetInfo,
+  GenerationResponse,
+  HealthResponse,
+  JobResponse,
+  ModelInfo,
+  SystemResourcesResponse,
+} from '@/types/api'
 
 export const GIB = 1024 ** 3
 
@@ -83,7 +90,9 @@ export function scriptedEngine() {
     emit: (p: JobProgress) => onProgress(p),
     succeed: (overrides: Partial<GenerationResult> = {}) =>
       settle?.resolve({
-        image: new Blob(['result'], { type: 'image/png' }),
+        generationId: 'gen-1',
+        imageUrl: 'http://api.test/assets/out-1',
+        downloadUrl: 'http://api.test/assets/out-1?download=true',
         engineId: 'scripted',
         engineName: 'Motor de prueba',
         simulated: true,
@@ -94,4 +103,46 @@ export function scriptedEngine() {
     fail: (error: unknown) => settle?.reject(error),
   }
   return engine
+}
+
+export function jobFixture(overrides: Partial<JobResponse> = {}): JobResponse {
+  return {
+    id: 'job-1',
+    status: 'queued',
+    step: null,
+    total_steps: null,
+    error: null,
+    created_at: '2026-12-04T10:00:00+00:00',
+    started_at: null,
+    finished_at: null,
+    ...overrides,
+  }
+}
+
+const inputAsset: AssetInfo = {
+  id: 'in-1',
+  mime_type: 'image/png',
+  width: 1200,
+  height: 800,
+  size_bytes: 1000,
+  filename: 'foto.png',
+}
+
+export function generationFixture(overrides: Partial<GenerationResponse> = {}): GenerationResponse {
+  return {
+    id: 'gen-1',
+    prompt: 'cambia el cielo',
+    model_preference: 'auto',
+    parameters: { seed: 7, steps: 4, guidance: 3.5 },
+    seed_used: null,
+    engine: null,
+    duration_ms: null,
+    created_at: '2026-12-04T10:00:00+00:00',
+    job: jobFixture(),
+    input: inputAsset,
+    input_thumbnail: { ...inputAsset, id: 'in-thumb-1', mime_type: 'image/webp' },
+    output: null,
+    output_thumbnail: null,
+    ...overrides,
+  }
 }

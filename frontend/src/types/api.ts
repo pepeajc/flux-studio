@@ -64,4 +64,96 @@ export interface ModelInfo {
 /** `GET /api/v1/models` — mirrors `ModelsResponse`. */
 export interface ModelsResponse {
   models: ModelInfo[]
+  /** Development-only simulated engine can run edits when no model is installed. */
+  simulated_engine_available: boolean
+}
+
+// ---- Jobs, generations, history — mirror `backend/app/schemas/jobs.py` and `domain/jobs.py`.
+
+export type JobStatus =
+  | 'queued'
+  | 'preparing'
+  | 'loading_model'
+  | 'running'
+  | 'saving'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+
+export type ServerErrorKind =
+  | 'not_installed'
+  | 'out_of_memory'
+  | 'license'
+  | 'invalid_input'
+  | 'inference'
+  | 'cancelled'
+  | 'interrupted'
+  | 'not_found'
+  | 'conflict'
+
+export interface ErrorInfo {
+  kind: ServerErrorKind
+  message: string
+}
+
+/** Body of every domain error response. */
+export interface ErrorResponse {
+  error: ErrorInfo
+}
+
+export interface JobResponse {
+  id: string
+  status: JobStatus
+  step: number | null
+  total_steps: number | null
+  error: ErrorInfo | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface GenerationParametersPayload {
+  seed: number | null
+  steps: number
+  guidance: number
+}
+
+/** Served at `GET /api/v1/assets/{id}`. */
+export interface AssetInfo {
+  id: string
+  mime_type: string
+  width: number
+  height: number
+  size_bytes: number
+  filename: string
+}
+
+export interface EngineInfo {
+  id: string
+  name: string
+  simulated: boolean
+}
+
+export interface GenerationResponse {
+  id: string
+  prompt: string
+  model_preference: 'auto' | 'quality' | 'fast'
+  parameters: GenerationParametersPayload
+  seed_used: number | null
+  engine: EngineInfo | null
+  duration_ms: number | null
+  created_at: string
+  job: JobResponse
+  input: AssetInfo
+  input_thumbnail: AssetInfo
+  output: AssetInfo | null
+  output_thumbnail: AssetInfo | null
+}
+
+/** `GET /api/v1/history`. */
+export interface HistoryPage {
+  items: GenerationResponse[]
+  total: number
+  limit: number
+  offset: number
 }

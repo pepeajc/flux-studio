@@ -1,7 +1,11 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Repository root: backend/app/core/config.py → parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -24,6 +28,30 @@ class Settings(BaseSettings):
     # Only applied in development; the API listens on localhost and is not exposed to the LAN.
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     log_level: Literal["debug", "info", "warning", "error"] = "info"
+
+    # Runtime data (images, thumbnails, SQLite). Ignored by Git.
+    storage_dir: Path = REPO_ROOT / "storage"
+
+    # Upload limits. PROVISIONAL: mirror frontend/src/modules/editor/imageInput.ts until real
+    # models are benchmarked (phases 4-5).
+    max_upload_bytes: int = 20 * 1024**2
+    max_image_side: int = 4096
+    min_image_side: int = 64
+
+    # Development-only simulated engine. None = enabled only when environment == "development".
+    enable_mock_provider: bool | None = None
+    # Multiplies the mock engine's delays; 0 makes it instant (tests).
+    mock_delay_scale: float = 1.0
+
+    @property
+    def mock_provider_enabled(self) -> bool:
+        if self.enable_mock_provider is None:
+            return self.environment == "development"
+        return self.enable_mock_provider
+
+    @property
+    def database_path(self) -> Path:
+        return self.storage_dir / "flux_studio.db"
 
 
 @lru_cache

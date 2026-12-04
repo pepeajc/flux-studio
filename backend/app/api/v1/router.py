@@ -1,8 +1,12 @@
 from fastapi import APIRouter
 
-from app.api.v1 import health, models, system
+from app.api.v1 import assets, generations, health, history, jobs, models, system
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
 api_router.include_router(system.router)
 api_router.include_router(models.router)
+api_router.include_router(generations.router)
+api_router.include_router(jobs.router)
+api_router.include_router(history.router)
+api_router.include_router(assets.router)

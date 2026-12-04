@@ -17,8 +17,11 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Estado de runtime** | Estado de un modelo en este equipo: `not_installed`, `available`, `loading`, `loaded` o `error`. |
 | **Uso previsto** (`target_capabilities`) | Para qué pretende el producto usar un modelo; solo queda confirmado cuando está verificado. |
 | **Memoria unificada** | En Apple Silicon, RAM compartida por CPU, GPU, macOS, aplicaciones y modelo. «Disponible» = estimación de psutil de lo utilizable sin swap. |
-| **Motor simulado** | Motor de solo desarrollo que recorre los estados reales de un trabajo y devuelve la imagen marcada como «Resultado simulado». Nunca entra en producción. |
-| **GenerationEngine** | Interfaz del frontend para ejecutar una edición (simulado ahora, API en la Fase 3). |
+| **Motor simulado** | Provider de solo desarrollo del backend (`MockProvider`) que recorre los estados reales de un trabajo y devuelve la imagen marcada como «Resultado simulado». |
+| **GenerationEngine** | Interfaz del frontend para ejecutar una edición; su implementación es `apiEngine` (API + SSE). |
+| **EditProvider** | Interfaz del backend que implementa cada motor (simulado; Klein y Kontext más adelante). |
+| **Interrumpida** (`interrupted`) | Edición que estaba en curso cuando se paró el backend. No se relanza sola (ADR 0006). |
+| **Miniatura** | WebP de 384 px como máximo, generado para la entrada y el resultado; se usa en el Historial. |
 | **Instrucción** (*prompt*) | Texto que describe el cambio que se quiere en la imagen. |
 | **Semilla** (*seed*) | Número que fija la aleatoriedad: con la misma semilla, instrucción y motor se repite el resultado. |
 | **Job** | Trabajo asíncrono con estado y progreso (`queued` → … → `completed`/`failed`/`cancelled`). |

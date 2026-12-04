@@ -60,3 +60,6 @@ class ModelsResponse(BaseModel):
     """Mirror of `ModelsResponse` in `frontend/src/types/api.ts`."""
 
     models: list[ModelInfo]
+    simulated_engine_available: bool = Field(
+        description="Development-only simulated engine can run edits when no model is installed."
+    )

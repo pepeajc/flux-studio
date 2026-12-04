@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import UiButton from '@/components/ui/UiButton.vue'
 import { useEditorStore } from '@/stores/editor'
-import { errorHint, formatDuration, jobStatusLabel, resultFileName } from './labels'
+import { errorHint, formatDuration, jobStatusLabel } from './labels'
 
 const editor = useEditorStore()
 
 /** Fraction done, only when the engine reports real steps (plan §8: never invent progress). */
 const stepProgress = computed(() => {
-  if (editor.job.status !== 'active') return null
+  // Steps only describe the denoising phase; later phases keep the last step but it no longer
+  // means progress.
+  if (editor.job.status !== 'active' || editor.job.progress.status !== 'running') return null
   const { step, totalSteps } = editor.job.progress
   return step !== undefined && totalSteps ? { step, totalSteps } : null
 })
-
-const downloadName = computed(() => resultFileName(editor.image?.file.name ?? 'imagen'))
 </script>
 
 <template>
@@ -45,9 +46,11 @@ const downloadName = computed(() => resultFileName(editor.image?.file.name ?? 'i
         >.
       </span>
       <span class="spacer" />
-      <a class="download" :href="editor.job.resultUrl" :download="downloadName">
-        Descargar resultado
-      </a>
+      <RouterLink class="history-link" :to="`/history/${editor.job.result.generationId}`">
+        Ver en Historial
+      </RouterLink>
+      <!-- The API sends it as an attachment with its name ("foto-editada.png"). -->
+      <a class="download" :href="editor.job.result.downloadUrl" download> Descargar resultado </a>
     </template>
 
     <template v-else-if="editor.job.status === 'failed'">
@@ -143,6 +146,15 @@ progress::-moz-progress-bar {
   to {
     transform: rotate(360deg);
   }
+}
+
+.history-link {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.history-link:hover {
+  color: var(--color-text);
 }
 
 .download {

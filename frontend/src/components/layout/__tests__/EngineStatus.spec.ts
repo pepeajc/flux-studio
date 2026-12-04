@@ -50,6 +50,7 @@ describe('EngineStatus', () => {
 
   it('names the loaded model', async () => {
     vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
       models: [modelFixture({ runtime: { status: 'loaded', detail: null } })],
     })
     await useModelsStore().load()

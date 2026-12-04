@@ -1,0 +1,63 @@
+"""Contract between the job worker and whatever edits images (plan §2: providers).
+
+Phase 3 ships only the development mock (mock.py). Real providers (Klein in phase 4, Kontext in
+phase 5) implement the same protocol, so the job manager and the API do not change.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
+
+from app.domain.jobs import ErrorKind, GenerationParameters
+
+
+class ProviderError(Exception):
+    """A failure the UI can explain. `message` says what happened; the UI adds the fix."""
+
+    def __init__(self, kind: ErrorKind, message: str) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.message = message
+
+
+class Cancelled(Exception):
+    """Raised by a provider when it notices the job was cancelled."""
+
+
+@dataclass(frozen=True, slots=True)
+class EditRequest:
+    image: bytes
+    prompt: str
+    parameters: GenerationParameters
+    seed: int
+
+
+@dataclass(frozen=True, slots=True)
+class EditResult:
+    image_png: bytes
+    width: int
+    height: int
+
+
+class ProgressReporter(Protocol):
+    async def loading_model(self) -> None: ...
+
+    async def step(self, step: int, total_steps: int) -> None: ...
+
+
+CancelCheck = Callable[[], bool]
+
+
+class EditProvider(Protocol):
+    id: str
+    name: str
+    simulated: bool
+
+    async def edit(
+        self, request: EditRequest, progress: ProgressReporter, is_cancelled: CancelCheck
+    ) -> EditResult:
+        """Runs one edit. Must check `is_cancelled` between steps and raise Cancelled.
+
+        Heavy work must not block the event loop (run it in a thread or process).
+        """
+        ...

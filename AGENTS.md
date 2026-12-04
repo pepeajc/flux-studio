@@ -8,6 +8,7 @@ Aplicación local (macOS, Apple M4 24 GB) para editar imágenes con modelos FLUX
 
 - Especificación de producto: [docs/FLUX_STUDIO_PLAN.md](docs/FLUX_STUDIO_PLAN.md)
 - **Estado actual y siguiente paso: [docs/STATUS.md](docs/STATUS.md) — léelo antes de empezar cualquier tarea.**
+- Tareas pendientes y deuda técnica: [docs/BACKLOG.md](docs/BACKLOG.md).
 - Índice de conocimiento: [docs/README.md](docs/README.md)
 
 ## Comandos
@@ -58,6 +59,7 @@ storage/, models/  Datos y pesos en runtime — ignorados por Git, nunca los ver
   - `docs/development.md` si cambia un comando, una variable de entorno o aparece un problema conocido.
   - `docs/decisions/` si se tomó una decisión con alternativas reales.
   - `docs/glossary.md` si aparece un término de dominio nuevo.
+  - `docs/BACKLOG.md` si queda algo pendiente (nueva entrada `B-NN`) o si se cierra una entrada.
 - [ ] Resumen final a la persona: archivos modificados, comandos ejecutados, resultados, bloqueos.
 
 La skill `finish-task` (`.claude/skills/finish-task/`) automatiza esta lista.

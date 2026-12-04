@@ -2,7 +2,7 @@
 
 Aplicación local para editar imágenes con modelos FLUX mediante instrucciones de texto y, más adelante, entrenar adaptadores LoRA. Pensada para Apple Silicon (referencia: M4, 24 GB).
 
-**Estado:** Fase 2 completada (editor con motor simulado). Ver [docs/STATUS.md](docs/STATUS.md).
+**Estado:** Fase 3 completada (trabajos, almacenamiento e historial). Ver [docs/STATUS.md](docs/STATUS.md).
 
 ## Arranque rápido
 

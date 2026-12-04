@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import AppIcon, { type IconName } from './AppIcon.vue'
 
@@ -9,12 +9,23 @@ const items: { to: string; label: string; icon: IconName }[] = [
   { to: '/models', label: 'Modelos', icon: 'models' },
   { to: '/settings', label: 'Ajustes', icon: 'settings' },
 ]
+
+const route = useRoute()
+/** A section stays highlighted on its sub-pages too (e.g. /history/:id). */
+const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 </script>
 
 <template>
   <nav class="rail" aria-label="Principal">
     <span class="mark" aria-hidden="true">FS</span>
-    <RouterLink v-for="item in items" :key="item.to" :to="item.to" class="item">
+    <RouterLink
+      v-for="item in items"
+      :key="item.to"
+      :to="item.to"
+      class="item"
+      :class="{ active: isActive(item.to) }"
+      :aria-current="isActive(item.to) ? 'page' : undefined"
+    >
       <AppIcon :name="item.icon" />
       <span>{{ item.label }}</span>
     </RouterLink>
@@ -59,12 +70,12 @@ const items: { to: string; label: string; icon: IconName }[] = [
   color: var(--color-text);
 }
 
-.item.router-link-active {
+.item.active {
   background: var(--color-raised);
   color: var(--color-text);
 }
 
-.item.router-link-active :deep(.app-icon) {
+.item.active :deep(.app-icon) {
   color: var(--color-accent);
 }
 </style>
