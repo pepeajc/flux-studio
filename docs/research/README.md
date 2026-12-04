@@ -1,0 +1,48 @@
+# Investigación de modelos y benchmarks
+
+Aquí se documenta todo lo que haya que **verificar** antes de integrar un modelo: variantes, licencias, compatibilidad con Apple Silicon, memoria, velocidad y calidad. Regla de oro del plan: *no inventar compatibilidad, cifras de memoria ni benchmarks*.
+
+## Reglas
+
+1. Cada afirmación lleva **fuente** (enlace a documentación oficial, model card o repositorio) y **fecha de consulta**.
+2. Lo no comprobado se marca **`[no verificado]`**. Lo medido en el M4 se marca **`[medido]`** y enlaza a su benchmark.
+3. Un archivo por modelo o tema (`kontext.md`, `klein.md`, `lora-training.md`, `runtime-mps-vs-mlx.md`). Se crea al empezar a investigar, no antes.
+4. Los benchmarks siguen el protocolo de abajo y se guardan en `docs/research/benchmarks/AAAA-MM-DD-<modelo>.md`.
+
+## Preguntas abiertas (del plan)
+
+### FAST — FLUX.2 Klein 4B (Fase 4)
+
+- [ ] Variante exacta y si admite edición guiada por imagen + instrucción.
+- [ ] Licencia y condiciones de uso de los pesos.
+- [ ] ¿Funciona en PyTorch + MPS? ¿Hay soporte MLX mantenido?
+- [ ] Memoria máxima, tiempo por imagen y calidad en el M4 a resoluciones de referencia.
+
+### QUALITY — FLUX.1 Kontext [dev] (Fase 5)
+
+- [ ] Acceso a los pesos (gated) y licencia (uso comercial / no comercial).
+- [ ] Implementaciones compatibles con Apple Silicon y su estado de mantenimiento.
+- [ ] Cuantización y offloading disponibles, y sus limitaciones reales en MPS.
+- [ ] ¿Cabe en 24 GB de memoria unificada junto con el sistema? ¿A qué resolución?
+
+### TRAINING — LoRA (Fase 6)
+
+- [ ] Herramientas y recetas vigentes por arquitectura.
+- [ ] Viabilidad de entrenar en el M4 (memoria/tiempo) frente a hacerlo en remoto.
+- [ ] Compatibilidad LoRA ↔ modelo base (arquitectura y revisión exacta).
+
+### Runtime
+
+- [ ] PyTorch + diffusers + MPS frente a MLX: soporte de operaciones, estabilidad y rendimiento con resultados reproducibles.
+- [ ] Versión de Python compatible con los wheels de ML en macOS arm64 (ver ADR 0001).
+
+## Protocolo de benchmark
+
+Cada benchmark registra:
+
+- **Equipo:** chip, memoria, versión de macOS y memoria libre al empezar.
+- **Software:** versiones de Python, torch/mlx, diffusers y del modelo (repo + revisión/commit).
+- **Configuración:** dtype, cuantización, offloading, resolución, pasos, guidance y seed.
+- **Conjunto fijo:** las mismas imágenes y prompts para todos los modelos (se guardarán en `docs/research/benchmarks/fixtures.md`, con las imágenes fuera de Git si pesan).
+- **Métricas:** pico de memoria, tiempo de carga, tiempo por imagen, errores, y valoración cualitativa con capturas.
+- **Conclusión:** viable / viable con límites / no viable, con los límites documentados.
