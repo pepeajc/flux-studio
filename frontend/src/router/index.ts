@@ -4,6 +4,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Shown in the top bar and the document title. */
     title?: string
+    /** Tool screens (the Editor) fill the content area edge to edge and manage their own scroll. */
+    fullBleed?: boolean
   }
 }
 
@@ -12,7 +14,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/editor',
     name: 'editor',
-    meta: { title: 'Editor' },
+    meta: { title: 'Editor', fullBleed: true },
     component: () => import('@/views/EditorView.vue'),
   },
   {
@@ -20,6 +22,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'history',
     meta: { title: 'Historial' },
     component: () => import('@/views/HistoryView.vue'),
+  },
+  {
+    path: '/history/:id',
+    name: 'history-item',
+    meta: { title: 'Historial' },
+    component: () => import('@/views/HistoryDetailView.vue'),
   },
   {
     path: '/models',

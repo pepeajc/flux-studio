@@ -40,6 +40,7 @@ Revisa cada documento y actualiza solo los que el cambio afecta:
 | Cambia comandos, variables de entorno o puertos, o aparece un problema conocido | `docs/development.md` y el `.env.example` correspondiente |
 | Implica una decisión con alternativas reales | Nuevo ADR en `docs/decisions/` a partir de `0000-template.md` |
 | Introduce un término de dominio | `docs/glossary.md` |
+| Deja algo pendiente o cierra algo pendiente | `docs/BACKLOG.md` (nueva entrada `B-NN`, o moverla a «Hechas» con la fecha y el commit) |
 | Cambia reglas de trabajo de un paquete | `frontend/AGENTS.md` o `backend/AGENTS.md` (nunca un `CLAUDE.md`) |
 | Investiga modelos, licencias o rendimiento | `docs/research/`, con fuente y fecha, o marcado `[no verificado]` / `[medido]` |
 

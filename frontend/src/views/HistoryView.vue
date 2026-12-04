@@ -1,24 +1,96 @@
 <script setup lang="ts">
-import UiPanel from '@/components/ui/UiPanel.vue'
+import { onMounted } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import AsyncState from '@/components/ui/AsyncState.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import HistoryItem from '@/modules/history/HistoryItem.vue'
+import { useHistoryStore } from '@/stores/history'
+
+const history = useHistoryStore()
+
+// Always fresh: edits finish in the background while other screens are open.
+onMounted(() => void history.refresh())
 </script>
 
 <template>
   <div class="page">
-    <UiPanel title="Aún no hay ediciones">
-      <p class="muted">
-        Cada imagen que edites aparecerá aquí con la instrucción que usaste, el motor que la hizo y
-        el resultado, para compararla o descargarla de nuevo.
-      </p>
-    </UiPanel>
+    <AsyncState
+      :state="history.page"
+      :is-empty="(items) => items.length === 0"
+      loading-text="Cargando el historial…"
+      @retry="history.refresh"
+    >
+      <template #empty>
+        <div class="empty">
+          <p class="title">Aún no hay ediciones</p>
+          <p class="muted">
+            Cada imagen que edites aparecerá aquí con la instrucción que usaste, el motor que la
+            hizo y el resultado. Empieza en el <RouterLink to="/editor">Editor</RouterLink>.
+          </p>
+        </div>
+      </template>
+
+      <template #default="{ data }">
+        <p class="count muted tabular">
+          {{ history.total }} {{ history.total === 1 ? 'edición' : 'ediciones' }}
+        </p>
+        <div class="sheet">
+          <HistoryItem v-for="item in data" :key="item.id" :item="item" />
+        </div>
+        <div v-if="history.hasMore || history.loadMoreError" class="more">
+          <UiButton :disabled="history.loadingMore" @click="history.loadMore">
+            {{ history.loadingMore ? 'Cargando…' : 'Cargar más' }}
+          </UiButton>
+          <p v-if="history.loadMoreError" class="error" role="alert">
+            {{ history.loadMoreError }}
+          </p>
+        </div>
+      </template>
+    </AsyncState>
   </div>
 </template>
 
 <style scoped>
 .page {
-  max-width: var(--content-max);
+  display: grid;
+  gap: var(--space-4);
 }
 
-p {
-  max-width: 65ch;
+.count {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-5) var(--space-4);
+}
+
+.more {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+.error {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.empty {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 60ch;
+  padding: var(--space-5);
+  border-radius: var(--radius-panel);
+  background: var(--color-panel);
+}
+
+.empty .title {
+  font-size: var(--text-lg);
+  font-weight: 600;
 }
 </style>

@@ -1,0 +1,90 @@
+"""SQLite access with the standard library (ADR 0006).
+
+One short-lived connection per unit of work: SQLite opens in microseconds, and it keeps the code
+free of shared-connection threading issues. Schema changes are numbered migrations tracked in
+`PRAGMA user_version`; never edit a shipped migration, append a new one.
+"""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+MIGRATIONS: tuple[str, ...] = (
+    # 1 — assets, jobs, generations
+    """
+    CREATE TABLE assets (
+        id          TEXT PRIMARY KEY,
+        kind        TEXT NOT NULL CHECK (kind IN ('input', 'output', 'thumbnail')),
+        rel_path    TEXT NOT NULL UNIQUE,
+        mime_type   TEXT NOT NULL,
+        size_bytes  INTEGER NOT NULL,
+        width       INTEGER NOT NULL,
+        height      INTEGER NOT NULL,
+        sha256      TEXT NOT NULL,
+        filename    TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+    );
+
+    CREATE TABLE jobs (
+        id             TEXT PRIMARY KEY,
+        status         TEXT NOT NULL,
+        step           INTEGER,
+        total_steps    INTEGER,
+        error_kind     TEXT,
+        error_message  TEXT,
+        created_at     TEXT NOT NULL,
+        started_at     TEXT,
+        finished_at    TEXT
+    );
+
+    CREATE TABLE generations (
+        id                   TEXT PRIMARY KEY,
+        job_id               TEXT NOT NULL UNIQUE REFERENCES jobs (id),
+        input_asset_id       TEXT NOT NULL REFERENCES assets (id),
+        input_thumbnail_id   TEXT NOT NULL REFERENCES assets (id),
+        output_asset_id      TEXT REFERENCES assets (id),
+        output_thumbnail_id  TEXT REFERENCES assets (id),
+        prompt               TEXT NOT NULL,
+        model_preference     TEXT NOT NULL,
+        parameters_json      TEXT NOT NULL,
+        engine_id            TEXT,
+        engine_name          TEXT,
+        simulated            INTEGER NOT NULL DEFAULT 0,
+        seed_used            INTEGER,
+        duration_ms          INTEGER,
+        created_at           TEXT NOT NULL
+    );
+
+    CREATE INDEX generations_created_at ON generations (created_at DESC);
+    """,
+)
+
+
+class Database:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        """A connection inside a transaction: commits on success, rolls back on error."""
+        connection = sqlite3.connect(self.path, timeout=5)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    def migrate(self) -> int:
+        """Applies pending migrations and returns the resulting schema version."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as connection:
+            connection.execute("PRAGMA journal_mode = WAL")
+            version: int = connection.execute("PRAGMA user_version").fetchone()[0]
+            for number, sql in enumerate(MIGRATIONS[version:], start=version + 1):
+                connection.executescript(sql)
+                connection.execute(f"PRAGMA user_version = {number}")
+            final_version: int = connection.execute("PRAGMA user_version").fetchone()[0]
+            return final_version

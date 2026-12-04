@@ -1,0 +1,180 @@
+<script setup lang="ts">
+import { computed, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+
+import AsyncState from '@/components/ui/AsyncState.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiPanel from '@/components/ui/UiPanel.vue'
+import { useRemote } from '@/composables/useRemote'
+import BeforeAfter from '@/modules/editor/BeforeAfter.vue'
+import { errorHint, formatDuration, preferenceLabel } from '@/modules/editor/labels'
+import { formatDate, historyStatus } from '@/modules/history/labels'
+import { api, assetUrl } from '@/services/api'
+import type { EngineErrorKind } from '@/services/generation'
+
+const route = useRoute()
+const generationId = computed(() => String(route.params.id))
+
+const generation = useRemote(() => api.getHistoryItem(generationId.value))
+watch(generationId, () => void generation.load(), { immediate: true })
+
+function hint(kind: string): string {
+  return errorHint[kind as EngineErrorKind] ?? ''
+}
+</script>
+
+<template>
+  <div class="page">
+    <RouterLink to="/history" class="back">← Historial</RouterLink>
+
+    <AsyncState
+      :state="generation.state.value"
+      loading-text="Cargando la edición…"
+      @retry="generation.load"
+    >
+      <template #default="{ data }">
+        <div class="detail">
+          <section class="stage" aria-label="Imagen">
+            <BeforeAfter
+              v-if="data.output"
+              :before="assetUrl(data.input.id)"
+              :after="assetUrl(data.output.id)"
+              :width="data.input.width"
+              :height="data.input.height"
+            />
+            <img v-else :src="assetUrl(data.input.id)" alt="Imagen original" draggable="false" />
+          </section>
+
+          <UiPanel :title="data.prompt">
+            <p v-if="data.job.error" class="error" role="alert">
+              {{ data.job.error.message }}
+              <span class="muted">{{ hint(data.job.error.kind) }}</span>
+            </p>
+
+            <dl class="facts">
+              <dt class="muted">Estado</dt>
+              <dd>
+                <UiBadge :tone="historyStatus(data).tone" dot>{{
+                  historyStatus(data).label
+                }}</UiBadge>
+              </dd>
+              <dt class="muted">Fecha</dt>
+              <dd class="tabular">{{ formatDate(data.created_at) }}</dd>
+              <dt class="muted">Motor</dt>
+              <dd>
+                {{ data.engine?.name ?? 'Sin asignar' }}
+                <UiBadge v-if="data.engine?.simulated">Simulado</UiBadge>
+              </dd>
+              <dt class="muted">Pedido</dt>
+              <dd>{{ preferenceLabel[data.model_preference] }}</dd>
+              <dt class="muted">Semilla</dt>
+              <dd class="tabular">
+                {{ data.seed_used ?? data.parameters.seed ?? 'Aleatoria' }}
+              </dd>
+              <dt class="muted">Pasos</dt>
+              <dd class="tabular">{{ data.parameters.steps }}</dd>
+              <dt class="muted">Fidelidad</dt>
+              <dd class="tabular">{{ data.parameters.guidance.toLocaleString('es-ES') }}</dd>
+              <template v-if="data.duration_ms !== null">
+                <dt class="muted">Duración</dt>
+                <dd class="tabular">{{ formatDuration(data.duration_ms) }}</dd>
+              </template>
+              <dt class="muted">Original</dt>
+              <dd class="tabular">
+                {{ data.input.filename }}, {{ data.input.width }} × {{ data.input.height }} px
+              </dd>
+            </dl>
+
+            <a v-if="data.output" class="download" :href="assetUrl(data.output.id, true)" download>
+              Descargar resultado
+            </a>
+          </UiPanel>
+        </div>
+      </template>
+    </AsyncState>
+  </div>
+</template>
+
+<style scoped>
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.back {
+  justify-self: start;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--color-text);
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* Same box-sizing trick as the editor: the comparator fits the stage at the image's ratio. */
+.stage {
+  display: grid;
+  place-items: center;
+  height: min(70vh, 40rem);
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-panel);
+  container-type: size;
+}
+
+.stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.download {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  height: 2rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .detail {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

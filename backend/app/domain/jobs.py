@@ -1,0 +1,103 @@
+"""Jobs, generations and assets (plan §5-§6). No framework imports."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    PREPARING = "preparing"
+    LOADING_MODEL = "loading_model"
+    RUNNING = "running"
+    SAVING = "saving"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+    @property
+    def is_terminal(self) -> bool:
+        return self in TERMINAL_STATUSES
+
+
+TERMINAL_STATUSES = frozenset({JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED})
+
+
+class ErrorKind(StrEnum):
+    """Failure kinds the UI must tell apart: each one needs a different fix."""
+
+    NOT_INSTALLED = "not_installed"
+    OUT_OF_MEMORY = "out_of_memory"
+    LICENSE = "license"
+    INVALID_INPUT = "invalid_input"
+    INFERENCE = "inference"
+    CANCELLED = "cancelled"
+    # The app stopped while the job was running (restart policy, ADR 0006).
+    INTERRUPTED = "interrupted"
+    NOT_FOUND = "not_found"
+    CONFLICT = "conflict"
+
+
+class AssetKind(StrEnum):
+    INPUT = "input"
+    OUTPUT = "output"
+    THUMBNAIL = "thumbnail"
+
+
+@dataclass(frozen=True, slots=True)
+class Asset:
+    id: str
+    kind: AssetKind
+    rel_path: str
+    mime_type: str
+    size_bytes: int
+    width: int
+    height: int
+    sha256: str
+    # Suggested name when downloading (e.g. "foto-editada.png").
+    filename: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class JobError:
+    kind: ErrorKind
+    message: str
+
+
+@dataclass(slots=True)
+class Job:
+    id: str
+    status: JobStatus
+    created_at: datetime
+    step: int | None = None
+    total_steps: int | None = None
+    error: JobError | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationParameters:
+    seed: int | None
+    steps: int
+    guidance: float
+
+
+@dataclass(slots=True)
+class Generation:
+    id: str
+    job_id: str
+    input_asset_id: str
+    input_thumbnail_id: str
+    prompt: str
+    model_preference: str
+    parameters: GenerationParameters
+    created_at: datetime
+    output_asset_id: str | None = None
+    output_thumbnail_id: str | None = None
+    engine_id: str | None = None
+    engine_name: str | None = None
+    simulated: bool = False
+    seed_used: int | None = None
+    duration_ms: int | None = None

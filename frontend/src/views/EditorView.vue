@@ -1,27 +1,38 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
-
-import UiPanel from '@/components/ui/UiPanel.vue'
+import EditorSidebar from '@/modules/editor/EditorSidebar.vue'
+import ImageStage from '@/modules/editor/ImageStage.vue'
+import JobStatusBar from '@/modules/editor/JobStatusBar.vue'
 </script>
 
+<!-- Plan §8: image in the center, controls on the side, job status at the bottom. -->
 <template>
-  <div class="page">
-    <UiPanel title="Todavía no se puede editar">
-      <p class="muted">
-        Para editar una imagen hace falta un motor instalado y ahora mismo no hay ninguno. Puedes
-        ver qué modelos están previstos y su estado en
-        <RouterLink to="/models">Modelos</RouterLink>.
-      </p>
-    </UiPanel>
+  <div class="editor">
+    <ImageStage class="stage" />
+    <JobStatusBar class="status" />
+    <EditorSidebar class="sidebar" />
   </div>
 </template>
 
 <style scoped>
-.page {
-  max-width: var(--content-max);
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'stage sidebar'
+    'status sidebar';
+  height: 100%;
 }
 
-p {
-  max-width: 65ch;
+.stage {
+  grid-area: stage;
+}
+
+.status {
+  grid-area: status;
+}
+
+.sidebar {
+  grid-area: sidebar;
 }
 </style>

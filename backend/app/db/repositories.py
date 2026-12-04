@@ -1,0 +1,273 @@
+"""Persistence for assets, jobs and generations. Plain functions over a Database; all sync.
+
+Call them from sync endpoints (FastAPI threadpool) or through `asyncio.to_thread` from async
+code, never directly on the event loop.
+"""
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from app.db.database import Database
+from app.domain.jobs import (
+    Asset,
+    AssetKind,
+    ErrorKind,
+    Generation,
+    GenerationParameters,
+    Job,
+    JobError,
+    JobStatus,
+)
+
+INTERRUPTED_MESSAGE = "La aplicación se cerró antes de terminar esta edición."
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _dt(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+# ---------------------------------------------------------------- assets
+
+
+def insert_asset(db: Database, asset: Asset) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO assets (id, kind, rel_path, mime_type, size_bytes, width, height,
+                                   sha256, filename, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                asset.id,
+                asset.kind.value,
+                asset.rel_path,
+                asset.mime_type,
+                asset.size_bytes,
+                asset.width,
+                asset.height,
+                asset.sha256,
+                asset.filename,
+                _iso(asset.created_at),
+            ),
+        )
+
+
+def _asset(row: sqlite3.Row) -> Asset:
+    return Asset(
+        id=row["id"],
+        kind=AssetKind(row["kind"]),
+        rel_path=row["rel_path"],
+        mime_type=row["mime_type"],
+        size_bytes=row["size_bytes"],
+        width=row["width"],
+        height=row["height"],
+        sha256=row["sha256"],
+        filename=row["filename"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+    )
+
+
+def get_asset(db: Database, asset_id: str) -> Asset | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
+    return _asset(row) if row else None
+
+
+def get_assets(db: Database, asset_ids: list[str]) -> dict[str, Asset]:
+    if not asset_ids:
+        return {}
+    placeholders = ",".join("?" for _ in asset_ids)
+    with db.connect() as c:
+        rows = c.execute(f"SELECT * FROM assets WHERE id IN ({placeholders})", asset_ids).fetchall()
+    return {row["id"]: _asset(row) for row in rows}
+
+
+# ------------------------------------------------------------------ jobs
+
+
+def _job(row: sqlite3.Row) -> Job:
+    error = (
+        JobError(ErrorKind(row["error_kind"]), row["error_message"]) if row["error_kind"] else None
+    )
+    return Job(
+        id=row["id"],
+        status=JobStatus(row["status"]),
+        step=row["step"],
+        total_steps=row["total_steps"],
+        error=error,
+        created_at=datetime.fromisoformat(row["created_at"]),
+        started_at=_dt(row["started_at"]),
+        finished_at=_dt(row["finished_at"]),
+    )
+
+
+def save_job(db: Database, job: Job) -> None:
+    """Inserts or updates the full job row."""
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO jobs (id, status, step, total_steps, error_kind, error_message,
+                                 created_at, started_at, finished_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET
+                 status = excluded.status, step = excluded.step,
+                 total_steps = excluded.total_steps, error_kind = excluded.error_kind,
+                 error_message = excluded.error_message, started_at = excluded.started_at,
+                 finished_at = excluded.finished_at""",
+            (
+                job.id,
+                job.status.value,
+                job.step,
+                job.total_steps,
+                job.error.kind.value if job.error else None,
+                job.error.message if job.error else None,
+                _iso(job.created_at),
+                _iso(job.started_at),
+                _iso(job.finished_at),
+            ),
+        )
+
+
+def get_job(db: Database, job_id: str) -> Job | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    return _job(row) if row else None
+
+
+def mark_interrupted_jobs(db: Database) -> int:
+    """Restart policy (ADR 0006): unfinished jobs fail as `interrupted`; nothing re-runs."""
+    terminal = tuple(s.value for s in (JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED))
+    with db.connect() as c:
+        cursor = c.execute(
+            f"""UPDATE jobs SET status = ?, error_kind = ?, error_message = ?, finished_at = ?
+                WHERE status NOT IN ({",".join("?" for _ in terminal)})""",
+            (
+                JobStatus.FAILED.value,
+                ErrorKind.INTERRUPTED.value,
+                INTERRUPTED_MESSAGE,
+                _iso(utc_now()),
+                *terminal,
+            ),
+        )
+        return cursor.rowcount
+
+
+# ----------------------------------------------------------- generations
+
+
+def insert_generation(db: Database, generation: Generation) -> None:
+    p = generation.parameters
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO generations (id, job_id, input_asset_id, input_thumbnail_id, prompt,
+                                        model_preference, parameters_json, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                generation.id,
+                generation.job_id,
+                generation.input_asset_id,
+                generation.input_thumbnail_id,
+                generation.prompt,
+                generation.model_preference,
+                json.dumps({"seed": p.seed, "steps": p.steps, "guidance": p.guidance}),
+                _iso(generation.created_at),
+            ),
+        )
+
+
+def save_generation_outcome(db: Database, generation: Generation) -> None:
+    """Stores the fields the worker fills in: engine (at start), output and timings (at end)."""
+    with db.connect() as c:
+        c.execute(
+            """UPDATE generations SET output_asset_id = ?, output_thumbnail_id = ?,
+                 engine_id = ?, engine_name = ?, simulated = ?, seed_used = ?, duration_ms = ?
+               WHERE id = ?""",
+            (
+                generation.output_asset_id,
+                generation.output_thumbnail_id,
+                generation.engine_id,
+                generation.engine_name,
+                int(generation.simulated),
+                generation.seed_used,
+                generation.duration_ms,
+                generation.id,
+            ),
+        )
+
+
+def _generation(row: sqlite3.Row) -> Generation:
+    params = json.loads(row["parameters_json"])
+    return Generation(
+        id=row["id"],
+        job_id=row["job_id"],
+        input_asset_id=row["input_asset_id"],
+        input_thumbnail_id=row["input_thumbnail_id"],
+        output_asset_id=row["output_asset_id"],
+        output_thumbnail_id=row["output_thumbnail_id"],
+        prompt=row["prompt"],
+        model_preference=row["model_preference"],
+        parameters=GenerationParameters(
+            seed=params["seed"], steps=params["steps"], guidance=params["guidance"]
+        ),
+        engine_id=row["engine_id"],
+        engine_name=row["engine_name"],
+        simulated=bool(row["simulated"]),
+        seed_used=row["seed_used"],
+        duration_ms=row["duration_ms"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+    )
+
+
+def get_generation(db: Database, generation_id: str) -> Generation | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM generations WHERE id = ?", (generation_id,)).fetchone()
+    return _generation(row) if row else None
+
+
+def get_generation_by_job(db: Database, job_id: str) -> Generation | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM generations WHERE job_id = ?", (job_id,)).fetchone()
+    return _generation(row) if row else None
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationPage:
+    items: list[tuple[Generation, Job]]
+    total: int
+
+
+def list_generations(db: Database, limit: int, offset: int) -> GenerationPage:
+    """Newest first, each with its job."""
+    with db.connect() as c:
+        total: int = c.execute("SELECT COUNT(*) FROM generations").fetchone()[0]
+        rows = c.execute(
+            """SELECT g.*, j.id AS j_id, j.status, j.step, j.total_steps, j.error_kind,
+                      j.error_message, j.created_at AS j_created_at, j.started_at, j.finished_at
+               FROM generations g JOIN jobs j ON j.id = g.job_id
+               ORDER BY g.created_at DESC, g.id DESC
+               LIMIT ? OFFSET ?""",
+            (limit, offset),
+        ).fetchall()
+    items = []
+    for row in rows:
+        job = Job(
+            id=row["j_id"],
+            status=JobStatus(row["status"]),
+            step=row["step"],
+            total_steps=row["total_steps"],
+            error=JobError(ErrorKind(row["error_kind"]), row["error_message"])
+            if row["error_kind"]
+            else None,
+            created_at=datetime.fromisoformat(row["j_created_at"]),
+            started_at=_dt(row["started_at"]),
+            finished_at=_dt(row["finished_at"]),
+        )
+        items.append((_generation(row), job))
+    return GenerationPage(items=items, total=total)
