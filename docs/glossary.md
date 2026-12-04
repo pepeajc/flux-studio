@@ -13,6 +13,10 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Provider** | Implementación concreta de un motor (carga, inferencia, liberación) detrás de una interfaz común. |
 | **Model Registry** | Catálogo de `ModelDefinition` con capacidades, requisitos y licencia. |
 | **ModelDefinition / ModelRuntime** | Descripción estática de un modelo / su estado en ejecución (cargado, backend, dtype, memoria). |
+| **Verificación** | `unverified` / `verified`: si los datos de un modelo (licencia, origen, memoria, capacidades) se comprobaron en fuentes oficiales y en el M4. Lo no verificado es `null` y en la interfaz se muestra «Pendiente de verificar». |
+| **Estado de runtime** | Estado de un modelo en este equipo: `not_installed`, `available`, `loading`, `loaded` o `error`. |
+| **Uso previsto** (`target_capabilities`) | Para qué pretende el producto usar un modelo; solo queda confirmado cuando está verificado. |
+| **Memoria unificada** | En Apple Silicon, RAM compartida por CPU, GPU, macOS, aplicaciones y modelo. «Disponible» = estimación de psutil de lo utilizable sin swap. |
 | **Job** | Trabajo asíncrono con estado y progreso (`queued` → … → `completed`/`failed`/`cancelled`). |
 | **Generation** | Resultado de una edición: entrada, salida, prompt, modelo usado, parámetros, duración. |
 | **Asset** | Archivo gestionado por la app (imagen de entrada, salida, thumbnail) con hash y metadatos. |

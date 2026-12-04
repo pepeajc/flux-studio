@@ -1,35 +1,72 @@
-/* Minimal design tokens. Phase 1 grows this into the base design system. */
+/*
+ * Flux Studio design tokens.
+ *
+ * Principle: the chrome is chromatically neutral (R = G = B greys), like photo-editing tools,
+ * so it never biases how an image is judged. Color is reserved for state and selection.
+ * Elevation is expressed with tone, not shadows. See docs/design.md.
+ */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  --color-bg: #fafafa;
-  --color-surface: #ffffff;
-  --color-text: #18181b;
-  --color-muted: #71717a;
-  --color-border: #e4e4e7;
-  --color-success: #16a34a;
-  --color-danger: #dc2626;
+  /* Neutral surfaces, darkest to lightest */
+  --color-canvas: #2a2a2a;
+  --color-panel: #323232;
+  --color-raised: #3b3b3b;
+  --color-line: #474747;
+  --color-text: #e4e4e4;
+  --color-text-muted: #9c9c9c;
 
+  /* Selection and state */
+  --color-accent: #86a8d4;
+  --color-accent-contrast: #16202c;
+  --color-success: #7bbf8e;
+  --color-warning: #d9b45a;
+  --color-danger: #de7f72;
+
+  /* Spacing: 4px base */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
-  --space-6: 1.5rem;
-  --radius: 8px;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
 
+  /* Radius by hierarchy: controls are tighter than containers */
+  --radius-control: 4px;
+  --radius-panel: 6px;
+
+  /* Type: native macOS face; tool UI, so a compact scale */
   --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-display: 2.5rem;
+
+  --rail-width: 4.75rem;
+  --topbar-height: 3rem;
+  --content-max: 60rem;
+
+  --duration-fast: 120ms;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --color-bg: #0f0f11;
-    --color-surface: #18181b;
-    --color-text: #f4f4f5;
-    --color-muted: #a1a1aa;
-    --color-border: #27272a;
-    --color-success: #4ade80;
-    --color-danger: #f87171;
+    color-scheme: light;
+    --color-canvas: #e6e6e6;
+    --color-panel: #efefef;
+    --color-raised: #f7f7f7;
+    --color-line: #cfcfcf;
+    --color-text: #1f1f1f;
+    --color-text-muted: #616161;
+    --color-accent: #3d6aa6;
+    --color-accent-contrast: #ffffff;
+    --color-success: #2f7d4a;
+    --color-warning: #8a6a12;
+    --color-danger: #b23b2c;
   }
 }
 
@@ -39,44 +76,73 @@
   box-sizing: border-box;
 }
 
+html {
+  font-size: 16px;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--color-bg);
+  background: var(--color-canvas);
   color: var(--color-text);
   font-family: var(--font-sans);
+  font-size: var(--text-md);
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
 }
 
 h1 {
-  margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--text-md);
+  font-weight: 600;
 }
 
-p {
-  margin: 0;
+h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+h3 {
+  font-size: var(--text-md);
+  font-weight: 600;
 }
 
 code {
   font-family: var(--font-mono);
-  font-size: 0.9em;
+  font-size: 0.92em;
+}
+
+a {
+  color: var(--color-accent);
 }
 
 .muted {
-  color: var(--color-muted);
+  color: var(--color-text-muted);
 }
 
-button {
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
-button:disabled {
-  cursor: default;
-  opacity: 0.6;
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }

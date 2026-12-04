@@ -69,4 +69,5 @@ Resumen (detalle en [docs/conventions.md](docs/conventions.md)):
 - **Idioma:** documentación y textos de UI en español; código, identificadores, comentarios de código y commits en inglés.
 - **Commits:** Conventional Commits (`feat(backend): …`, `docs: …`). Commits pequeños y atómicos. No hagas commit ni push salvo que se pida.
 - **API:** REST bajo `/api/v1`, schemas Pydantic tipados, SSE para progreso (desde la Fase 3).
+- **Diseño:** [docs/design.md](docs/design.md). Interfaz neutra, solo tokens, sin librerías de UI (ADR 0004).
 - **Nombres de dominio:** usa el vocabulario de [docs/glossary.md](docs/glossary.md) (Job, Generation, Asset, Provider, perfil QUALITY/FAST/TRAINING).

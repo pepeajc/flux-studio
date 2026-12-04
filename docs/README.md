@@ -10,6 +10,7 @@ Todo lo que una persona o un agente necesita saber para continuar el proyecto vi
 | [FLUX_STUDIO_PLAN.md](FLUX_STUDIO_PLAN.md) | Especificación original: visión, fases, API, modelo de datos | Rara vez; los cambios de rumbo se registran como ADR y se anotan aquí |
 | [architecture.md](architecture.md) | Arquitectura **tal como está construida** (no la planeada) | Al cambiar estructura, endpoints o flujos |
 | [development.md](development.md) | Instalación, comandos, puertos, variables de entorno, problemas conocidos | Al cambiar tooling o descubrir un problema |
+| [design.md](design.md) | Principios visuales, tokens y componentes de UI | Al cambiar tokens o añadir un componente compartido |
 | [conventions.md](conventions.md) | Estilo de código, idioma, commits, tests, contratos | Cuando se acuerda una convención nueva |
 | [glossary.md](glossary.md) | Vocabulario de dominio | Cuando aparece un término nuevo |
 | [decisions/](decisions/) | ADRs: decisiones con contexto, alternativas y consecuencias | Cada decisión con alternativas reales |

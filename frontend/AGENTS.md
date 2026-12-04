@@ -20,25 +20,31 @@ Vue 3 (`<script setup lang="ts">`) · TypeScript estricto · Vite · Vue Router 
 
 ```text
 src/
-  main.ts           bootstrap (Pinia + Router)
-  App.vue           shell: barra superior + <RouterView>
-  router/           rutas; vistas con lazy import
-  services/api.ts   ÚNICO punto de acceso a la API (fetch tipado, ApiError)
-  types/api.ts      espejo de los schemas Pydantic del backend
-  views/            vistas de ruta
-  assets/main.css   tokens de diseño (CSS custom properties) y estilos base
+  main.ts                bootstrap (Pinia + Router)
+  App.vue                shell: AppRail + topbar (EngineStatus) + RouterView; sondeo de /health
+  router/                rutas con meta.title; vistas con lazy import
+  views/                 vistas de ruta finas (Editor, History, Models, Settings)
+  modules/<feature>/     componentes y helpers de cada dominio (models/, system/)
+  components/ui/         primitivas: UiButton, UiBadge, UiPanel, AsyncState
+  components/layout/     AppRail, EngineStatus, AppIcon
+  stores/                Pinia setup stores (system, models) sobre useRemote
+  composables/           useRemote: máquina de estados de datos remotos
+  services/api.ts        ÚNICO punto de acceso a la API (fetch tipado, ApiError)
+  types/api.ts           espejo de los schemas Pydantic del backend
+  utils/                 formato (bytes, porcentajes)
+  assets/main.css        tokens de diseño — ver docs/design.md
+  __tests__/fixtures.ts  datos de prueba compartidos
 ```
-
-Estructura objetivo (se crea al llegar cada fase): `components/`, `modules/{editor,models,history,…}`, `stores/`, `layouts/` — ver `docs/FLUX_STUDIO_PLAN.md` §4.
 
 ## Reglas
 
 - **Acceso a la API solo vía `services/api.ts`.** Los componentes nunca llaman a `fetch` directamente. Los errores se exponen como `ApiError` con `kind` (`network`, `timeout`, `http`, `parse`) para que la UI muestre mensajes accionables.
 - **Tipos de la API en `types/api.ts`**, con un comentario que apunte al schema Pydantic espejo. Cambiar uno implica cambiar el otro.
-- **Estados explícitos** en vistas con datos remotos: loading / success / error (y empty cuando aplique), modelados como unión discriminada.
+- **Datos remotos = `useRemote` + `AsyncState`.** Los stores exponen `useRemote(...).state`; las vistas lo pintan con `<AsyncState>` (carga, error con reintento, vacío y éxito). No reinventes estados de carga en cada vista.
+- **Estado compartido en stores** (`stores/`); estado local de una pantalla, en la propia vista.
 - **No inventar progreso.** Solo mostrar porcentajes que el backend proporcione.
-- **Estilos:** usa los tokens de `assets/main.css` (`--color-*`, `--space-*`, `--radius`); nada de colores o espaciados sueltos. Soportar claro y oscuro.
+- **Diseño:** sigue [docs/design.md](../docs/design.md). Solo tokens de `assets/main.css`; la interfaz es gris neutro y el color se reserva para estado y selección. Los datos desconocidos se muestran como «Pendiente de verificar».
 - **Sin librerías de UI, gráficas o edición de imagen** hasta que haya una necesidad demostrada (y ADR si es estructural).
-- **Tests** junto al código en `__tests__/` (`*.spec.ts`). Mockea `api` con `vi.spyOn`, no la red.
+- **Tests** junto al código en `__tests__/` (`*.spec.ts`). Mockea `api` con `vi.spyOn`, no la red. Datos de prueba en `src/__tests__/fixtures.ts`. Para stores, `setActivePinia(createPinia())` en `beforeEach`; para timers, `vi.useFakeTimers()`.
 - **Variables de entorno:** solo `VITE_*`, tipadas en `env.d.ts` y documentadas en `.env.example` y `docs/development.md`.
 - Textos de UI en español.

@@ -1,4 +1,4 @@
-import type { HealthResponse } from '@/types/api'
+import type { HealthResponse, ModelsResponse, SystemResourcesResponse } from '@/types/api'
 
 export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
 const DEFAULT_TIMEOUT_MS = 5000
@@ -48,6 +48,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
+/** Normalizes anything thrown by an API call into an ApiError. */
+export function toApiError(error: unknown): ApiError {
+  return error instanceof ApiError ? error : new ApiError('network', 'Error inesperado')
+}
+
 export const api = {
   getHealth: () => request<HealthResponse>('/health'),
+  getSystemResources: () => request<SystemResourcesResponse>('/system/resources'),
+  getModels: () => request<ModelsResponse>('/models'),
 }
