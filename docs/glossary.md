@@ -17,6 +17,10 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Estado de runtime** | Estado de un modelo en este equipo: `not_installed`, `available`, `loading`, `loaded` o `error`. |
 | **Uso previsto** (`target_capabilities`) | Para qué pretende el producto usar un modelo; solo queda confirmado cuando está verificado. |
 | **Memoria unificada** | En Apple Silicon, RAM compartida por CPU, GPU, macOS, aplicaciones y modelo. «Disponible» = estimación de psutil de lo utilizable sin swap. |
+| **Motor simulado** | Motor de solo desarrollo que recorre los estados reales de un trabajo y devuelve la imagen marcada como «Resultado simulado». Nunca entra en producción. |
+| **GenerationEngine** | Interfaz del frontend para ejecutar una edición (simulado ahora, API en la Fase 3). |
+| **Instrucción** (*prompt*) | Texto que describe el cambio que se quiere en la imagen. |
+| **Semilla** (*seed*) | Número que fija la aleatoriedad: con la misma semilla, instrucción y motor se repite el resultado. |
 | **Job** | Trabajo asíncrono con estado y progreso (`queued` → … → `completed`/`failed`/`cancelled`). |
 | **Generation** | Resultado de una edición: entrada, salida, prompt, modelo usado, parámetros, duración. |
 | **Asset** | Archivo gestionado por la app (imagen de entrada, salida, thumbnail) con hash y metadatos. |

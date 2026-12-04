@@ -60,10 +60,28 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | Variable | Defecto | Uso |
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://127.0.0.1:8000/api/v1` | Base de la API, incluyendo `/api/v1` |
+| `VITE_ENABLE_MOCK_ENGINE` | `true` | Solo en desarrollo. `false` desactiva el motor simulado para ver el editor sin motores |
+
+## Motor simulado del editor
+
+En desarrollo, el editor usa un motor simulado (ADR 0005): recorre los estados reales del trabajo en unos 3 s y devuelve la imagen con un cambio de color y la marca «Resultado simulado». No existe en el build de producción.
+
+Para probar los errores, incluye en la instrucción:
+
+| Palabra clave | Resultado |
+|---|---|
+| `#fallo` | Falla a mitad de la edición (`inference`) |
+| `#memoria` | Falla al cargar el modelo (`out_of_memory`) |
+
+## Tests del frontend
+
+- `src/__tests__/setup.ts` simula `URL.createObjectURL` y `createImageBitmap` (que jsdom no tiene); por defecto, toda imagen se decodifica como 800 × 600.
+- `src/__tests__/fixtures.ts`: datos de prueba y `scriptedEngine()`, un motor controlable desde el test (`emit`, `succeed`, `fail`).
 
 ## Problemas conocidos
 
 - **`npm install` falla con `Cannot read properties of null (reading 'edgesOut')`** (npm 10.9, al resolver el árbol sin lockfile). Con `package-lock.json` presente funciona. Si hay que regenerar el lockfile: `npx -y npm@11 install`.
 - **Aviso de uv `VIRTUAL_ENV=… does not match the project environment`**: hay otro venv activo en la shell. Es inofensivo (uv usa `backend/.venv`); se elimina con `deactivate`.
 - **`npm audit`** reporta vulnerabilidades *moderate* en dependencias de desarrollo; ver `STATUS.md` → riesgos.
+- **La recarga en caliente no sustituye el motor del editor:** el store crea la instancia al iniciarse. Tras cambiar `services/generation/`, recarga la página.
 - **Puerto 5173 ocupado:** Vite usa `strictPort` y falla en lugar de cambiar de puerto (CORS depende de él). Liberar el puerto: `lsof -tiTCP:5173 -sTCP:LISTEN | xargs kill`.

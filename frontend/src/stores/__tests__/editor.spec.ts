@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+
+import { MAX_PROMPT_LENGTH, useEditorStore } from '../editor'
+import { useModelsStore } from '../models'
+import { imageFile, modelFixture, scriptedEngine } from '@/__tests__/fixtures'
+import { api } from '@/services/api'
+import { EngineError } from '@/services/generation'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+async function readyEditor() {
+  const editor = useEditorStore()
+  const engine = scriptedEngine()
+  editor.engine = engine
+  await editor.setImage(imageFile())
+  editor.prompt = 'cambia el cielo'
+  return { editor, engine }
+}
+
+describe('editor store', () => {
+  it('explains what is missing before an edit can start', async () => {
+    const editor = useEditorStore()
+    editor.engine = scriptedEngine()
+    expect(editor.blockReason).toBe('Carga una imagen para empezar.')
+
+    await editor.setImage(imageFile())
+    expect(editor.blockReason).toBe('Describe qué quieres cambiar.')
+
+    editor.prompt = '   '
+    expect(editor.blockReason).toBe('Describe qué quieres cambiar.')
+
+    editor.prompt = 'x'.repeat(MAX_PROMPT_LENGTH + 1)
+    expect(editor.blockReason).toContain(`${MAX_PROMPT_LENGTH} caracteres`)
+
+    editor.prompt = 'cambia el cielo'
+    expect(editor.blockReason).toBeNull()
+
+    editor.engine = null
+    expect(editor.blockReason).toBe('No hay ningún motor disponible para editar.')
+  })
+
+  it('rejects an invalid image and keeps the previous one', async () => {
+    const { editor } = await readyEditor()
+    const previous = editor.image
+
+    await editor.setImage(new File(['x'], 'anim.gif', { type: 'image/gif' }))
+
+    expect(editor.imageError).toContain('Formato no admitido')
+    expect(editor.image).toBe(previous)
+  })
+
+  it('runs an edit, tracks progress and stores the result', async () => {
+    const { editor, engine } = await readyEditor()
+
+    const running = editor.run()
+    expect(editor.isRunning).toBe(true)
+
+    engine.emit({ status: 'running', step: 3, totalSteps: 10 })
+    expect(editor.job).toEqual({
+      status: 'active',
+      progress: { status: 'running', step: 3, totalSteps: 10 },
+    })
+
+    engine.succeed()
+    await running
+
+    expect(editor.job.status).toBe('completed')
+    expect(engine.lastRequest?.prompt).toBe('cambia el cielo')
+    expect(engine.lastRequest?.modelPreference).toBe('auto')
+  })
+
+  it('sends a trimmed prompt and a copy of the parameters', async () => {
+    const { editor, engine } = await readyEditor()
+    editor.prompt = '  cambia el cielo  '
+
+    const running = editor.run()
+    editor.parameters.steps = 99 // edits during the run must not leak into the request
+    engine.succeed()
+    await running
+
+    expect(engine.lastRequest?.prompt).toBe('cambia el cielo')
+    expect(engine.lastRequest?.parameters.steps).toBe(28)
+  })
+
+  it('records engine failures with their kind', async () => {
+    const { editor, engine } = await readyEditor()
+
+    const running = editor.run()
+    engine.fail(new EngineError('out_of_memory', 'Sin memoria'))
+    await running
+
+    expect(editor.job).toMatchObject({ status: 'failed', error: { kind: 'out_of_memory' } })
+  })
+
+  it('wraps unexpected errors as inference failures', async () => {
+    const { editor, engine } = await readyEditor()
+
+    const running = editor.run()
+    engine.fail(new TypeError('boom'))
+    await running
+
+    expect(editor.job).toMatchObject({ status: 'failed', error: { kind: 'inference' } })
+  })
+
+  it('cancels a running edit', async () => {
+    const { editor } = await readyEditor()
+
+    const running = editor.run()
+    editor.cancel()
+    await running
+
+    expect(editor.job.status).toBe('cancelled')
+  })
+
+  it('does not start a second edit while one is running', async () => {
+    const { editor, engine } = await readyEditor()
+
+    const first = editor.run()
+    await editor.run()
+    expect(engine.runs).toBe(1)
+
+    engine.succeed()
+    await first
+  })
+
+  it('a new image discards the previous result', async () => {
+    const { editor, engine } = await readyEditor()
+    const running = editor.run()
+    engine.succeed()
+    await running
+    const oldUrl = editor.job.status === 'completed' ? editor.job.resultUrl : ''
+
+    await editor.setImage(imageFile('otra.png'))
+
+    expect(editor.job.status).toBe('idle')
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(oldUrl)
+  })
+
+  it('previews the engine Auto would use from the registry', async () => {
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      models: [
+        modelFixture({ profile: 'quality' }),
+        modelFixture({
+          id: 'klein',
+          name: 'Klein',
+          profile: 'fast',
+          runtime: { status: 'available', detail: null },
+        }),
+      ],
+    })
+    await useModelsStore().load()
+    const editor = useEditorStore()
+
+    expect(editor.resolution.model?.name).toBe('Klein')
+    editor.preference = 'quality'
+    expect(editor.resolution.model).toBeNull()
+  })
+})

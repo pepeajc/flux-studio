@@ -35,13 +35,23 @@ Reglas:
 |---|---|
 | `ui/UiButton` | Botones; variantes `default`, `primary` (una por pantalla como mucho) y `ghost` |
 | `ui/UiBadge` | Estados cortos; tonos `neutral`, `accent`, `success`, `warning` y `danger`; `dot` para estados en vivo |
+| `ui/UiSegmented` | Elección exclusiva entre pocas opciones (motor, vista, zoom); es un grupo de radios nativo, con flechas de teclado |
 | `ui/UiPanel` | Sección con título, descripción y acciones opcionales |
 | `ui/AsyncState` | **Obligatorio** para datos remotos: carga, error con «Reintentar», vacío y éxito (el slot recibe `data`) |
 | `layout/AppRail` | Navegación principal |
 | `layout/EngineStatus` | Estado del motor en la barra superior: API, después el modelo cargado; enlaza a Modelos |
 | `layout/AppIcon` | Iconos de línea de 20 px, sin librería |
 
-Componentes de funcionalidad en `frontend/src/modules/<feature>/` (p. ej. `models/ModelEntry`, `system/MemoryMeter`).
+Componentes de funcionalidad en `frontend/src/modules/<feature>/` (p. ej. `models/ModelEntry`, `system/MemoryMeter`, `editor/BeforeAfter`).
+
+## Editor
+
+Layout del plan (§8): lienzo en el centro, controles a la derecha (20 rem) y estado del trabajo abajo. La ruta usa `meta.fullBleed`: sin margen interior y cada panel gestiona su propio scroll.
+
+- **Lienzo:** fondo `canvas`, sin marco; la imagen manda. Barra con Vista (Original, Resultado, Comparar), Zoom (Ajustar, 100 %) y tamaño real en px.
+- **Comparador:** mide exactamente lo que la imagen (*container queries*). Original a la izquierda y resultado a la derecha, con etiquetas sobre la imagen. Divisoria blanca; con foco de teclado, en color de acento.
+- **Botón principal:** «Editar imagen», el único `primary` de la pantalla junto con «Descargar resultado» cuando hay resultado. Si está deshabilitado, debajo se explica siempre el motivo.
+- **Avisos** (motor simulado, parámetros ignorados): bloque con borde izquierdo `warning`, no modal.
 
 ## Textos
 

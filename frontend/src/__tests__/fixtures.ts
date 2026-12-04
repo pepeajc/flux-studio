@@ -1,3 +1,9 @@
+import {
+  EngineError,
+  type GenerationRequest,
+  type GenerationResult,
+  type JobProgress,
+} from '@/services/generation'
 import type { HealthResponse, ModelInfo, SystemResourcesResponse } from '@/types/api'
 
 export const GIB = 1024 ** 3
@@ -43,4 +49,49 @@ export function modelFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
 /** A promise that never settles, to freeze a component in its loading state. */
 export function never<T>(): Promise<T> {
   return new Promise<T>(() => {})
+}
+
+export function imageFile(name = 'foto.png', type = 'image/png'): File {
+  return new File([new Uint8Array(16)], name, { type })
+}
+
+/**
+ * Engine whose run is driven by the test: emit progress, then succeed or fail on demand.
+ * Honors the abort signal like a real engine.
+ */
+export function scriptedEngine() {
+  let onProgress: (p: JobProgress) => void = () => {}
+  let settle: { resolve: (r: GenerationResult) => void; reject: (e: unknown) => void } | null = null
+
+  const engine = {
+    id: 'scripted',
+    name: 'Motor de prueba',
+    simulated: true,
+    runs: 0,
+    lastRequest: null as GenerationRequest | null,
+    run(request: GenerationRequest, progress: (p: JobProgress) => void, signal: AbortSignal) {
+      engine.runs++
+      engine.lastRequest = request
+      onProgress = progress
+      return new Promise<GenerationResult>((resolve, reject) => {
+        settle = { resolve, reject }
+        signal.addEventListener('abort', () =>
+          reject(new EngineError('cancelled', 'Edición cancelada.')),
+        )
+      })
+    },
+    emit: (p: JobProgress) => onProgress(p),
+    succeed: (overrides: Partial<GenerationResult> = {}) =>
+      settle?.resolve({
+        image: new Blob(['result'], { type: 'image/png' }),
+        engineId: 'scripted',
+        engineName: 'Motor de prueba',
+        simulated: true,
+        seed: 7,
+        durationMs: 3200,
+        ...overrides,
+      }),
+    fail: (error: unknown) => settle?.reject(error),
+  }
+  return engine
 }

@@ -1,0 +1,156 @@
+import { defineStore } from 'pinia'
+import { computed, ref, shallowRef } from 'vue'
+
+import {
+  resolveEngine,
+  type EngineResolution,
+  type ModelPreference,
+} from '@/modules/editor/engineResolution'
+import { loadImage, releaseImage, type LoadedImage } from '@/modules/editor/imageInput'
+import {
+  DEFAULT_PARAMETERS,
+  unsupportedParameters,
+  type GenerationParameters,
+} from '@/modules/editor/parameters'
+import {
+  EngineError,
+  getGenerationEngine,
+  type GenerationEngine,
+  type GenerationResult,
+  type JobProgress,
+} from '@/services/generation'
+import { useModelsStore } from '@/stores/models'
+
+export const MAX_PROMPT_LENGTH = 1000
+
+export type JobState =
+  | { status: 'idle' }
+  | { status: 'active'; progress: JobProgress }
+  | { status: 'completed'; result: GenerationResult; resultUrl: string }
+  | { status: 'failed'; error: EngineError }
+  | { status: 'cancelled' }
+
+/**
+ * Editor session: input image, instruction, engine choice, parameters and the current job.
+ * Lives in a store so a running edit survives navigating away (plan §8). One job at a time.
+ */
+export const useEditorStore = defineStore('editor', () => {
+  const models = useModelsStore()
+  const engine = shallowRef<GenerationEngine | null>(getGenerationEngine())
+
+  const image = shallowRef<LoadedImage | null>(null)
+  const imageError = ref<string | null>(null)
+  const prompt = ref('')
+  const preference = ref<ModelPreference>('auto')
+  const parameters = ref<GenerationParameters>({ ...DEFAULT_PARAMETERS })
+  const job = shallowRef<JobState>({ status: 'idle' })
+  let controller: AbortController | null = null
+
+  const isRunning = computed(() => job.value.status === 'active')
+
+  const resolution = computed<EngineResolution>(() =>
+    resolveEngine(preference.value, models.models.status === 'success' ? models.models.data : []),
+  )
+
+  /** Parameters the resolved model will ignore. Values are kept, just flagged. */
+  const ignoredParameters = computed(() =>
+    unsupportedParameters(resolution.value.model?.profile ?? null),
+  )
+
+  /** Why "Editar" is disabled, or null when an edit can start. */
+  const blockReason = computed<string | null>(() => {
+    if (isRunning.value) return 'Ya hay una edición en curso.'
+    if (!image.value) return 'Carga una imagen para empezar.'
+    if (!prompt.value.trim()) return 'Describe qué quieres cambiar.'
+    if (prompt.value.length > MAX_PROMPT_LENGTH) {
+      return `La instrucción no puede pasar de ${MAX_PROMPT_LENGTH} caracteres.`
+    }
+    if (!engine.value) return 'No hay ningún motor disponible para editar.'
+    return null
+  })
+
+  function clearResult() {
+    if (job.value.status === 'completed') URL.revokeObjectURL(job.value.resultUrl)
+    job.value = { status: 'idle' }
+  }
+
+  /** Validates and loads a new input image. A new input invalidates the previous result. */
+  async function setImage(file: File) {
+    if (isRunning.value) return
+    const loaded = await loadImage(file)
+    if (!loaded.ok) {
+      imageError.value = loaded.error.message
+      return
+    }
+    releaseImage(image.value)
+    clearResult()
+    image.value = loaded.image
+    imageError.value = null
+  }
+
+  function clearImage() {
+    if (isRunning.value) return
+    releaseImage(image.value)
+    clearResult()
+    image.value = null
+    imageError.value = null
+  }
+
+  async function run() {
+    if (blockReason.value || !image.value || !engine.value) return
+
+    clearResult()
+    controller = new AbortController()
+    job.value = { status: 'active', progress: { status: 'queued' } }
+
+    try {
+      const result = await engine.value.run(
+        {
+          image: image.value.file,
+          prompt: prompt.value.trim(),
+          modelPreference: preference.value,
+          parameters: { ...parameters.value },
+        },
+        (progress) => {
+          if (job.value.status === 'active') job.value = { status: 'active', progress }
+        },
+        controller.signal,
+      )
+      job.value = { status: 'completed', result, resultUrl: URL.createObjectURL(result.image) }
+    } catch (error) {
+      if (error instanceof EngineError && error.kind === 'cancelled') {
+        job.value = { status: 'cancelled' }
+      } else {
+        const engineError =
+          error instanceof EngineError
+            ? error
+            : new EngineError('inference', 'La edición falló por un error inesperado.')
+        job.value = { status: 'failed', error: engineError }
+      }
+    } finally {
+      controller = null
+    }
+  }
+
+  function cancel() {
+    controller?.abort()
+  }
+
+  return {
+    engine,
+    image,
+    imageError,
+    prompt,
+    preference,
+    parameters,
+    job,
+    isRunning,
+    resolution,
+    ignoredParameters,
+    blockReason,
+    setImage,
+    clearImage,
+    run,
+    cancel,
+  }
+})

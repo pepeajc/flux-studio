@@ -35,7 +35,7 @@ onUnmounted(() => system.stopHealthPolling())
       <h1>{{ title }}</h1>
       <EngineStatus />
     </header>
-    <main class="content">
+    <main class="content" :class="{ 'full-bleed': route.meta.fullBleed }">
       <RouterView />
     </main>
   </div>
@@ -73,5 +73,10 @@ onUnmounted(() => system.stopHealthPolling())
   min-width: 0;
   overflow-y: auto;
   padding: var(--space-6) var(--space-5);
+}
+
+.content.full-bleed {
+  overflow: hidden;
+  padding: 0;
 }
 </style>
