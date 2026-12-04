@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDuration, resultFileName } from '../labels'
-
-describe('resultFileName', () => {
-  it.each([
-    ['foto.jpg', 'foto-editada.png'],
-    ['retrato.final.webp', 'retrato.final-editada.png'],
-    ['sin-extension', 'sin-extension-editada.png'],
-    ['.png', 'imagen-editada.png'],
-  ])('%s → %s', (input, expected) => {
-    expect(resultFileName(input)).toBe(expected)
-  })
-})
+import { formatDuration } from '../labels'
 
 describe('formatDuration', () => {
   it('keeps one decimal under 10 s', () => {

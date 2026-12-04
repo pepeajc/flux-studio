@@ -53,6 +53,12 @@ Layout del plan (§8): lienzo en el centro, controles a la derecha (20 rem) y es
 - **Botón principal:** «Editar imagen», el único `primary` de la pantalla junto con «Descargar resultado» cuando hay resultado. Si está deshabilitado, debajo se explica siempre el motivo.
 - **Avisos** (motor simulado, parámetros ignorados): bloque con borde izquierdo `warning`, no modal.
 
+## Historial
+
+- **Hoja de contactos:** cuadrícula de marcos 4:3 con la imagen ajustada sobre el tono `panel`, sin sombras ni tarjetas; el marco solo se perfila al pasar el ratón. Si no hay resultado, se muestra el original al 45 % de opacidad.
+- Debajo: la instrucción (2 líneas como máximo), la fecha, el estado (Completada, Falló, Interrumpida, Cancelada, En curso) y «Simulado» cuando lo es.
+- **Detalle:** el comparador a la izquierda (mismo componente que en el editor) y el panel de datos a la derecha; por debajo de 960 px se apilan. La descarga va al final de los datos.
+
 ## Textos
 
 - Español, en minúsculas salvo la primera letra, voz activa y sin relleno. Los botones dicen lo que hacen: «Comprobar ahora», «Reintentar».

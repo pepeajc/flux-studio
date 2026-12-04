@@ -24,6 +24,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/HistoryView.vue'),
   },
   {
+    path: '/history/:id',
+    name: 'history-item',
+    meta: { title: 'Historial' },
+    component: () => import('@/views/HistoryDetailView.vue'),
+  },
+  {
     path: '/models',
     name: 'models',
     meta: { title: 'Modelos' },

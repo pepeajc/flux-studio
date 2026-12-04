@@ -24,13 +24,13 @@ src/
   App.vue                shell: AppRail + topbar (EngineStatus) + RouterView; sondeo de /health
   router/                rutas con meta.title; vistas con lazy import
   views/                 vistas de ruta finas (Editor, History, Models, Settings)
-  modules/<feature>/     componentes y helpers de cada dominio (models/, system/)
+  modules/<feature>/     componentes y helpers de cada dominio (editor/, history/, models/, system/)
   components/ui/         primitivas: UiButton, UiBadge, UiPanel, AsyncState
   components/layout/     AppRail, EngineStatus, AppIcon
-  stores/                Pinia setup stores: system, models (sobre useRemote) y editor (sesión de edición)
+  stores/                Pinia setup stores: system, models, editor (sesión de edición), history (paginado)
   composables/           useRemote: máquina de estados de datos remotos
   services/api.ts        ÚNICO punto de acceso a la API (fetch tipado, ApiError)
-  services/generation/   GenerationEngine (contrato de jobs) + mockEngine solo en desarrollo
+  services/generation/   GenerationEngine (contrato de jobs) + apiEngine (POST /generations + SSE)
   types/api.ts           espejo de los schemas Pydantic del backend
   utils/                 formato (bytes, porcentajes)
   assets/main.css        tokens de diseño — ver docs/design.md
@@ -45,9 +45,10 @@ src/
 - **Datos remotos = `useRemote` + `AsyncState`.** Los stores exponen `useRemote(...).state`; las vistas lo pintan con `<AsyncState>` (carga, error con reintento, vacío y éxito). No reinventes estados de carga en cada vista.
 - **Estado compartido en stores** (`stores/`); estado local de una pantalla, en la propia vista.
 - **No inventar progreso.** Solo mostrar porcentajes que el backend proporcione.
-- **Editar = `GenerationEngine`.** El editor no sabe si el motor es simulado o real. Los errores son `EngineError` con `kind`; el mensaje dice qué pasó y la solución sale de `errorHint[kind]` (no la repitas en el mensaje).
+- **Editar = `GenerationEngine`.** El editor no sabe si el motor es simulado o real (lo decide el backend; `GET /models` lo indica con `simulated_engine_available`). Las imágenes del backend se muestran con `assetUrl(id)` y se descargan con `assetUrl(id, true)`. Los errores son `EngineError` con `kind`; el mensaje dice qué pasó y la solución sale de `errorHint[kind]` (no la repitas en el mensaje).
 - **Nada de código solo para desarrollo en producción:** compruébalo con `import.meta.env.DEV` directamente (constante en tiempo de compilación), no a través de un helper.
-- **Object URLs:** quien crea uno lo revoca al reemplazarlo (`releaseImage`, `clearResult`).
+- **Object URLs:** solo para la vista previa local de la entrada; quien lo crea lo revoca al reemplazarlo (`releaseImage`).
+- **`useRemote` con función que se resuelve en cada carga:** `useRemote(() => api.x())`, nunca `useRemote(api.x)`, para que los espías de los tests funcionen.
 - **Diseño:** sigue [docs/design.md](../docs/design.md). Solo tokens de `assets/main.css`; la interfaz es gris neutro y el color se reserva para estado y selección. Los datos desconocidos se muestran como «Pendiente de verificar».
 - **Sin librerías de UI, gráficas o edición de imagen** hasta que haya una necesidad demostrada (y ADR si es estructural).
 - **Tests** junto al código en `__tests__/` (`*.spec.ts`). Mockea `api` con `vi.spyOn`, no la red. Datos de prueba en `src/__tests__/fixtures.ts`. Para stores, `setActivePinia(createPinia())` en `beforeEach`; para timers, `vi.useFakeTimers()`.

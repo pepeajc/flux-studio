@@ -26,12 +26,9 @@ export const errorHint: Record<EngineErrorKind, string> = {
   invalid_input: 'Revisa la imagen y la instrucción.',
   inference: 'Vuelve a intentarlo; si se repite, prueba con otro motor.',
   cancelled: '',
-}
-
-/** "foto.jpg" → "foto-editada.png" (results are always PNG). */
-export function resultFileName(originalName: string): string {
-  const base = originalName.replace(/\.[^.]+$/, '') || 'imagen'
-  return `${base}-editada.png`
+  interrupted: 'Vuelve a lanzarla desde el editor.',
+  connection:
+    'Comprueba que el backend sigue arrancado. La edición puede haber terminado: búscala en Historial.',
 }
 
 export function formatDuration(ms: number): string {

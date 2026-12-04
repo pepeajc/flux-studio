@@ -3,9 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import EditorView from '../EditorView.vue'
-import { imageFile, scriptedEngine } from '@/__tests__/fixtures'
+import { imageFile, modelFixture, scriptedEngine } from '@/__tests__/fixtures'
+import { api } from '@/services/api'
 import { EngineError } from '@/services/generation'
 import { useEditorStore } from '@/stores/editor'
+import { useModelsStore } from '@/stores/models'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -15,7 +17,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mountEditor() {
+async function mountEditor() {
+  // Registry as the dev backend reports it: no model installed, simulated engine available.
+  vi.spyOn(api, 'getModels').mockResolvedValue({
+    simulated_engine_available: true,
+    models: [modelFixture()],
+  })
+  await useModelsStore().load()
   const editor = useEditorStore()
   const engine = scriptedEngine()
   editor.engine = engine
@@ -23,17 +31,17 @@ function mountEditor() {
   return { wrapper, editor, engine }
 }
 
-async function loadAndDescribe(wrapper: ReturnType<typeof mountEditor>['wrapper']) {
+async function loadAndDescribe(wrapper: Awaited<ReturnType<typeof mountEditor>>['wrapper']) {
   await useEditorStore().setImage(imageFile('foto.jpg', 'image/jpeg'))
   await wrapper.get('textarea').setValue('cambia el cielo por un atardecer')
 }
 
-const editButton = (wrapper: ReturnType<typeof mountEditor>['wrapper']) =>
+const editButton = (wrapper: Awaited<ReturnType<typeof mountEditor>>['wrapper']) =>
   wrapper.findAll('button').find((b) => b.text() === 'Editar imagen')!
 
 describe('EditorView', () => {
-  it('starts with a drop zone and explains why it cannot edit yet', () => {
-    const { wrapper } = mountEditor()
+  it('starts with a drop zone and explains why it cannot edit yet', async () => {
+    const { wrapper } = await mountEditor()
 
     expect(wrapper.text()).toContain('Suelta aquí una imagen')
     expect(editButton(wrapper).attributes('disabled')).toBeDefined()
@@ -41,7 +49,7 @@ describe('EditorView', () => {
   })
 
   it('loads an image dropped on the stage', async () => {
-    const { wrapper, editor } = mountEditor()
+    const { wrapper, editor } = await mountEditor()
 
     await wrapper.get('.stage').trigger('drop', {
       dataTransfer: { files: [imageFile('soltada.png')] },
@@ -53,7 +61,7 @@ describe('EditorView', () => {
   })
 
   it('shows why an image was rejected', async () => {
-    const { wrapper, editor } = mountEditor()
+    const { wrapper, editor } = await mountEditor()
 
     await editor.setImage(new File(['x'], 'doc.pdf', { type: 'application/pdf' }))
     await flushPromises()
@@ -61,14 +69,14 @@ describe('EditorView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Formato no admitido')
   })
 
-  it('warns that the development engine is simulated', () => {
-    const { wrapper } = mountEditor()
+  it('warns that the development engine is simulated', async () => {
+    const { wrapper } = await mountEditor()
 
     expect(wrapper.text()).toContain('el resultado no es una edición real')
   })
 
   it('runs an edit with real step progress and can cancel it', async () => {
-    const { wrapper, engine } = mountEditor()
+    const { wrapper, engine } = await mountEditor()
     await loadAndDescribe(wrapper)
 
     await wrapper.get('form').trigger('submit')
@@ -82,6 +90,11 @@ describe('EditorView', () => {
     expect(wrapper.text()).toContain('Paso 3 de 10')
     expect(wrapper.get('progress').attributes('value')).toBe('3')
 
+    engine.emit({ status: 'saving', step: 10, totalSteps: 10 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Guardando el resultado')
+    expect(wrapper.text()).not.toContain('Paso 10 de 10') // steps only mean progress while running
+
     await wrapper
       .findAll('button')
       .find((b) => b.text() === 'Cancelar')!
@@ -91,7 +104,7 @@ describe('EditorView', () => {
   })
 
   it('shows the comparison and a download once the edit is done', async () => {
-    const { wrapper, engine } = mountEditor()
+    const { wrapper, engine } = await mountEditor()
     await loadAndDescribe(wrapper)
 
     await wrapper.get('form').trigger('submit')
@@ -101,12 +114,11 @@ describe('EditorView', () => {
     expect(wrapper.find('.compare').exists()).toBe(true)
     expect(wrapper.text()).toContain('Editada en 3,2 s con Motor de prueba, semilla 1234.')
     const download = wrapper.get('a[download]')
-    expect(download.attributes('download')).toBe('foto-editada.png')
-    expect(download.attributes('href')).toMatch(/^blob:/)
+    expect(download.attributes('href')).toBe('http://api.test/assets/out-1?download=true')
   })
 
   it('reopens on the comparison when coming back with a finished edit', async () => {
-    const { wrapper, engine } = mountEditor()
+    const { wrapper, engine } = await mountEditor()
     await loadAndDescribe(wrapper)
     await wrapper.get('form').trigger('submit')
     engine.succeed()
@@ -119,7 +131,7 @@ describe('EditorView', () => {
   })
 
   it('explains a failure with a specific fix and lets you retry', async () => {
-    const { wrapper, engine } = mountEditor()
+    const { wrapper, engine } = await mountEditor()
     await loadAndDescribe(wrapper)
 
     await wrapper.get('form').trigger('submit')
@@ -137,7 +149,7 @@ describe('EditorView', () => {
   })
 
   it('locks the inputs while an edit runs', async () => {
-    const { wrapper } = mountEditor()
+    const { wrapper } = await mountEditor()
     await loadAndDescribe(wrapper)
 
     await wrapper.get('form').trigger('submit')

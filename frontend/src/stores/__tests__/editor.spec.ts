@@ -15,7 +15,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** Registry as the dev backend reports it: models not installed, simulated engine on. */
+async function loadRegistry(simulated = true) {
+  vi.spyOn(api, 'getModels').mockResolvedValue({
+    simulated_engine_available: simulated,
+    models: [modelFixture()],
+  })
+  await useModelsStore().load()
+}
+
 async function readyEditor() {
+  await loadRegistry()
   const editor = useEditorStore()
   const engine = scriptedEngine()
   editor.engine = engine
@@ -40,10 +50,28 @@ describe('editor store', () => {
     expect(editor.blockReason).toContain(`${MAX_PROMPT_LENGTH} caracteres`)
 
     editor.prompt = 'cambia el cielo'
-    expect(editor.blockReason).toBeNull()
+    expect(editor.blockReason).toBe('Comprobando qué motores hay…')
 
-    editor.engine = null
-    expect(editor.blockReason).toBe('No hay ningún motor disponible para editar.')
+    await loadRegistry()
+    expect(editor.blockReason).toBeNull()
+  })
+
+  it('refuses to edit when the backend has no engine at all', async () => {
+    const { editor } = await readyEditor()
+    await loadRegistry(false)
+
+    expect(editor.resolution.simulated).toBe(false)
+    expect(editor.blockReason).toBe('Ningún motor está instalado todavía.')
+  })
+
+  it('explains when the registry cannot be reached', async () => {
+    vi.spyOn(api, 'getModels').mockRejectedValue(new Error('down'))
+    await useModelsStore().load()
+    const editor = useEditorStore()
+    await editor.setImage(imageFile())
+    editor.prompt = 'cambia el cielo'
+
+    expect(editor.blockReason).toContain('No se pudo consultar los motores')
   })
 
   it('rejects an invalid image and keeps the previous one', async () => {
@@ -135,16 +163,16 @@ describe('editor store', () => {
     const running = editor.run()
     engine.succeed()
     await running
-    const oldUrl = editor.job.status === 'completed' ? editor.job.resultUrl : ''
+    expect(editor.job.status).toBe('completed')
 
     await editor.setImage(imageFile('otra.png'))
 
     expect(editor.job.status).toBe('idle')
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith(oldUrl)
   })
 
   it('previews the engine Auto would use from the registry', async () => {
     vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
       models: [
         modelFixture({ profile: 'quality' }),
         modelFixture({

@@ -16,7 +16,9 @@ const editor = useEditorStore()
 const zoom = ref<Zoom>('fit')
 const dragging = ref(false)
 
-const resultUrl = computed(() => (editor.job.status === 'completed' ? editor.job.resultUrl : null))
+const resultUrl = computed(() =>
+  editor.job.status === 'completed' ? editor.job.result.imageUrl : null,
+)
 
 // Coming back to the Editor with a finished edit opens straight on the comparison.
 const mode = ref<ViewMode>(resultUrl.value ? 'compare' : 'original')

@@ -26,7 +26,7 @@ export const MAX_PROMPT_LENGTH = 1000
 export type JobState =
   | { status: 'idle' }
   | { status: 'active'; progress: JobProgress }
-  | { status: 'completed'; result: GenerationResult; resultUrl: string }
+  | { status: 'completed'; result: GenerationResult }
   | { status: 'failed'; error: EngineError }
   | { status: 'cancelled' }
 
@@ -36,7 +36,7 @@ export type JobState =
  */
 export const useEditorStore = defineStore('editor', () => {
   const models = useModelsStore()
-  const engine = shallowRef<GenerationEngine | null>(getGenerationEngine())
+  const engine = shallowRef<GenerationEngine>(getGenerationEngine())
 
   const image = shallowRef<LoadedImage | null>(null)
   const imageError = ref<string | null>(null)
@@ -49,7 +49,11 @@ export const useEditorStore = defineStore('editor', () => {
   const isRunning = computed(() => job.value.status === 'active')
 
   const resolution = computed<EngineResolution>(() =>
-    resolveEngine(preference.value, models.models.status === 'success' ? models.models.data : []),
+    resolveEngine(
+      preference.value,
+      models.models.status === 'success' ? models.models.data : [],
+      models.simulatedEngineAvailable,
+    ),
   )
 
   /** Parameters the resolved model will ignore. Values are kept, just flagged. */
@@ -65,12 +69,15 @@ export const useEditorStore = defineStore('editor', () => {
     if (prompt.value.length > MAX_PROMPT_LENGTH) {
       return `La instrucción no puede pasar de ${MAX_PROMPT_LENGTH} caracteres.`
     }
-    if (!engine.value) return 'No hay ningún motor disponible para editar.'
+    const registry = models.models.status
+    if (registry === 'error')
+      return 'No se pudo consultar los motores. Comprueba la conexión con la API.'
+    if (registry !== 'success') return 'Comprobando qué motores hay…'
+    if (!resolution.value.model && !resolution.value.simulated) return resolution.value.reason
     return null
   })
 
   function clearResult() {
-    if (job.value.status === 'completed') URL.revokeObjectURL(job.value.resultUrl)
     job.value = { status: 'idle' }
   }
 
@@ -97,7 +104,7 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   async function run() {
-    if (blockReason.value || !image.value || !engine.value) return
+    if (blockReason.value || !image.value) return
 
     clearResult()
     controller = new AbortController()
@@ -116,7 +123,7 @@ export const useEditorStore = defineStore('editor', () => {
         },
         controller.signal,
       )
-      job.value = { status: 'completed', result, resultUrl: URL.createObjectURL(result.image) }
+      job.value = { status: 'completed', result }
     } catch (error) {
       if (error instanceof EngineError && error.kind === 'cancelled') {
         job.value = { status: 'cancelled' }

@@ -26,6 +26,7 @@ async function mountAfterLoad() {
 describe('ModelsView', () => {
   it('lists each model with profile, status and pending facts', async () => {
     vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
       models: [
         modelFixture(),
         modelFixture({ id: 'flux2-klein-4b', name: 'FLUX.2 Klein 4B', profile: 'fast' }),
@@ -46,6 +47,7 @@ describe('ModelsView', () => {
 
   it('shows known facts instead of the pending placeholder', async () => {
     vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
       models: [
         modelFixture({
           verification: 'verified',
@@ -63,7 +65,7 @@ describe('ModelsView', () => {
   })
 
   it('shows an empty state when the registry is empty', async () => {
-    vi.spyOn(api, 'getModels').mockResolvedValue({ models: [] })
+    vi.spyOn(api, 'getModels').mockResolvedValue({ simulated_engine_available: false, models: [] })
 
     expect((await mountAfterLoad()).text()).toContain('No hay modelos registrados')
   })

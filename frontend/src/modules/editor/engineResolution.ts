@@ -13,6 +13,8 @@ export interface EngineResolution {
   model: ModelInfo | null
   /** Plain-language reason, always shown next to the selector. */
   reason: string
+  /** No real model is usable, but the backend's development-only simulated engine will run. */
+  simulated: boolean
 }
 
 function isUsable(model: ModelInfo): boolean {
@@ -30,7 +32,16 @@ function byProfile(models: readonly ModelInfo[], profile: ModelProfile): ModelIn
 export function resolveEngine(
   preference: ModelPreference,
   models: readonly ModelInfo[],
+  simulatedAvailable = false,
 ): EngineResolution {
+  const { model, reason } = resolveModel(preference, models)
+  return { model, reason, simulated: model === null && simulatedAvailable }
+}
+
+function resolveModel(
+  preference: ModelPreference,
+  models: readonly ModelInfo[],
+): Omit<EngineResolution, 'simulated'> {
   if (preference !== 'auto') {
     const model = byProfile(models, preference)
     if (!model) return { model: null, reason: 'No hay ningún modelo registrado para este perfil.' }

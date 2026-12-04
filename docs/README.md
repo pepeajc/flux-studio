@@ -7,6 +7,7 @@ Todo lo que una persona o un agente necesita saber para continuar el proyecto vi
 | Documento | Qué contiene | Cuándo se actualiza |
 |---|---|---|
 | [STATUS.md](STATUS.md) | Fase activa, progreso, siguiente paso, bloqueos, registro de sesiones | Al final de cada tarea |
+| [BACKLOG.md](BACKLOG.md) | Tareas pendientes fuera del paso actual, deuda técnica y revisiones futuras (`B-NN`) | Al detectar algo pendiente y al cerrarlo |
 | [FLUX_STUDIO_PLAN.md](FLUX_STUDIO_PLAN.md) | Especificación original: visión, fases, API, modelo de datos | Rara vez; los cambios de rumbo se registran como ADR y se anotan aquí |
 | [architecture.md](architecture.md) | Arquitectura **tal como está construida** (no la planeada) | Al cambiar estructura, endpoints o flujos |
 | [development.md](development.md) | Instalación, comandos, puertos, variables de entorno, problemas conocidos | Al cambiar tooling o descubrir un problema |

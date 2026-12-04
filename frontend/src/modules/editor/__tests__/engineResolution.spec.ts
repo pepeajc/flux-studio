@@ -40,7 +40,15 @@ describe('resolveEngine', () => {
     expect(resolveEngine('auto', models('not_installed', 'not_installed'))).toEqual({
       model: null,
       reason: 'Ningún motor está instalado todavía.',
+      simulated: false,
     })
+  })
+
+  it('falls back to the simulated engine only when no real model is usable', () => {
+    expect(resolveEngine('auto', models('not_installed', 'not_installed'), true).simulated).toBe(
+      true,
+    )
+    expect(resolveEngine('auto', models('available', 'not_installed'), true).simulated).toBe(false)
   })
 
   it('an explicit choice never falls back to another profile', () => {

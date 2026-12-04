@@ -15,7 +15,10 @@ afterEach(() => {
 
 describe('models store', () => {
   it('has no active model while nothing is loaded', async () => {
-    vi.spyOn(api, 'getModels').mockResolvedValue({ models: [modelFixture()] })
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [modelFixture()],
+    })
     const store = useModelsStore()
 
     await store.load()
@@ -25,7 +28,10 @@ describe('models store', () => {
 
   it('exposes the loaded model as active', async () => {
     const loaded = modelFixture({ runtime: { status: 'loaded', detail: null } })
-    vi.spyOn(api, 'getModels').mockResolvedValue({ models: [modelFixture(), loaded] })
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [modelFixture(), loaded],
+    })
     const store = useModelsStore()
 
     await store.load()
@@ -37,7 +43,7 @@ describe('models store', () => {
     const getModels = vi
       .spyOn(api, 'getModels')
       .mockRejectedValueOnce(new ApiError('network', 'No se pudo conectar con la API'))
-      .mockResolvedValueOnce({ models: [modelFixture()] })
+      .mockResolvedValueOnce({ simulated_engine_available: false, models: [modelFixture()] })
     const store = useModelsStore()
     await store.load()
 
@@ -48,7 +54,9 @@ describe('models store', () => {
   })
 
   it('reloadIfFailed does nothing when the last load succeeded', async () => {
-    const getModels = vi.spyOn(api, 'getModels').mockResolvedValue({ models: [] })
+    const getModels = vi
+      .spyOn(api, 'getModels')
+      .mockResolvedValue({ simulated_engine_available: false, models: [] })
     const store = useModelsStore()
     await store.load()
 

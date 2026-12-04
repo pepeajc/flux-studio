@@ -68,8 +68,8 @@ const promptLength = computed(() => editor.prompt.length)
         name="engine"
       />
       <p class="hint muted">{{ editor.resolution.reason }}</p>
-      <p v-if="editor.engine?.simulated" class="notice">
-        En desarrollo se usa el motor simulado: el resultado no es una edición real.
+      <p v-if="editor.resolution.simulated" class="notice">
+        En desarrollo se usará el motor simulado: el resultado no es una edición real.
       </p>
     </div>
 

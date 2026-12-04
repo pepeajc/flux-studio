@@ -1,6 +1,6 @@
 # 0005 — Editor con motor simulado en el frontend y controles hechos a mano
 
-- **Estado:** Aceptado
+- **Estado:** Aceptado; el punto 2 (simulador en el frontend) queda reemplazado por el ADR 0006
 - **Fecha:** 2026-12-04
 - **Fase:** 2
 

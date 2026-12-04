@@ -30,7 +30,7 @@ async function mountApp(path = '/models') {
 describe('App shell', () => {
   it('shows the navigation and the current page title', async () => {
     vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture)
-    vi.spyOn(api, 'getModels').mockResolvedValue({ models: [] })
+    vi.spyOn(api, 'getModels').mockResolvedValue({ simulated_engine_available: false, models: [] })
 
     const wrapper = await mountApp('/models')
 
@@ -46,7 +46,7 @@ describe('App shell', () => {
     const getModels = vi
       .spyOn(api, 'getModels')
       .mockRejectedValueOnce(down)
-      .mockResolvedValue({ models: [modelFixture()] })
+      .mockResolvedValue({ simulated_engine_available: false, models: [modelFixture()] })
 
     const wrapper = await mountApp('/models')
     expect(wrapper.text()).toContain('No se pudo cargar')

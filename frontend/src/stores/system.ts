@@ -7,8 +7,8 @@ export const HEALTH_POLL_INTERVAL_MS = 15_000
 
 /** Backend connection and host resources. Shared by the top bar and the Settings screen. */
 export const useSystemStore = defineStore('system', () => {
-  const health = useRemote(api.getHealth)
-  const resources = useRemote(api.getSystemResources)
+  const health = useRemote(() => api.getHealth())
+  const resources = useRemote(() => api.getSystemResources())
 
   let pollTimer: ReturnType<typeof setInterval> | undefined
 

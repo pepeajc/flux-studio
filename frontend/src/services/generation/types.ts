@@ -1,22 +1,12 @@
-// Contract between the Editor and whatever runs an edit.
-//
-// Phase 2 ships a development-only mock (mockEngine.ts). Phase 3 replaces it with an
-// implementation backed by POST /generations + SSE on /jobs/{id}/events. The shapes below
-// follow docs/FLUX_STUDIO_PLAN.md §5 so that swap does not touch the UI.
+// Contract between the Editor and whatever runs an edit (ADR 0005, ADR 0006).
+// Since phase 3 the only implementation is apiEngine.ts (POST /generations + SSE). The backend
+// decides which provider runs, including the development-only simulated one.
 
 import type { ModelPreference } from '@/modules/editor/engineResolution'
 import type { GenerationParameters } from '@/modules/editor/parameters'
+import type { JobStatus } from '@/types/api'
 
-/** Job states from the plan (§5). Terminal: completed, failed, cancelled. */
-export type JobStatus =
-  | 'queued'
-  | 'preparing'
-  | 'loading_model'
-  | 'running'
-  | 'saving'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
+export type { JobStatus }
 
 export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = ['completed', 'failed', 'cancelled']
 
@@ -35,7 +25,11 @@ export interface GenerationRequest {
 }
 
 export interface GenerationResult {
-  image: Blob
+  generationId: string
+  /** Displayable image URL (served by the API). */
+  imageUrl: string
+  /** Same image, sent as an attachment with its suggested filename. */
+  downloadUrl: string
   /** The engine that actually ran, which may differ from what was requested (Auto). */
   engineId: string
   engineName: string
@@ -47,7 +41,14 @@ export interface GenerationResult {
 
 /** Error kinds the UI must tell apart (plan §8): each one needs a different fix. */
 export type EngineErrorKind =
-  'not_installed' | 'out_of_memory' | 'license' | 'invalid_input' | 'inference' | 'cancelled'
+  | 'not_installed'
+  | 'out_of_memory'
+  | 'license'
+  | 'invalid_input'
+  | 'inference'
+  | 'cancelled'
+  | 'interrupted'
+  | 'connection'
 
 /**
  * `message` says what happened; the UI adds how to fix it from the kind (modules/editor/labels.ts),
@@ -64,10 +65,8 @@ export class EngineError extends Error {
 }
 
 export interface GenerationEngine {
-  readonly id: string
-  readonly name: string
-  readonly simulated: boolean
-  /** Rejects with EngineError. Aborting `signal` rejects with kind `cancelled`. */
+  /** Rejects with EngineError. Aborting `signal` asks the engine to cancel; it then rejects
+   *  with kind `cancelled` once the cancellation is confirmed. */
   run(
     request: GenerationRequest,
     onProgress: (progress: JobProgress) => void,
