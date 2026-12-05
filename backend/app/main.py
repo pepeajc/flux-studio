@@ -32,6 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await jobs.stop()
+        await app.state.providers.release_all()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

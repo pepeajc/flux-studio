@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     # Multiplies the mock engine's delays; 0 makes it instant (tests).
     mock_delay_scale: float = 1.0
 
+    # FLUX.2 Klein 4B (FAST engine, phase 4). Weights live outside Git in `models/`; the values
+    # are the benchmark-recommended config (docs/research/benchmarks/2026-12-04-klein4b.md).
+    klein_provider_enabled: bool = True
+    klein_model_dir: Path = REPO_ROOT / "models" / "FLUX.2-klein-4B"
+    klein_quantize: int | None = 4
+    klein_small_text_encoder: bool = True
+    klein_mlx_cache_limit_gb: float = 2.0
+
     @property
     def mock_provider_enabled(self) -> bool:
         if self.enable_mock_provider is None:

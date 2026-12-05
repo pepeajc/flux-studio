@@ -1,10 +1,14 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.domain.models import (
     Capability,
+    EngineSpec,
     ModelDefinition,
     ModelProfile,
     ModelRuntime,
+    ParameterSpec,
     RuntimeStatus,
     Verification,
 )
@@ -15,6 +19,54 @@ class ModelRuntimeInfo(BaseModel):
 
     status: RuntimeStatus
     detail: str | None
+
+
+class ParameterSpecInfo(BaseModel):
+    """Mirror of `ParameterSpecInfo` in `frontend/src/types/api.ts` (B-02).
+
+    `adjustable=false`: the engine pins the parameter (distilled model); the UI hides the
+    control and keeps whatever value the user had.
+    """
+
+    key: Literal["steps", "guidance"]
+    min: float
+    max: float
+    default: float
+    step: float
+    adjustable: bool
+
+    @classmethod
+    def from_domain(cls, spec: ParameterSpec) -> "ParameterSpecInfo":
+        return cls(
+            key=spec.key,
+            min=spec.min,
+            max=spec.max,
+            default=spec.default,
+            step=spec.step,
+            adjustable=spec.adjustable,
+        )
+
+
+class EngineSpecInfo(BaseModel):
+    """Mirror of `EngineSpecInfo` in `frontend/src/types/api.ts`.
+
+    `null` = unknown/unverified. Replaces the provisional frontend limits for verified
+    engines (B-01/B-02).
+    """
+
+    max_prompt_tokens: int | None
+    max_megapixels: float | None
+    dimension_multiple: int | None
+    parameters: list[ParameterSpecInfo]
+
+    @classmethod
+    def from_domain(cls, spec: EngineSpec) -> "EngineSpecInfo":
+        return cls(
+            max_prompt_tokens=spec.max_prompt_tokens,
+            max_megapixels=spec.max_megapixels,
+            dimension_multiple=spec.dimension_multiple,
+            parameters=[ParameterSpecInfo.from_domain(p) for p in spec.parameters],
+        )
 
 
 class ModelInfo(BaseModel):
@@ -36,6 +88,9 @@ class ModelInfo(BaseModel):
     )
     verification: Verification
     notes: str
+    engine_spec: EngineSpecInfo | None = Field(
+        description="Parameters and limits this engine accepts (B-02); null = provisional UI."
+    )
     runtime: ModelRuntimeInfo
 
     @classmethod
@@ -52,6 +107,11 @@ class ModelInfo(BaseModel):
             target_capabilities=list(definition.target_capabilities),
             verification=definition.verification,
             notes=definition.notes,
+            engine_spec=(
+                EngineSpecInfo.from_domain(definition.engine_spec)
+                if definition.engine_spec
+                else None
+            ),
             runtime=ModelRuntimeInfo(status=runtime.status, detail=runtime.detail),
         )
 

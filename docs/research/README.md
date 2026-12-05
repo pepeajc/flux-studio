@@ -13,10 +13,12 @@ Aquí se documenta todo lo que haya que **verificar** antes de integrar un model
 
 ### FAST — FLUX.2 Klein 4B (Fase 4)
 
-- [ ] Variante exacta y si admite edición guiada por imagen + instrucción.
-- [ ] Licencia y condiciones de uso de los pesos.
-- [ ] ¿Funciona en PyTorch + MPS? ¿Hay soporte MLX mantenido?
-- [ ] Memoria máxima, tiempo por imagen y calidad en el M4 a resoluciones de referencia.
+Investigación inicial: [`klein.md`](klein.md) (2026-12-04).
+
+- [x] Variante exacta y si admite edición guiada por imagen + instrucción → sí: FLUX.2 [klein] 4B destilado, Apache 2.0, edición con 1–4 referencias.
+- [x] Licencia y condiciones de uso de los pesos → Apache 2.0 (4B, incluida Base 4B); FLUX NCL solo para las variantes 9B.
+- [x] ¿Funciona en PyTorch + MPS? ¿Hay soporte MLX mantenido? → MLX vía mflux con edición y cuantización (ruta principal); diffusers/MPS existe pero con pico de memoria demasiado alto para 24 GB según mediciones ajenas.
+- [x] Memoria máxima, tiempo por imagen y calidad en el M4 a resoluciones de referencia → medido: pico 9–10,5 GB y 44–51 s a 1024² (bf16 incluida), ~2 min la edición; viable. Ver [`benchmarks/2026-12-04-klein4b.md`](benchmarks/2026-12-04-klein4b.md).
 
 ### QUALITY — FLUX.1 Kontext [dev] (Fase 5)
 
@@ -33,8 +35,8 @@ Aquí se documenta todo lo que haya que **verificar** antes de integrar un model
 
 ### Runtime
 
-- [ ] PyTorch + diffusers + MPS frente a MLX: soporte de operaciones, estabilidad y rendimiento con resultados reproducibles.
-- [ ] Versión de Python compatible con los wheels de ML en macOS arm64 (ver ADR 0001).
+- [ ] PyTorch + diffusers + MPS frente a MLX: soporte de operaciones, estabilidad y rendimiento con resultados reproducibles. (Primeros datos de terceros en `klein.md` §4; falta medir en el M4.)
+- [x] Versión de Python compatible con los wheels de ML en macOS arm64 (ver ADR 0001) → resuelta: torch 2.15.0 y mlx 0.32.5 publican wheels arm64 para cp311–cp315; se mantiene Python 3.13 (PyPI, 2026-12-04). Cierra **B-05**.
 
 ## Protocolo de benchmark
 

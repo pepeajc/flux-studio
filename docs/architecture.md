@@ -1,7 +1,7 @@
 # Arquitectura (estado actual)
 
 > Describe lo **construido**. La arquitectura objetivo está en `FLUX_STUDIO_PLAN.md` §3–§6.
-> Última revisión: 2026-12-04 (fin de la Fase 3).
+> Última revisión: 2026-12-05 (motor FAST de la Fase 4).
 
 ## Vista general
 
@@ -13,13 +13,16 @@ Navegador ── http://localhost:5173 ──► Vite dev server (frontend/)
    │
    ├── fetch / multipart ──────────────► FastAPI (backend/), 127.0.0.1:8000, /api/v1
    ├── EventSource (SSE) ──────────────►   routers → services → domain
-   └── <img src> / descarga ───────────►   JobManager (asyncio, 1 worker) → EditProvider
-                                            (mock en desarrollo; Klein y Kontext en las Fases 4 y 5)
+   └─ <img src> / descarga ────────────►   JobManager (asyncio, 1 worker) → EditProvider
+                                            ├─ MockProvider (desarrollo)
+                                            └─ KleinProvider (motor FAST, mflux/MLX)
+                                            Kontext llega en la Fase 5
                                          storage/ (gitignored)
                                             flux_studio.db (SQLite) · inputs/ · outputs/ · thumbnails/
+                                         models/ (gitignored) → pesos de FLUX.2 Klein 4B
 ```
 
-Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez y todavía no hay modelos reales.
+Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
 
 ## Backend
 
@@ -33,7 +36,7 @@ Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez y tod
 | Dominio | `app/domain/{models,jobs}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset` y los enums `JobStatus`, `ErrorKind` y `AssetKind` |
 | Persistencia | `app/db/database.py`, `app/db/repositories.py` | SQLite (`sqlite3`), migraciones en `user_version`, funciones síncronas |
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
-| Inferencia | `app/services/inference/{base,mock,registry}.py` | Protocolo `EditProvider`, `MockProvider` y `ProviderRegistry.resolve()` |
+| Inferencia | `app/services/inference/{base,mock,klein,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), `KleinProvider` (motor FAST) y `ProviderRegistry.resolve()` |
 | Trabajos | `app/services/jobs/manager.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
 
@@ -43,7 +46,7 @@ Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez y tod
 |---|---|---|---|
 | GET | `/health` | `HealthResponse` | |
 | GET | `/system/resources` | `SystemResourcesResponse` | Síncrono (psutil) |
-| GET | `/models` | `ModelsResponse` | `simulated_engine_available` |
+| GET | `/models` | `ModelsResponse` | `simulated_engine_available`; cada modelo publica `engine_spec` (B-02) y su runtime (`available` si están las dependencias de ML y los pesos) |
 | POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference`, `parameters` (JSON). Errores 409 `not_installed`, 413 y 422 `invalid_input` |
 | GET | `/jobs/{id}` | `JobResponse` | Estado vivo (memoria) o guardado |
 | GET | `/jobs/{id}/events` | SSE `job` | Estado actual, después cada cambio; cierra al llegar a un estado terminal; *keep-alive* cada 15 s |
@@ -74,6 +77,32 @@ arranque
 
 `assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
 
+## Motor FAST (FLUX.2 Klein 4B)
+
+`KleinProvider` (`app/services/inference/klein.py`) edita con mflux/MLX sobre los pesos locales
+(`models/FLUX.2-klein-4B`):
+
+- **Import y carga diferidos:** mflux (grupo `ml` de uv) se importa dentro del hilo de trabajo;
+  si falta el grupo o los pesos, el fallo es `not_installed` y la API responde 409, no un
+  *crash*. El modelo se carga la primera vez que se edita (con un `RLock`) y queda residente
+  hasta `release()` (apagado de la app) o tras un fallo de memoria.
+- **Fuera del bucle de eventos:** toda la inferencia va en `asyncio.to_thread`; el progreso por
+  pasos y la cancelación llegan por un callback de mflux al bucle con
+  `asyncio.run_coroutine_threadsafe`.
+- **Memoria:** registra el `MemorySaver` de mflux con el text encoder y el transformer
+  residentes (Flux2 recodifica el prompt en cada llamada) y limita la caché de MLX
+  (`FLUX_STUDIO_KLEIN_MLX_CACHE_LIMIT_GB`). Medido en el M4: pico ~10 GB por edición (512²),
+  idéntico al benchmark del CLI.
+- **Errores normalizados:** `not_installed`, `out_of_memory` (por patrón de mensaje de
+  MLX/Metal) e `invalid_input` (pasos ≠ 4 en el destilado) → `ProviderError(kind)`; el resto,
+  `inference`. El modelo se libera tras un fallo de memoria.
+- **Resolución (`ProviderRegistry`):** `fast`/`auto` → Klein si está instalado, si no el motor
+  simulado en desarrollo; `quality` → 409 hasta la Fase 5.
+- **Spec publicada (B-01/B-02):** `GET /models` incluye `engine_spec` por modelo. Klein:
+  4 pasos fijos, guidance 1,0 (no ajustables), ≤256 tokens de instrucción (text encoder
+  pequeño), salida hasta 4 MP en múltiplos de 16. El editor la consume y oculta/ajusta los
+  controles en consecuencia.
+
 ## Frontend
 
 | Capa | Archivos | Responsabilidad |
@@ -100,7 +129,8 @@ arranque
 Los schemas Pydantic son la fuente; `frontend/src/types/api.ts` los replica a mano, con tests en ambos lados. Hay que mantener sincronizados:
 
 - Los enums `JobStatus` y `ErrorKind`.
-- Los límites provisionales de imagen y de parámetros (`imageInput.ts` y `parameters.ts` frente a `Settings` y `GenerationParametersSchema`).
+- Los límites de imagen de subida (`imageInput.ts` frente a `Settings`) y el payload de parámetros.
+- La spec de parámetros por motor (`engine_spec` en `/models` ↔ `types/api.ts`), que el editor consume en `parameters.ts` (`effectiveSpecs`, `pinParameters`).
 
 Valorar generar los tipos desde OpenAPI si siguen creciendo.
 

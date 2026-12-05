@@ -13,11 +13,8 @@ Prioridad: **Alta** (bloquea una fase o afecta a datos o seguridad) · **Media**
 
 | Id | Tarea | Origen | Cuándo | Prioridad |
 |---|---|---|---|---|
-| B-01 | **Verificar los valores provisionales** con benchmarks reales: límites de imagen (20 MB, 64–4096 px) y parámetros (pasos 1–100 con 28 por defecto, fidelidad 0–10 con 3,5). Hoy no están comprobados con ningún modelo. | ADR 0005, `imageInput.ts`, `parameters.ts`, `Settings` | Fases 4–5 | Alta |
-| B-02 | **Especificación de parámetros por modelo publicada por el backend** (rangos, valores por defecto y qué perfil admite cada uno). Elimina la duplicación FE/BE de B-01 y alimenta el aviso de «parámetros que este motor no usa». | ADR 0005 | Fase 4 | Alta |
 | B-03 | **Borrar ediciones desde el historial** (entrada, resultado, miniaturas y filas de la base de datos), con confirmación. | ADR 0006 | Antes del MVP | Media |
 | B-04 | **Limpiar archivos huérfanos** de `storage/` (sin fila en `assets` o sin edición) y decidir una política de retención o un aviso de espacio, porque `storage/` crece sin límite. | ADR 0006 | Antes del MVP | Media |
-| B-05 | **Revisar la versión de Python** para las librerías de ML (wheels de PyTorch/MLX en macOS arm64) antes de instalarlas. | ADR 0001 | Inicio de la Fase 4 | Alta |
 | B-06 | **Cómo se sirve el frontend fuera de desarrollo** (posiblemente FastAPI sirviendo el build) y qué CORS u origen queda entonces. | ADR 0002 | Antes del MVP | Media |
 | B-07 | **Zoom con arrastre y rueda** en el lienzo y en el detalle (hoy solo «Ajustar» y «100 %»). Valorar una librería *headless* con ADR si no es trivial. | ADR 0005 | Cuando haya imágenes reales | Baja |
 | B-08 | **Generar los tipos TS desde OpenAPI** en lugar de copiarlos a mano, cuando los contratos sigan creciendo (Fase 6). | `architecture.md` | Fase 6 o antes | Baja |
@@ -31,4 +28,6 @@ Prioridad: **Alta** (bloquea una fase o afecta a datos o seguridad) · **Media**
 
 | Id | Tarea | Cerrada |
 |---|---|---|
-| — | — | — |
+| B-05 | Versión de Python revisada para ML: `torch 2.15.0` y `mlx 0.32.5` publican wheels macOS arm64 para cp313; se mantiene Python 3.13 (ADR 0001 sin cambios). Detalle en `docs/research/klein.md` §3. | 2026-12-04 |
+| B-02 | **Especificación de parámetros por modelo publicada por el backend**: `GET /models` incluye `engine_spec` por modelo (rangos, defaults y parámetros fijos) verificado con el benchmark del M4. Klein: 4 pasos fijos, guidance 1,0, ≤256 tokens, ≤4 MP múltiplos de 16. El frontend la consume en `parameters.ts`. | 2026-12-05 |
+| B-01 | **Verificar los valores provisionales** con benchmarks reales: la spec por motor de B-02 sustituye los límites de parámetros provisionales (pasos 28/fidelidad 3,5 → fijos 4/1,0 en el motor FAST, con fallback provisional para motores sin verificar). Los límites de subida (20 MB, 64–4096 px) siguen pendientes de revisar contra QUALITY en la Fase 5. | 2026-12-05 |

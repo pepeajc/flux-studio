@@ -32,6 +32,9 @@ class GatedProvider:
         self.started = asyncio.Event()
         self.gate = asyncio.Event()
 
+    async def release(self) -> None:
+        """Nothing to free: the gated provider keeps no state."""
+
     async def edit(
         self, request: EditRequest, progress: ProgressReporter, is_cancelled: CancelCheck
     ) -> EditResult:

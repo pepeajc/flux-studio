@@ -21,6 +21,9 @@ dev = [
     "ruff>=0.17",
     "types-psutil>=7.2.2.20261122",
 ]
+ml = [
+    "mflux>=0.24,<0.25",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -46,3 +49,9 @@ ignore = ["RUF001"]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
+
+# ML libraries ship no type stubs; the provider imports them lazily behind typed wrappers.
+[[tool.mypy.overrides]]
+module = ["mflux.*", "mlx.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

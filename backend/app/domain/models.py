@@ -51,6 +51,34 @@ class ModelDefinition:
     target_capabilities: tuple[Capability, ...]
     verification: Verification
     notes: str
+    # What this engine actually accepts (B-02). None = provisional generic UI parameters.
+    engine_spec: "EngineSpec | None" = None
+
+
+@dataclass(frozen=True, slots=True)
+class ParameterSpec:
+    """Range and default of one generation parameter for one engine.
+
+    `adjustable=False` means the engine pins it (distilled model, fixed guidance): the UI hides
+    the control instead of offering a range it cannot apply.
+    """
+
+    key: str  # "steps" | "guidance"; seed is universal and not specified per engine
+    min: float
+    max: float
+    default: float
+    step: float
+    adjustable: bool
+
+
+@dataclass(frozen=True, slots=True)
+class EngineSpec:
+    """Engine limits verified on the target hardware (B-01/B-02). None = unknown."""
+
+    max_prompt_tokens: int | None
+    max_megapixels: float | None
+    dimension_multiple: int | None
+    parameters: tuple[ParameterSpec, ...]
 
 
 @dataclass(frozen=True, slots=True)

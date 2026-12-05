@@ -63,6 +63,9 @@ class MockProvider:
     def __init__(self, delay_scale: float = 1.0) -> None:
         self.delay_scale = delay_scale
 
+    async def release(self) -> None:
+        """Nothing to free: the mock engine keeps no state."""
+
     async def _sleep(self, seconds: float, is_cancelled: CancelCheck) -> None:
         await asyncio.sleep(seconds * self.delay_scale)
         if is_cancelled():

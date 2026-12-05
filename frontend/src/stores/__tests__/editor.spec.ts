@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import { MAX_PROMPT_LENGTH, useEditorStore } from '../editor'
 import { useModelsStore } from '../models'
-import { imageFile, modelFixture, scriptedEngine } from '@/__tests__/fixtures'
+import { imageFile, kleinFixture, modelFixture, scriptedEngine } from '@/__tests__/fixtures'
 import { api } from '@/services/api'
 import { EngineError } from '@/services/generation'
 
@@ -189,5 +189,38 @@ describe('editor store', () => {
     expect(editor.resolution.model?.name).toBe('Klein')
     editor.preference = 'quality'
     expect(editor.resolution.model).toBeNull()
+  })
+
+  it('pins the parameters to what the resolved engine fixes', async () => {
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [kleinFixture()],
+    })
+    const editor = useEditorStore()
+    editor.parameters.steps = 28
+    editor.parameters.guidance = 3.5
+
+    await useModelsStore().load()
+
+    expect(editor.parameters.steps).toBe(4)
+    expect(editor.parameters.guidance).toBe(1)
+    expect(editor.ignoredParameters).toEqual([]) // klein's spec includes both keys
+  })
+
+  it('sends the pinned values even if state was written directly', async () => {
+    const { editor, engine } = await readyEditor()
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [kleinFixture()],
+    })
+    await useModelsStore().load()
+    editor.parameters.steps = 28
+
+    const running = editor.run()
+    engine.succeed()
+    await running
+
+    expect(engine.lastRequest?.parameters.steps).toBe(4)
+    expect(engine.lastRequest?.parameters.guidance).toBe(1)
   })
 })

@@ -45,6 +45,25 @@ export interface ModelRuntimeInfo {
   detail: string | null
 }
 
+/** Mirrors `ParameterSpecInfo` in `backend/app/schemas/models.py` (B-02). */
+export interface ParameterSpecInfo {
+  key: 'steps' | 'guidance'
+  min: number
+  max: number
+  default: number
+  step: number
+  /** false: the engine pins the parameter; the UI hides the control. */
+  adjustable: boolean
+}
+
+/** Mirrors `EngineSpecInfo` in `backend/app/schemas/models.py` (B-02). `null` = unverified. */
+export interface EngineSpecInfo {
+  max_prompt_tokens: number | null
+  max_megapixels: number | null
+  dimension_multiple: number | null
+  parameters: ParameterSpecInfo[]
+}
+
 /** Mirrors `ModelInfo` in `backend/app/schemas/models.py`. */
 export interface ModelInfo {
   id: string
@@ -58,6 +77,7 @@ export interface ModelInfo {
   target_capabilities: Capability[]
   verification: Verification
   notes: string
+  engine_spec: EngineSpecInfo | null
   runtime: ModelRuntimeInfo
 }
 

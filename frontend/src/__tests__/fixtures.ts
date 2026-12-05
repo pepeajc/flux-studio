@@ -48,9 +48,38 @@ export function modelFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
     target_capabilities: ['image_edit'],
     verification: 'unverified',
     notes: 'Candidato para QUALITY.',
+    engine_spec: null,
     runtime: { status: 'not_installed', detail: 'Todavía no hay un motor implementado.' },
     ...overrides,
   }
+}
+
+/** Verified FAST engine as the backend publishes it (engine spec from the M4 benchmark). */
+export const kleinEngineSpecFixture: ModelInfo['engine_spec'] = {
+  max_prompt_tokens: 256,
+  max_megapixels: 4,
+  dimension_multiple: 16,
+  parameters: [
+    { key: 'steps', min: 4, max: 4, default: 4, step: 1, adjustable: false },
+    { key: 'guidance', min: 1, max: 1, default: 1, step: 1, adjustable: false },
+  ],
+}
+
+export function kleinFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
+  return modelFixture({
+    id: 'flux2-klein-4b',
+    name: 'FLUX.2 Klein 4B',
+    family: 'flux2',
+    profile: 'fast',
+    variant: 'destilado (4 pasos, guidance 1.0)',
+    source: 'black-forest-labs/FLUX.2-klein-4B (Hugging Face)',
+    license: 'Apache-2.0',
+    estimated_memory_bytes: 10_330_000_000,
+    verification: 'verified',
+    engine_spec: kleinEngineSpecFixture,
+    runtime: { status: 'available', detail: 'Motor instalado; se carga al lanzar una edición.' },
+    ...overrides,
+  })
 }
 
 /** A promise that never settles, to freeze a component in its loading state. */
