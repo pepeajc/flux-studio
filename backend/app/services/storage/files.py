@@ -38,6 +38,10 @@ class FileStore:
             raise ValueError(f"Asset path outside storage: {asset.id}")
         return path
 
+    def delete(self, asset: Asset) -> None:
+        """Removes the asset's file. Sync. Missing files are ignored (already gone)."""
+        self.resolve(asset).unlink(missing_ok=True)
+
     def save(
         self,
         data: bytes,

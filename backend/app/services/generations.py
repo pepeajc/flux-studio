@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 
 from app.core.config import Settings
-from app.core.errors import InvalidInputError, NotFoundError
+from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.db.database import Database
 from app.db.repositories import (
     get_assets,
@@ -16,7 +16,15 @@ from app.db.repositories import (
     save_job,
     utc_now,
 )
-from app.domain.jobs import AssetKind, Generation, GenerationParameters, Job, JobStatus
+from app.domain.jobs import (
+    TERMINAL_STATUSES,
+    Asset,
+    AssetKind,
+    Generation,
+    GenerationParameters,
+    Job,
+    JobStatus,
+)
 from app.schemas.jobs import (
     MAX_PROMPT_LENGTH,
     GenerationParametersSchema,
@@ -123,6 +131,84 @@ def _asset_ids(generation: Generation) -> list[str]:
         generation.output_thumbnail_id,
     ]
     return [i for i in ids if i]
+
+
+def _delete_rows(
+    db: Database, generation_ids: list[str], job_ids: list[str], asset_ids: list[str]
+) -> None:
+    """One transaction: generations first (they reference jobs and assets), then the rest."""
+    if not generation_ids:
+        return
+    with db.connect() as c:
+        placeholders = ",".join("?" for _ in generation_ids)
+        c.execute(f"DELETE FROM generations WHERE id IN ({placeholders})", generation_ids)
+        if asset_ids:
+            placeholders = ",".join("?" for _ in asset_ids)
+            c.execute(f"DELETE FROM assets WHERE id IN ({placeholders})", asset_ids)
+        if job_ids:
+            placeholders = ",".join("?" for _ in job_ids)
+            c.execute(f"DELETE FROM jobs WHERE id IN ({placeholders})", job_ids)
+
+
+def _remove_files(files: FileStore, assets: list[Asset]) -> None:
+    for asset in assets:
+        files.delete(asset)
+
+
+def delete_generation(db: Database, files: FileStore, generation_id: str) -> int:
+    """Deletes one generation with its job and asset files. Sync. 409 while the job runs."""
+    generation = get_generation(db, generation_id)
+    if generation is None:
+        raise NotFoundError("Esa edición no existe.")
+    job = get_job(db, generation.job_id)
+    if job is not None and not job.status.is_terminal:
+        raise ConflictError("Esta edición está en marcha; cancérala o espera a que termine.")
+    asset_ids = _asset_ids(generation)
+    assets = list(get_assets(db, asset_ids).values())
+    _delete_rows(db, [generation.id], [generation.job_id], asset_ids)
+    _remove_files(files, assets)
+    return 1
+
+
+def clear_history(db: Database, files: FileStore) -> int:
+    """Deletes every finished generation (completed, failed or cancelled) with their files.
+
+    Refuses while anything is queued or running: the worker would keep writing into assets
+    we just deleted.
+    """
+    terminal = tuple(s.value for s in TERMINAL_STATUSES)
+    with db.connect() as c:
+        placeholders = ",".join("?" for _ in terminal)
+        running: int = c.execute(
+            f"""SELECT COUNT(*) FROM generations g JOIN jobs j ON j.id = g.job_id
+                WHERE j.status NOT IN ({placeholders})""",
+            terminal,
+        ).fetchone()[0]
+    if running:
+        raise ConflictError("Hay ediciones en marcha; cancéralas o espera antes de borrar todo.")
+    with db.connect() as c:
+        rows = c.execute(
+            """SELECT g.id, g.job_id, g.input_asset_id, g.input_thumbnail_id,
+                      g.output_asset_id, g.output_thumbnail_id
+               FROM generations g"""
+        ).fetchall()
+        generation_ids = [row["id"] for row in rows]
+        job_ids = [row["job_id"] for row in rows]
+        asset_ids = [
+            row[key]
+            for row in rows
+            for key in (
+                "input_asset_id",
+                "input_thumbnail_id",
+                "output_asset_id",
+                "output_thumbnail_id",
+            )
+            if row[key]
+        ]
+    assets = list(get_assets(db, asset_ids).values())
+    _delete_rows(db, generation_ids, job_ids, asset_ids)
+    _remove_files(files, assets)
+    return len(generation_ids)
 
 
 def read_generation(db: Database, generation_id: str) -> GenerationResponse:

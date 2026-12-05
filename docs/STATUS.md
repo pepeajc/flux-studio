@@ -3,16 +3,17 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-05 (Fase 5)
-**Fase activa:** Fase 5 (motor QUALITY) — implementada; pendientes las pruebas de calidad exigentes (B-14) antes de cerrarla.
+**Última actualización:** 2026-12-05 (Fase 5 cerrada)
+**Fase activa:** Fase 6 (LoRA Studio) — Fase 5 cerrada con B-14/B-15; **pendiente tu confirmación para arrancar la Fase 6.**
 
 ## Siguiente paso
 
-QUALITY ya edita de verdad con **FLUX 3 Image Klein** (ADR 0007). Antes de dar por cerrada la
-Fase 5 y pasar a la 6, hacer las **pruebas de calidad exigentes FAST frente a QUALITY (B-14)**,
-que la persona usuaria pidió dejar para el final, y revisar la política Auto según el resultado
-(B-15). Opcional: borrar los pesos de Kontext q4 (`models/FLUX.1-Kontext-dev-mflux-q4`, ~9 GB),
-que la app no usa.
+Fase 5 completada: las pruebas de calidad exigentes (B-14) confirman que QUALITY
+gana los 3 casos que separan motores (texto legible, estilo global, persona) y no
+pierde ninguno; la política Auto se mantiene como está por decisión de la persona
+usuaria (B-15). Antes de arrancar la Fase 6 (LoRA Studio) conviene revisar su plan
+en `docs/FLUX_STUDIO_PLAN.md` §7. Opcional: borrar los pesos de Kontext q4
+(`models/FLUX.1-Kontext-dev-mflux-q4`, ~9 GB), que la app no usa.
 
 ## Progreso por fase
 
@@ -23,7 +24,7 @@ que la app no usa.
 | 2 — Editor sin IA | ✅ Hecha | Flujo completo de UI con motor simulado; tests de componentes y servicios |
 | 3 — Jobs y almacenamiento | ✅ Hecha | Trabajo real con progreso por SSE, resultado guardado y en el historial tras reiniciar |
 | 4 — Motor FAST | ✅ Hecha | Provider Klein real: edición completa vía API con progreso por pasos, repetible (seed determinista), memoria medida y documentada |
-| 5 — Motor QUALITY | 🔶 Implementada | FLUX 3 Image Klein real vía API (Auto y Quality), cambio de motor estable, límites documentados; falta B-14 |
+| 5 — Motor QUALITY | ✅ Hecha | FLUX 3 Image Klein real vía API (Auto y Quality), cambio de motor estable, límites documentados, B-14 confirma que QUALITY gana los casos difíciles y B-15 fija la política Auto |
 | 6 — LoRA Studio | — | — |
 
 ### Fase 4 — criterios
@@ -51,13 +52,13 @@ que la app no usa.
 - [x] Política Auto: QUALITY si está instalado y cabe en memoria (contando lo que libera descargar FAST); si no, FAST. Las elecciones explícitas nunca se sustituyen (409).
 - [x] Aceptación vía API a 512²: Auto → FLUX 3 (1 min 49 s) → FAST (25 s) → Auto → FLUX 3 (1 min 48 s), sin errores y con salida idéntica para la misma seed.
 - [x] Tests: backend 90 (provider FLUX 3, política Auto, cambio de motor, regresión del hilo único) y frontend 137 (spec sin guidance). `make check` en verde.
-- [ ] B-14: pruebas de calidad exigentes FAST frente a QUALITY.
+- [x] B-14: pruebas de calidad exigentes FAST frente a QUALITY. QUALITY gana los 3 casos que separan motores (texto legible, estilo global, persona) y no pierde ninguno; FLUX 3 no reencuadró ni con instrucciones ambiguas. `docs/research/benchmarks/2026-12-05-b14-calidad.md`.
+- [x] B-15: política Auto revisada; se mantiene Auto → QUALITY por decisión de la persona usuaria (para iterar, elegir FAST).
 
 ## Bloqueos y riesgos
 
-- **Auto es lento:** prioriza QUALITY (~1 min 50 s a 512², ~9,5 min a 1024²). Para iterar, elegir FAST. Revisar tras B-14 (B-15).
+- **Auto es lento:** prioriza QUALITY (~8,5 min a 1024²). Aceptado en B-15 «de momento»; para iterar, elegir FAST explícitamente.
 - Límites de subida (20 MB, 64–4096 px) revisados: compatibles con ambos motores. QUALITY reescala la entrada a ≤1 MP; FAST a ≤4 MP.
-- No hay pruebas de calidad que justifiquen todavía el coste de QUALITY frente a FAST (B-14).
 
 ## Registro de sesiones
 
@@ -73,3 +74,5 @@ que la app no usa.
 | 2026-12-05 | Fase 4: `KleinProvider` completo (import y carga diferidos de mflux, inferencia en hilo, progreso por pasos y cancelación por callbacks, modelo residente, `release()`, errores `not_installed`/`out_of_memory`/`invalid_input`/`inference`); resolución `fast`/`auto`/`quality` en el registro; B-01/B-02 cerradas (`engine_spec` en `GET /models`, frontend la consume y fija los parámetros al motor resuelto). Definición Klein verificada en el catálogo. Aceptación: 4 ediciones reales vía API a 512² (~25 s, pico MLX 9,9–10 GB, RSS ~4,3 GB, determinista). Backend 75 tests, frontend 133. |
 | 2026-12-05 | Fase 5: investigación de Kontext [dev] y FLUX 3 Image Klein, benchmark en el M4 (FLUX 3 unas 3× más rápido que Kontext, con menos memoria y calidad igual o mejor) y ADR 0007. `Flux3KleinProvider` como QUALITY sobre la nueva base `mflux_engine.py`, un solo modelo residente y un solo hilo de MLX (corrige un fallo real al alternar motores), y política Auto con comprobación de memoria. Aceptación vía API y `make check` en verde (90 + 137 tests). Pendiente B-14. |
 | 2026-12-05 | Ajuste: formatos de entrada AVIF y WebP admitidos de punta a punta (validación frontend `imageInput.ts`, Pillow backend con AVIF nativo, extensión `avif` en `FileStore`). Pillow 13 ya decodifica AVIF, sin dependencias nuevas. Tests: 91 backend / 138 frontend. |
+| 2026-12-05 | B-14/B-15: pruebas de calidad FAST vs QUALITY a 1024² seed 42 vía API (5 casos × 2 motores, `scripts/b14_quality.py`; fixture nuevo de persona T2I documentado en `fixtures.md`). QUALITY gana los 3 casos que separan motores y no pierde ninguno; FLUX 3 no reencuadró ni con «Make it magical.» Política Auto se mantiene por decisión de la persona usuaria. Fase 5 cerrada; informe en `docs/research/benchmarks/2026-12-05-b14-calidad.md`. |
+| 2026-12-05 | B-03: borrar ediciones del historial de una en una y «Borrar todas», con confirmación en dos pasos; `DELETE /history[/{id}]` borra filas y archivos (409 con trabajos en marcha), el store quita la tarjeta sin recargar. Tests: 96 backend / 144 frontend. |

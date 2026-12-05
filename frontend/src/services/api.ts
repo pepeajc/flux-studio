@@ -1,4 +1,5 @@
 import type {
+  DeletionResult,
   ErrorResponse,
   GenerationResponse,
   HealthResponse,
@@ -104,4 +105,10 @@ export const api = {
     request<HistoryPage>(`/history?limit=${limit}&offset=${offset}`),
   getHistoryItem: (generationId: string) =>
     request<GenerationResponse>(`/history/${encodeURIComponent(generationId)}`),
+
+  /** Deletes one generation (job + files). Refused with 409 while its job is not finished. */
+  deleteHistoryItem: (generationId: string) =>
+    request<DeletionResult>(`/history/${encodeURIComponent(generationId)}`, { method: 'DELETE' }),
+  /** Deletes every finished generation. Refused with 409 while anything is queued or running. */
+  clearHistory: () => request<DeletionResult>('/history', { method: 'DELETE' }),
 }

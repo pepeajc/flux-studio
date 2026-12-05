@@ -54,6 +54,8 @@ Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
 | POST | `/jobs/{id}/cancel` | 202 `JobResponse` | 409 si ya terminó |
 | GET | `/history?limit&offset` | `HistoryPage` | Más recientes primero; incluye las fallidas y las canceladas |
 | GET | `/history/{id}` | `GenerationResponse` | |
+| DELETE | `/history/{id}` | `DeletionResult` | Borra la edición: su trabajo (debe estar terminado; 409 si no) y sus archivos de entrada, salida y miniaturas |
+| DELETE | `/history` | `DeletionResult` | Borra todas las ediciones terminadas; 409 si hay alguna en cola o en marcha |
 | GET | `/assets/{id}[?download=true]` | binario | `inline` o `attachment` con el nombre sugerido; `immutable` |
 
 OpenAPI en `http://127.0.0.1:8000/docs`.
@@ -152,7 +154,7 @@ centraliza lo común; cada subclase solo define cómo cargar y llamar a su varia
 | Ruta | Contenido | Datos |
 |---|---|---|
 | Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga) | `GenerationEngine` → API; `/models` para resolver el motor |
-| Historial | Miniaturas (el resultado o el original atenuado), instrucción, fecha, estado (Completada, Falló, Interrumpida, Cancelada, En curso) y si es simulado | `/history` (se recarga en cada visita) |
+| Historial | Miniaturas (el resultado o el original atenuado), instrucción, fecha, estado (Completada, Falló, Interrumpida, Cancelada, En curso) y si es simulado; borrar una a una (confirmación en dos pasos sobre la tarjeta) y «Borrar todas» | `/history` (se recarga en cada visita; el borrado quita la tarjeta sin recargar) |
 | Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga | `/history/{id}` |
 | Modelos / Ajustes | Sin cambios desde la Fase 1 | `/models`, `/system/resources`, `/health` |
 

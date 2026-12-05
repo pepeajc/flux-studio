@@ -177,3 +177,8 @@ export interface HistoryPage {
   limit: number
   offset: number
 }
+
+/** Mirror of `DeletionResult` (backend/app/schemas/jobs.py): `DELETE /history[/{id}]`. */
+export interface DeletionResult {
+  deleted: number
+}

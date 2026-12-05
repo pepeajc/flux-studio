@@ -14,14 +14,24 @@ export const useHistoryStore = defineStore('history', () => {
   const loadingMore = ref(false)
   const loadMoreError = ref<string | null>(null)
 
+  /** Removed locally after a successful delete, so the grid updates without a reload. */
+  const removedIds = shallowRef<ReadonlySet<string>>(new Set())
+  const deletingId = ref<string | null>(null)
+  const clearing = ref(false)
+  const deleteError = ref<string | null>(null)
+
   const items = computed(() => {
     const state = firstPage.state.value
-    return state.status === 'success' ? [...state.data.items, ...morePages.value] : []
+    if (state.status !== 'success') return []
+    const removed = removedIds.value
+    return [...state.data.items, ...morePages.value].filter((item) => !removed.has(item.id))
   })
 
-  const total = computed(() =>
-    firstPage.state.value.status === 'success' ? firstPage.state.value.data.total : 0,
-  )
+  const total = computed(() => {
+    const state = firstPage.state.value
+    if (state.status !== 'success') return 0
+    return Math.max(state.data.total - removedIds.value.size, items.value.length)
+  })
 
   /** Screen state for AsyncState: the first page's status with every loaded item. */
   const page = computed<RemoteState<GenerationResponse[]>>(() => {
@@ -33,6 +43,7 @@ export const useHistoryStore = defineStore('history', () => {
 
   async function refresh() {
     morePages.value = []
+    removedIds.value = new Set()
     loadMoreError.value = null
     await firstPage.load()
   }
@@ -53,5 +64,48 @@ export const useHistoryStore = defineStore('history', () => {
     }
   }
 
-  return { page, total, hasMore, loadingMore, loadMoreError, refresh, loadMore }
+  /** Deletes one edit (API refuses with 409 while its job is unfinished). */
+  async function remove(id: string) {
+    if (deletingId.value !== null) return
+    deletingId.value = id
+    deleteError.value = null
+    try {
+      await api.deleteHistoryItem(id)
+      removedIds.value = new Set([...removedIds.value, id])
+    } catch (error) {
+      deleteError.value = toApiError(error).message
+    } finally {
+      deletingId.value = null
+    }
+  }
+
+  /** Deletes every finished edit, then reloads from the API. */
+  async function clearAll() {
+    if (clearing.value) return
+    clearing.value = true
+    deleteError.value = null
+    try {
+      await api.clearHistory()
+      await refresh()
+    } catch (error) {
+      deleteError.value = toApiError(error).message
+    } finally {
+      clearing.value = false
+    }
+  }
+
+  return {
+    page,
+    total,
+    hasMore,
+    loadingMore,
+    loadMoreError,
+    refresh,
+    loadMore,
+    deletingId,
+    clearing,
+    deleteError,
+    remove,
+    clearAll,
+  }
 })

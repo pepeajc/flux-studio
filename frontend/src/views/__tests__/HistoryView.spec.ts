@@ -120,6 +120,129 @@ describe('HistoryView', () => {
   })
 })
 
+describe('HistoryView · delete one', () => {
+  it('removes an edit after confirming, without reloading', async () => {
+    vi.spyOn(api, 'getHistory').mockResolvedValue(page([completed('a'), completed('b')]))
+    const deleteItem = vi.spyOn(api, 'deleteHistoryItem').mockResolvedValue({ deleted: 1 })
+
+    const wrapper = await mountList()
+    const item = wrapper.findAll('.item').find((i) => i.text().includes('edición a'))!
+    await item.get('.trigger').trigger('click')
+    expect(deleteItem).not.toHaveBeenCalled()
+    await item
+      .findAll('button')
+      .find((b) => b.text() === 'Sí, borrar')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(deleteItem).toHaveBeenCalledWith('a')
+    expect(wrapper.findAll('.item')).toHaveLength(1)
+    expect(wrapper.text()).toContain('1 edición')
+  })
+
+  it('keeps the edit when the confirmation is dismissed', async () => {
+    vi.spyOn(api, 'getHistory').mockResolvedValue(page([completed('a')]))
+    const deleteItem = vi.spyOn(api, 'deleteHistoryItem').mockResolvedValue({ deleted: 1 })
+
+    const wrapper = await mountList()
+    await wrapper.get('.trigger').trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'No')!
+      .trigger('click')
+
+    expect(deleteItem).not.toHaveBeenCalled()
+    expect(wrapper.findAll('.item')).toHaveLength(1)
+  })
+
+  it('shows the API refusal when the job is not finished', async () => {
+    vi.spyOn(api, 'getHistory').mockResolvedValue(page([completed('a')]))
+    vi.spyOn(api, 'deleteHistoryItem').mockRejectedValue(
+      new ApiError('http', 'Esta edición está en marcha; cancérala o espera a que termine.', 409),
+    )
+
+    const wrapper = await mountList()
+    await wrapper.get('.trigger').trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Sí, borrar')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('en marcha')
+    expect(wrapper.findAll('.item')).toHaveLength(1)
+  })
+})
+
+describe('HistoryView · delete all', () => {
+  it('clears the history after confirming and reloads', async () => {
+    const getHistory = vi
+      .spyOn(api, 'getHistory')
+      .mockResolvedValueOnce(page([completed('a')]))
+      .mockResolvedValue(page([]))
+    vi.spyOn(api, 'clearHistory').mockResolvedValue({ deleted: 1 })
+
+    const wrapper = await mountList()
+    expect(getHistory).toHaveBeenCalledTimes(1)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Borrar todas')!
+      .trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Sí, borrar todo')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(api.clearHistory).toHaveBeenCalledTimes(1)
+    expect(getHistory).toHaveBeenCalledTimes(2) // the store reloads from the API
+    expect(wrapper.text()).toContain('Aún no hay ediciones')
+  })
+
+  it('keeps everything when the clear is dismissed', async () => {
+    vi.spyOn(api, 'getHistory').mockResolvedValue(page([completed('a')]))
+    const clearHistory = vi.spyOn(api, 'clearHistory').mockResolvedValue({ deleted: 0 })
+
+    const wrapper = await mountList()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Borrar todas')!
+      .trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'No')!
+      .trigger('click')
+
+    expect(clearHistory).not.toHaveBeenCalled()
+    expect(wrapper.findAll('.item')).toHaveLength(1)
+  })
+
+  it('shows the API refusal when a job is running', async () => {
+    vi.spyOn(api, 'getHistory').mockResolvedValue(page([completed('a')]))
+    vi.spyOn(api, 'clearHistory').mockRejectedValue(
+      new ApiError(
+        'http',
+        'Hay ediciones en marcha; cancéralas o espera antes de borrar todo.',
+        409,
+      ),
+    )
+
+    const wrapper = await mountList()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Borrar todas')!
+      .trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Sí, borrar todo')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('ediciones en marcha')
+    expect(wrapper.findAll('.item')).toHaveLength(1)
+  })
+})
+
 describe('HistoryDetailView', () => {
   async function mountDetail(item: GenerationResponse) {
     route.params.id = item.id

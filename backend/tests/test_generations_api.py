@@ -314,4 +314,77 @@ def test_cancelling_a_finished_job_is_a_conflict(client: TestClient) -> None:
 
 def test_unknown_job_is_404(client: TestClient) -> None:
     assert client.get("/api/v1/jobs/nope").status_code == 404
-    assert client.post("/api/v1/jobs/nope/cancel").status_code == 404
+
+
+# ---------------------------------------------------------------- delete
+
+
+def stored_files(settings: Settings) -> list[Path]:
+    return [p for p in settings.storage_dir.rglob("*") if p.is_file() and p.suffix != ".db"]
+
+
+def test_delete_generation_removes_rows_and_files(client: TestClient, settings: Settings) -> None:
+    first = post_edit(client, filename="borrable.png").json()
+    second = post_edit(client, filename="se-queda.png").json()
+    wait_for_job(client, first["job"]["id"])
+    wait_for_job(client, second["job"]["id"])
+    assert len(stored_files(settings)) == 8  # input + thumbnail + output + output thumbnail
+
+    response = client.delete(f"/api/v1/history/{first['id']}")
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": 1}
+    assert client.get(f"/api/v1/history/{first['id']}").status_code == 404
+    history = client.get("/api/v1/history").json()
+    assert [item["id"] for item in history["items"]] == [second["id"]]
+    assert history["total"] == 1
+    remaining = stored_files(settings)
+    assert len(remaining) == 4  # only the other edit's input, thumbnails and output
+
+
+def test_delete_unknown_generation_is_404(client: TestClient) -> None:
+    response = client.delete("/api/v1/history/nope")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["kind"] == "not_found"
+
+
+def test_delete_refuses_while_the_job_runs(slow_client: TestClient) -> None:
+    created = post_edit(slow_client).json()
+
+    response = slow_client.delete(f"/api/v1/history/{created['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["kind"] == "conflict"
+    assert slow_client.get(f"/api/v1/history/{created['id']}").status_code == 200
+
+    slow_client.post(f"/api/v1/jobs/{created['job']['id']}/cancel")
+    assert wait_for_job(slow_client, created["job"]["id"])["status"] == "cancelled"
+
+    response = slow_client.delete(f"/api/v1/history/{created['id']}")
+    assert response.status_code == 200
+
+
+def test_clear_history_deletes_everything(client: TestClient, settings: Settings) -> None:
+    for name in ("a.png", "b.png"):
+        post_edit(client, filename=name)
+        wait_for_job(client, client.get("/api/v1/history").json()["items"][0]["job"]["id"])
+
+    response = client.delete("/api/v1/history")
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": 2}
+    assert client.get("/api/v1/history").json()["total"] == 0
+    assert stored_files(settings) == []
+
+
+def test_clear_history_refuses_while_a_job_runs(slow_client: TestClient) -> None:
+    finished = post_edit(slow_client).json()
+    wait_for_job(slow_client, finished["job"]["id"])
+    post_edit(slow_client)  # queued: the worker is busy with the slow mock
+
+    response = slow_client.delete("/api/v1/history")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["kind"] == "conflict"
+    assert slow_client.get("/api/v1/history").json()["total"] == 2

@@ -147,6 +147,12 @@ class GenerationResponse(BaseModel):
         )
 
 
+class DeletionResult(BaseModel):
+    """How many generations a DELETE removed (with their jobs and asset files)."""
+
+    deleted: int
+
+
 class HistoryPage(BaseModel):
     items: list[GenerationResponse]
     total: int

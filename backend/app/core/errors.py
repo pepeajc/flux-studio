@@ -26,6 +26,11 @@ class InvalidInputError(AppError):
         super().__init__(ErrorKind.INVALID_INPUT, message, status_code=status_code)
 
 
+class ConflictError(AppError):
+    def __init__(self, message: str) -> None:
+        super().__init__(ErrorKind.CONFLICT, message, status_code=409)
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, error: AppError) -> JSONResponse:
