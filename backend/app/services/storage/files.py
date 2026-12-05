@@ -18,6 +18,7 @@ EXTENSION_MIME: dict[str, str] = {
     "png": "image/png",
     "jpg": "image/jpeg",
     "webp": "image/webp",
+    "avif": "image/avif",
 }
 
 

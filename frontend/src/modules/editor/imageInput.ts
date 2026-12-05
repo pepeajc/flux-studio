@@ -4,8 +4,8 @@
 // PROVISIONAL limits: chosen to keep the M4's 24 GB of unified memory safe until real models
 // are benchmarked (docs/research). Revisit with measured numbers in phases 4–5.
 
-export const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
-export const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp'
+export const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/avif'] as const
+export const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.avif'
 export const MAX_FILE_BYTES = 20 * 1024 ** 2
 export const MAX_SIDE_PX = 4096
 export const MIN_SIDE_PX = 64
@@ -44,7 +44,7 @@ function formatMegabytes(bytes: number): string {
 /** Cheap checks that need no decoding: format and file size. */
 export function checkFile(file: File): ImageValidationError | null {
   if (!(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
-    return { kind: 'type', message: 'Formato no admitido. Usa una imagen PNG, JPEG o WebP.' }
+    return { kind: 'type', message: 'Formato no admitido. Usa una imagen PNG, JPEG, WebP o AVIF.' }
   }
   if (file.size > MAX_FILE_BYTES) {
     return {

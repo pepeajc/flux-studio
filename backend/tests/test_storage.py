@@ -25,7 +25,8 @@ def db(tmp_path: Path) -> Database:
 
 
 @pytest.mark.parametrize(
-    ("fmt", "mime"), [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp")]
+    ("fmt", "mime"),
+    [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp"), ("AVIF", "image/avif")],
 )
 def test_inspect_accepts_supported_formats(fmt: str, mime: str) -> None:
     info = inspect_image(image_bytes(fmt, (300, 150)), **LIMITS)

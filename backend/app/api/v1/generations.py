@@ -37,7 +37,7 @@ ERRORS = error_responses(
     responses=ERRORS,
 )
 async def post_generation(
-    image: Annotated[UploadFile, File(description="PNG, JPEG or WebP")],
+    image: Annotated[UploadFile, File(description="PNG, JPEG, WebP or AVIF")],
     prompt: Annotated[str, Form()],
     settings: SettingsDep,
     db: DatabaseDep,

@@ -15,6 +15,7 @@ ACCEPTED_FORMATS: dict[str, tuple[str, str]] = {
     "PNG": ("image/png", "png"),
     "JPEG": ("image/jpeg", "jpg"),
     "WEBP": ("image/webp", "webp"),
+    "AVIF": ("image/avif", "avif"),
 }
 
 THUMBNAIL_MAX_SIDE = 384
@@ -43,7 +44,7 @@ def inspect_image(data: bytes, *, min_side: int, max_side: int) -> ImageInfo:
         raise InvalidInputError("No se pudo leer la imagen. Puede estar dañada.") from error
 
     if fmt not in ACCEPTED_FORMATS:
-        raise InvalidInputError("Formato no admitido. Usa una imagen PNG, JPEG o WebP.")
+        raise InvalidInputError("Formato no admitido. Usa una imagen PNG, JPEG, WebP o AVIF.")
     if max(width, height) > max_side:
         raise InvalidInputError(
             f"La imagen mide {width} × {height} px; el lado mayor no puede pasar de {max_side} px."

@@ -95,7 +95,7 @@ function onDrop(event: DragEvent) {
     <div v-else class="empty">
       <p class="title">Suelta aquí una imagen</p>
       <p class="muted">
-        PNG, JPEG o WebP de hasta {{ Math.round(MAX_FILE_BYTES / 1024 ** 2) }} MB y
+        PNG, JPEG, WebP o AVIF de hasta {{ Math.round(MAX_FILE_BYTES / 1024 ** 2) }} MB y
         {{ MAX_SIDE_PX }} px por lado.
       </p>
       <ImagePickerButton variant="primary" @select="editor.setImage" />

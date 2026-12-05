@@ -14,7 +14,7 @@ function file(type: string, bytes = 1024, name = 'foto.png') {
 }
 
 describe('checkFile', () => {
-  it.each(['image/png', 'image/jpeg', 'image/webp'])('accepts %s', (type) => {
+  it.each(['image/png', 'image/jpeg', 'image/webp', 'image/avif'])('accepts %s', (type) => {
     expect(checkFile(file(type))).toBeNull()
   })
 
