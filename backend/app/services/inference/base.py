@@ -61,3 +61,7 @@ class EditProvider(Protocol):
         Heavy work must not block the event loop (run it in a thread or process).
         """
         ...
+
+    async def release(self) -> None:
+        """Frees any loaded model or state (app shutdown, memory failures). No-op allowed."""
+        ...

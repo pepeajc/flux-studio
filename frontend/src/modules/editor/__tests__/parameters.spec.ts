@@ -1,17 +1,84 @@
 import { describe, expect, it } from 'vitest'
 
+import { kleinFixture, modelFixture } from '@/__tests__/fixtures'
 import {
   clampParameter,
   DEFAULT_PARAMETERS,
+  effectiveSpecs,
+  engineLimitsHint,
+  fixedParametersSummary,
+  GENERIC_PARAMETERS,
   MAX_SEED,
-  NUMBER_PARAMETERS,
+  pinParameters,
   randomSeed,
   unsupportedParameters,
-  type NumberParameterSpec,
+  type EditorParameterSpec,
+  type GenerationParameters,
 } from '../parameters'
 
-const steps = NUMBER_PARAMETERS.find((s) => s.key === 'steps')!
-const guidance = NUMBER_PARAMETERS.find((s) => s.key === 'guidance')!
+const steps = GENERIC_PARAMETERS.find((s) => s.key === 'steps')!
+const guidance = GENERIC_PARAMETERS.find((s) => s.key === 'guidance')!
+const klein = kleinFixture()
+const unverified = modelFixture()
+
+describe('generic fallback (no verified engine)', () => {
+  it('exposes the provisional specs for both profiles', () => {
+    expect(effectiveSpecs(null)).toEqual(GENERIC_PARAMETERS)
+    expect(effectiveSpecs(unverified)).toEqual(GENERIC_PARAMETERS)
+  })
+
+  it('reports no unsupported parameters', () => {
+    expect(unsupportedParameters(null)).toEqual([])
+    expect(unsupportedParameters(unverified)).toEqual([])
+  })
+
+  it('pins nothing', () => {
+    const parameters: GenerationParameters = { seed: null, steps: 10, guidance: 2 }
+    expect(pinParameters(parameters, unverified)).toEqual(parameters)
+    expect(fixedParametersSummary(unverified)).toBeNull()
+    expect(engineLimitsHint(unverified)).toBeNull()
+  })
+})
+
+describe('engine spec from the backend (verified FAST engine)', () => {
+  it('exposes the published ranges instead of the provisional ones', () => {
+    const specs = effectiveSpecs(klein)
+    expect(specs.map((s) => [s.key, s.min, s.max, s.adjustable])).toEqual([
+      ['steps', 4, 4, false],
+      ['guidance', 1, 1, false],
+    ])
+  })
+
+  it('pins the fixed values and clamps the adjustable ones', () => {
+    const parameters: GenerationParameters = { seed: 7, steps: 28, guidance: 3.5 }
+    expect(pinParameters(parameters, klein)).toEqual({ seed: 7, steps: 4, guidance: 1 })
+  })
+
+  it('keeps user values for adjustable parameters', () => {
+    const spec = { key: 'steps', min: 1, max: 100, step: 1, adjustable: true } as const
+    const model = kleinFixture({
+      engine_spec: {
+        max_prompt_tokens: null,
+        max_megapixels: null,
+        dimension_multiple: null,
+        parameters: [{ ...spec, default: 28 }],
+      },
+    })
+
+    expect(pinParameters({ seed: null, steps: 50, guidance: 2 }, model).steps).toBe(50)
+    expect(pinParameters({ seed: null, steps: 500, guidance: 2 }, model).steps).toBe(100)
+  })
+
+  it('summarizes what the engine fixes', () => {
+    expect(fixedParametersSummary(klein)).toBe('Pasos = 4 · Fidelidad a la instrucción = 1,0')
+  })
+
+  it('hints the verified engine limits', () => {
+    expect(engineLimitsHint(klein)).toBe(
+      'Límites del motor: instrucciones hasta ~256 tokens · salida máxima 4 MP.',
+    )
+  })
+})
 
 describe('clampParameter', () => {
   it('keeps values inside the range', () => {
@@ -28,33 +95,18 @@ describe('clampParameter', () => {
   })
 })
 
-describe('unsupportedParameters', () => {
-  const qualityOnly: NumberParameterSpec = {
-    ...steps,
-    label: 'Solo Quality',
-    supportedBy: ['quality'],
-  }
-
-  it('lists parameters the profile ignores', () => {
-    expect(unsupportedParameters('fast', [qualityOnly, guidance])).toEqual(['Solo Quality'])
-    expect(unsupportedParameters('quality', [qualityOnly, guidance])).toEqual([])
-  })
-
-  it('reports nothing when no engine is resolved', () => {
-    expect(unsupportedParameters(null, [qualityOnly])).toEqual([])
-  })
-
-  it('the provisional parameters apply to both inference profiles', () => {
-    expect(unsupportedParameters('quality')).toEqual([])
-    expect(unsupportedParameters('fast')).toEqual([])
-  })
-})
-
 describe('randomSeed', () => {
   it('returns an integer in the 32-bit range', () => {
     const seed = randomSeed()
     expect(Number.isInteger(seed)).toBe(true)
     expect(seed).toBeGreaterThanOrEqual(0)
     expect(seed).toBeLessThanOrEqual(MAX_SEED)
+  })
+})
+
+describe('EditorParameterSpec typing', () => {
+  it('keeps the meta labels with any spec', () => {
+    const spec: EditorParameterSpec = { ...guidance }
+    expect(spec.label).toBe('Fidelidad a la instrucción')
   })
 })

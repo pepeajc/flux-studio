@@ -81,6 +81,51 @@ Para probar los errores, incluye en la instrucción:
 
 Todo lo que genera la app vive en `storage/` (ignorado por Git). Para empezar de cero, para el backend y borra la carpeta: se vuelve a crear al arrancar. Los trabajos que estaban en curso cuando se paró el backend aparecen como «Interrumpida».
 
+## Motor de ML (Fase 4)
+
+Dependencias de ML en un **grupo aislado** `ml` del backend (`backend/pyproject.toml`, PEP 735); no se instalan con `make setup` ni con `uv sync` normal. Pesos en `models/` (ignorado por Git). Investigación y benchmark: `docs/research/klein.md`.
+
+```bash
+# dependencias (mflux 0.24 + mlx 0.32 + torch 2.15, wheels cp313 verificados 2026-12-04)
+cd backend && uv add --group ml "mflux>=0.24,<0.25"   # solo si hay que cambiar el lockfile
+cd backend && uv run --group ml python -c "import mflux"   # humo: entorno con ML
+
+# pesos (una vez; ~23,7 GB en models/FLUX.2-klein-4B, layout del repo de HF — el transformer va duplicado en dos layouts)
+HF_HUB_DISABLE_XET=1 backend/.venv/bin/hf download black-forest-labs/FLUX.2-klein-4B --local-dir models/FLUX.2-klein-4B
+
+# generación de prueba por CLI (medido: pico 8,42 GB a 512²)
+HF_HUB_DISABLE_XET=1 backend/.venv/bin/mflux-generate-flux2 \
+  --model ../../models/FLUX.2-klein-4B --base-model flux2-klein-4b \
+  --quantize 4 --mlx-cache-limit-gb 2 --low-ram --small-text-encoder \
+  --prompt "un zorro rojo en la nieve" --width 1024 --height 1024 --steps 4 --seed 42
+```
+
+- La descarga inicial de `hf` avisa de peticiones sin autenticar (más lento sin `HF_TOKEN`); es normal.
+- mflux también puede descargar repos **pre-cuantizados** (`mflux-community/…-mflux-qN`) por sí solo si no se le da ruta local; decidimos el upstream completo para poder comparar bf16/q8/q4 y el text encoder pequeño en el benchmark.
+- Los pesos cuantizados persistentes se crean con `mflux-save --path models/<nombre>` y se cargan igual.
+
+## Motor FAST en el backend (Fase 4)
+
+Con el grupo `ml` y los pesos en `models/FLUX.2-klein-4B`, el backend edita de verdad
+(`app/services/inference/klein.py`): carga diferida en la primera edición (pesos locales en el
+SSD), inferencia fuera del bucle de eventos, progreso por pasos reales y cancelación.
+`FLUX_STUDIO_KLEIN_PROVIDER_ENABLED=false` lo desactiva (la preferencia `fast` cae al motor
+simulado en desarrollo o responde 409 `not_installed`).
+
+Variables (`FLUX_STUDIO_`): `KLEIN_MODEL_DIR` (por defecto `<raíz>/models/FLUX.2-klein-4B`),
+`KLEIN_QUANTIZE` (4; nulo = bf16), `KLEIN_SMALL_TEXT_ENCODER` (true) y
+`KLEIN_MLX_CACHE_LIMIT_GB` (2,0). Valores del benchmark del M4 24 GB
+(`docs/research/benchmarks/2026-12-04-klein4b.md`).
+
+Medido a 512² con el provider (seed 42): 4 ediciones seguidas de ~25 s (el modelo queda
+residente; la segunda y siguientes no recargan), pico MLX 9,9–10 GB, RSS del proceso ~4,3 GB y
+salida determinista. El text encoder y el transformer permanecen cargados entre ediciones
+(Flux2 recodifica el prompt en cada llamada).
+
+El destilado exige 4 pasos: si la API recibe otro valor, el trabajo falla con `invalid_input`.
+La spec de parámetros por motor viaja en `GET /models` (`engine_spec`) y el frontend la consume:
+oculta los controles fijos y ajusta los valores al motor resuelto.
+
 ## Tests del backend
 
 - `tests/conftest.py`: `make_settings()` y los fixtures `settings` y `client`, con almacenamiento en un directorio temporal y el motor simulado instantáneo. **Los tests nunca tocan `storage/` del repositorio.**
@@ -99,6 +144,7 @@ Todo lo que genera la app vive en `storage/` (ignorado por Git). Para empezar de
 
 - **`npm install` falla con `Cannot read properties of null (reading 'edgesOut')`** (npm 10.9, al resolver el árbol sin lockfile). Con `package-lock.json` presente funciona. Si hay que regenerar el lockfile: `npx -y npm@11 install`.
 - **Aviso de uv `VIRTUAL_ENV=… does not match the project environment`**: hay otro venv activo en la shell. Es inofensivo (uv usa `backend/.venv`); se elimina con `deactivate`.
+- **Descargas de Hugging Face se quedan colgadas sin progreso en esta red** (HTTP directo y XET). Solución: arrancar la descarga con `HF_HUB_DISABLE_XET=1` y un `HF_TOKEN`; si se corta, se reanuda con repetir el mismo comando. También afecta a mflux la primera vez que baja el text encoder pequeño.
 - **`npm audit`** reporta vulnerabilidades *moderate* en dependencias de desarrollo; ver `STATUS.md` → riesgos.
 - **La recarga en caliente no sustituye el motor del editor:** el store crea la instancia al iniciarse. Tras cambiar `services/generation/`, recarga la página.
 - **`Content-Disposition` no se ve desde JavaScript** en peticiones al backend (otro origen); la descarga funciona igual. Compruébalo con `curl -D -`.

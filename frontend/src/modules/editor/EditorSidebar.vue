@@ -6,7 +6,14 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
 import { MODEL_PREFERENCES } from './engineResolution'
 import { preferenceLabel } from './labels'
-import { clampParameter, MAX_SEED, NUMBER_PARAMETERS, randomSeed } from './parameters'
+import {
+  clampParameter,
+  engineLimitsHint,
+  fixedParametersSummary,
+  MAX_SEED,
+  randomSeed,
+  type EditorParameterSpec,
+} from './parameters'
 
 const editor = useEditorStore()
 
@@ -14,6 +21,10 @@ const preferenceOptions = MODEL_PREFERENCES.map((value) => ({
   value,
   label: preferenceLabel[value],
 }))
+
+const adjustableSpecs = computed(() => editor.parameterSpecs.filter((spec) => spec.adjustable))
+const fixedSummary = computed(() => fixedParametersSummary(editor.resolution.model))
+const limitsHint = computed(() => engineLimitsHint(editor.resolution.model))
 
 const randomSeedEnabled = computed({
   get: () => editor.parameters.seed === null,
@@ -29,7 +40,7 @@ function setSeed(event: Event) {
     : editor.parameters.seed
 }
 
-function setNumber(spec: (typeof NUMBER_PARAMETERS)[number], event: Event) {
+function setNumber(spec: EditorParameterSpec, event: Event) {
   editor.parameters[spec.key] = clampParameter(
     spec,
     Number((event.target as HTMLInputElement).value),
@@ -71,6 +82,7 @@ const promptLength = computed(() => editor.prompt.length)
       <p v-if="editor.resolution.simulated" class="notice">
         En desarrollo se usará el motor simulado: el resultado no es una edición real.
       </p>
+      <p v-if="limitsHint" class="hint muted">{{ limitsHint }}</p>
     </div>
 
     <fieldset class="field">
@@ -96,10 +108,10 @@ const promptLength = computed(() => editor.prompt.length)
 
     <details class="advanced">
       <summary>Ajustes avanzados</summary>
-      <p class="hint muted">
-        Valores provisionales: se ajustarán a cada motor cuando estén verificados.
+      <p v-if="fixedSummary" class="hint muted">
+        El motor fija: {{ fixedSummary }}. Se aplican al ejecutar la edición.
       </p>
-      <div v-for="spec in NUMBER_PARAMETERS" :key="spec.key" class="field">
+      <div v-for="spec in adjustableSpecs" :key="spec.key" class="field">
         <label :for="`param-${spec.key}`" class="label row">
           {{ spec.label }}
           <input

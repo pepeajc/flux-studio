@@ -15,6 +15,8 @@ def make_settings(storage_dir: Path, **overrides: object) -> Settings:
         "storage_dir": storage_dir,
         "enable_mock_provider": True,
         "mock_delay_scale": 0.0,
+        # Tests never touch the real FAST engine: no ml imports, no weight checks.
+        "klein_provider_enabled": False,
         **overrides,
     }
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]

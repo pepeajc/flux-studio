@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import {
   resolveEngine,
@@ -9,7 +9,10 @@ import {
 import { loadImage, releaseImage, type LoadedImage } from '@/modules/editor/imageInput'
 import {
   DEFAULT_PARAMETERS,
+  effectiveSpecs,
+  pinParameters,
   unsupportedParameters,
+  type EditorParameterSpec,
   type GenerationParameters,
 } from '@/modules/editor/parameters'
 import {
@@ -57,9 +60,19 @@ export const useEditorStore = defineStore('editor', () => {
   )
 
   /** Parameters the resolved model will ignore. Values are kept, just flagged. */
-  const ignoredParameters = computed(() =>
-    unsupportedParameters(resolution.value.model?.profile ?? null),
+  const ignoredParameters = computed(() => unsupportedParameters(resolution.value.model))
+
+  /** What the resolved engine accepts (published by the backend, B-02). */
+  const parameterSpecs = computed<readonly EditorParameterSpec[]>(() =>
+    effectiveSpecs(resolution.value.model),
   )
+
+  // Keep the parameters valid for the resolved engine: pinned values follow the engine's fixed
+  // setting, adjustable ones are clamped (never while a job is running).
+  watch(resolution, (next) => {
+    if (isRunning.value) return
+    parameters.value = pinParameters(parameters.value, next.model)
+  })
 
   /** Why "Editar" is disabled, or null when an edit can start. */
   const blockReason = computed<string | null>(() => {
@@ -107,6 +120,8 @@ export const useEditorStore = defineStore('editor', () => {
     if (blockReason.value || !image.value) return
 
     clearResult()
+    // Send only what the resolved engine accepts, even if state was written directly.
+    parameters.value = pinParameters(parameters.value, resolution.value.model)
     controller = new AbortController()
     job.value = { status: 'active', progress: { status: 'queued' } }
 
@@ -153,6 +168,7 @@ export const useEditorStore = defineStore('editor', () => {
     job,
     isRunning,
     resolution,
+    parameterSpecs,
     ignoredParameters,
     blockReason,
     setImage,

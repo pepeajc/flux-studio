@@ -1,7 +1,18 @@
+from pathlib import Path
+from typing import Any
+
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.domain.models import Verification
+from app.main import create_app
 from app.services.models.registry import list_model_definitions
+from tests.conftest import make_settings
+
+
+def klein_from(client: TestClient) -> dict[str, Any]:
+    models = client.get("/api/v1/models").json()["models"]
+    return next(m for m in models if m["id"] == "flux2-klein-4b")
 
 
 def test_list_models_returns_registry_with_runtime(client: TestClient) -> None:
@@ -12,6 +23,71 @@ def test_list_models_returns_registry_with_runtime(client: TestClient) -> None:
     assert [m["id"] for m in models] == ["flux1-kontext-dev", "flux2-klein-4b"]
     assert {m["profile"] for m in models} == {"quality", "fast"}
     assert all(m["runtime"]["status"] == "not_installed" for m in models)
+
+
+def test_klein_definition_is_verified(client: TestClient) -> None:
+    klein = klein_from(client)
+
+    assert klein["verification"] == "verified"
+    assert klein["license"] == "Apache-2.0"
+    assert klein["variant"] is not None
+    assert klein["source"] == "black-forest-labs/FLUX.2-klein-4B (Hugging Face)"
+    assert klein["estimated_memory_bytes"] == 10_330_000_000
+
+
+def test_klein_publishes_engine_spec(client: TestClient) -> None:
+    """B-02: the backend publishes what this engine accepts (B-01 values from the benchmark)."""
+    spec = klein_from(client)["engine_spec"]
+
+    parameters = {p["key"]: p for p in spec["parameters"]}
+    assert parameters["steps"] == {
+        "key": "steps",
+        "min": 4,
+        "max": 4,
+        "default": 4,
+        "step": 1,
+        "adjustable": False,
+    }
+    assert parameters["guidance"]["adjustable"] is False
+    assert parameters["guidance"]["default"] == 1.0
+    assert spec["max_prompt_tokens"] == 256
+    assert spec["max_megapixels"] == 4.0
+    assert spec["dimension_multiple"] == 16
+
+
+def test_unverified_models_have_no_engine_spec(client: TestClient) -> None:
+    models = client.get("/api/v1/models").json()["models"]
+
+    for model in models:
+        if model["verification"] == "unverified":
+            assert model["engine_spec"] is None, model["id"]
+
+
+def test_klein_is_available_when_weights_and_dependencies_exist(tmp_path: Path) -> None:
+    import app.services.inference.klein as klein_module
+
+    weights = tmp_path / "weights"
+    weights.mkdir()
+    (weights / "flux-2-klein-4b.safetensors").write_bytes(b"fake")
+    settings: Settings = make_settings(
+        tmp_path / "storage",
+        klein_provider_enabled=True,
+        klein_model_dir=weights,
+    )
+
+    original = klein_module._ml_available
+    klein_module._ml_available = lambda: True
+    try:
+        with TestClient(create_app(settings)) as client:
+            payload = client.get("/api/v1/models").json()["models"]
+    finally:
+        klein_module._ml_available = original
+
+    klein = next(m for m in payload if m["id"] == "flux2-klein-4b")
+    kontext = next(m for m in payload if m["id"] == "flux1-kontext-dev")
+
+    assert klein["runtime"]["status"] == "available"
+    assert kontext["runtime"]["status"] == "not_installed"  # QUALITY has no engine in phase 4
 
 
 def test_model_ids_are_unique() -> None:
@@ -27,3 +103,4 @@ def test_unverified_models_do_not_claim_unverified_facts() -> None:
             assert definition.license is None, definition.id
             assert definition.source is None, definition.id
             assert definition.estimated_memory_bytes is None, definition.id
+            assert definition.engine_spec is None, definition.id
