@@ -8,7 +8,7 @@ function models(quality: RuntimeStatus, fast: RuntimeStatus) {
   return [
     modelFixture({
       id: 'q',
-      name: 'Kontext',
+      name: 'FLUX 3',
       profile: 'quality',
       runtime: { status: quality, detail: null },
     }),
@@ -26,14 +26,14 @@ describe('resolveEngine', () => {
     const { model, reason } = resolveEngine('auto', models('available', 'available'))
 
     expect(model?.id).toBe('q')
-    expect(reason).toContain('Kontext')
+    expect(reason).toContain('FLUX 3')
   })
 
   it('Auto falls back to Fast and says why', () => {
     const { model, reason } = resolveEngine('auto', models('not_installed', 'loaded'))
 
     expect(model?.id).toBe('f')
-    expect(reason).toBe('Auto usará Klein porque Kontext no está instalado.')
+    expect(reason).toBe('Auto usará Klein porque FLUX 3 no está instalado.')
   })
 
   it('Auto resolves to nothing when no engine is installed', () => {
@@ -55,7 +55,7 @@ describe('resolveEngine', () => {
     const { model, reason } = resolveEngine('quality', models('not_installed', 'loaded'))
 
     expect(model).toBeNull()
-    expect(reason).toBe('Kontext no está instalado.')
+    expect(reason).toBe('FLUX 3 no está instalado.')
   })
 
   it('an explicit choice uses its model when usable', () => {

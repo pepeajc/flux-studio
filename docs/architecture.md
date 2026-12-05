@@ -1,7 +1,7 @@
 # Arquitectura (estado actual)
 
 > Describe lo **construido**. La arquitectura objetivo está en `FLUX_STUDIO_PLAN.md` §3–§6.
-> Última revisión: 2026-12-05 (motor FAST de la Fase 4).
+> Última revisión: 2026-12-05 (motor QUALITY de la Fase 5).
 
 ## Vista general
 
@@ -15,11 +15,12 @@ Navegador ── http://localhost:5173 ──► Vite dev server (frontend/)
    ├── EventSource (SSE) ──────────────►   routers → services → domain
    └─ <img src> / descarga ────────────►   JobManager (asyncio, 1 worker) → EditProvider
                                             ├─ MockProvider (desarrollo)
-                                            └─ KleinProvider (motor FAST, mflux/MLX)
-                                            Kontext llega en la Fase 5
+                                            ├─ KleinProvider (motor FAST, mflux/MLX)
+                                            └─ Flux3KleinProvider (motor QUALITY, mflux/MLX)
+                                            (un solo modelo residente y un solo hilo de MLX)
                                          storage/ (gitignored)
                                             flux_studio.db (SQLite) · inputs/ · outputs/ · thumbnails/
-                                         models/ (gitignored) → pesos de FLUX.2 Klein 4B
+                                         models/ (gitignored) → pesos de FLUX.2 Klein 4B y FLUX 3 Image Klein q4
 ```
 
 Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
@@ -36,7 +37,7 @@ Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
 | Dominio | `app/domain/{models,jobs}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset` y los enums `JobStatus`, `ErrorKind` y `AssetKind` |
 | Persistencia | `app/db/database.py`, `app/db/repositories.py` | SQLite (`sqlite3`), migraciones en `user_version`, funciones síncronas |
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
-| Inferencia | `app/services/inference/{base,mock,klein,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), `KleinProvider` (motor FAST) y `ProviderRegistry.resolve()` |
+| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY) y `ProviderRegistry.resolve()` (política Auto) |
 | Trabajos | `app/services/jobs/manager.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
 
@@ -77,17 +78,33 @@ arranque
 
 `assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
 
-## Motor FAST (FLUX.2 Klein 4B)
+## Motores reales (mflux/MLX)
 
-`KleinProvider` (`app/services/inference/klein.py`) edita con mflux/MLX sobre los pesos locales
+Los dos motores heredan de `MfluxEditProvider` (`app/services/inference/mflux_engine.py`), que
+centraliza lo común; cada subclase solo define cómo cargar y llamar a su variante de mflux.
+
+- **Un solo modelo residente:** los motores comparten un `ResidentSlot`; cargar uno libera el
+  otro antes (plan §2). La memoria de MLX vuelve a 0 al liberar (medido).
+- **Un solo hilo de MLX:** el slot tiene un `ThreadPoolExecutor(max_workers=1)` y toda la
+  carga, generación y liberación va ahí. En MLX 0.32 los *streams* son por hilo y un modelo
+  cargado en un hilo falla en otro (`There is no Stream(cpu, N) in current thread`); con
+  `asyncio.to_thread` ocurría al alternar motores (ADR 0007).
+- **Política de selección (`ProviderRegistry`, ADR 0007):** `quality` → FLUX 3, `fast` →
+  Klein; si falta el elegido, 409 (nunca se sustituye). `auto` → QUALITY si está instalado y
+  cabe (memoria libre + lo que liberaría descargar FAST ≥ 7,83 GB medidos); si no, FAST; si
+  tampoco, el motor simulado en desarrollo.
+
+### Motor FAST (FLUX.2 Klein 4B)
+
+`KleinProvider` (`app/services/inference/klein.py`) edita sobre los pesos locales
 (`models/FLUX.2-klein-4B`):
 
 - **Import y carga diferidos:** mflux (grupo `ml` de uv) se importa dentro del hilo de trabajo;
   si falta el grupo o los pesos, el fallo es `not_installed` y la API responde 409, no un
   *crash*. El modelo se carga la primera vez que se edita (con un `RLock`) y queda residente
   hasta `release()` (apagado de la app) o tras un fallo de memoria.
-- **Fuera del bucle de eventos:** toda la inferencia va en `asyncio.to_thread`; el progreso por
-  pasos y la cancelación llegan por un callback de mflux al bucle con
+- **Fuera del bucle de eventos:** toda la inferencia va en el hilo de MLX del slot; el
+  progreso por pasos y la cancelación llegan por un callback de mflux al bucle con
   `asyncio.run_coroutine_threadsafe`.
 - **Memoria:** registra el `MemorySaver` de mflux con el text encoder y el transformer
   residentes (Flux2 recodifica el prompt en cada llamada) y limita la caché de MLX
@@ -96,12 +113,27 @@ arranque
 - **Errores normalizados:** `not_installed`, `out_of_memory` (por patrón de mensaje de
   MLX/Metal) e `invalid_input` (pasos ≠ 4 en el destilado) → `ProviderError(kind)`; el resto,
   `inference`. El modelo se libera tras un fallo de memoria.
-- **Resolución (`ProviderRegistry`):** `fast`/`auto` → Klein si está instalado, si no el motor
-  simulado en desarrollo; `quality` → 409 hasta la Fase 5.
 - **Spec publicada (B-01/B-02):** `GET /models` incluye `engine_spec` por modelo. Klein:
   4 pasos fijos, guidance 1,0 (no ajustables), ≤256 tokens de instrucción (text encoder
   pequeño), salida hasta 4 MP en múltiplos de 16. El editor la consume y oculta/ajusta los
   controles en consecuencia.
+
+### Motor QUALITY (FLUX 3 Image Klein)
+
+`Flux3KleinProvider` (`app/services/inference/flux3.py`) usa los pesos pre-cuantizados q4 de
+`mflux-community` (`models/flux-3-image-klein-mflux-q4`; sin `quantize` al cargar):
+
+- **16 pasos fijos y sin guidance** (destilado); otro número de pasos → `invalid_input`.
+- **Salida hasta ~1 MP** (la medida), siguiendo el aspecto de la entrada en múltiplos de 16.
+  La referencia se reescala al tamaño de salida: mflux la codificaría hasta 4 MP y el tiempo
+  crece con los tokens.
+- **Modelo residente:** `MemorySaver` con text encoder y transformer conservados; tras cada
+  edición se vacía `prompt_cache` de mflux, que si no crecería con cada instrucción.
+- **Medido vía API (512², seed 42):** ~1 min 48 s por edición y determinista.
+  Benchmark CLI a 1024²: ~9,5 min y pico MLX 5,7 GB
+  (`docs/research/benchmarks/2026-12-05-quality.md`).
+- **Spec publicada:** 16 pasos fijos (sin parámetro guidance; la UI lo marca como «no aplica»),
+  ≤4096 tokens (límite de mflux), salida ≤1,05 MP en múltiplos de 16.
 
 ## Frontend
 

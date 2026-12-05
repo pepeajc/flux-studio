@@ -57,7 +57,7 @@ describe('EngineStatus', () => {
 
     const wrapper = await mountWithHealth(Promise.resolve(healthFixture))
 
-    expect(wrapper.text()).toContain('FLUX.1 Kontext [dev]')
+    expect(wrapper.text()).toContain('FLUX 3 Image Klein')
   })
 
   it('links to the models screen', async () => {

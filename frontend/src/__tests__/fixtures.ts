@@ -37,17 +37,17 @@ export const resourcesFixture: SystemResourcesResponse = {
 
 export function modelFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
   return {
-    id: 'flux1-kontext-dev',
-    name: 'FLUX.1 Kontext [dev]',
-    family: 'flux1',
+    id: 'flux3-image-klein',
+    name: 'FLUX 3 Image Klein',
+    family: 'flux3',
     profile: 'quality',
-    variant: 'dev',
+    variant: 'destilado (16 pasos), MLX q4',
     source: null,
     license: null,
     estimated_memory_bytes: null,
     target_capabilities: ['image_edit'],
     verification: 'unverified',
-    notes: 'Candidato para QUALITY.',
+    notes: 'Motor QUALITY.',
     engine_spec: null,
     runtime: { status: 'not_installed', detail: 'Todavía no hay un motor implementado.' },
     ...overrides,
@@ -77,6 +77,25 @@ export function kleinFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
     estimated_memory_bytes: 10_330_000_000,
     verification: 'verified',
     engine_spec: kleinEngineSpecFixture,
+    runtime: { status: 'available', detail: 'Motor instalado; se carga al lanzar una edición.' },
+    ...overrides,
+  })
+}
+
+/** Verified QUALITY engine as the backend publishes it (M4 benchmark of 2026-12-05). */
+export function flux3Fixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
+  return modelFixture({
+    source: 'mflux-community/flux-3-image-klein-mflux-q4 (Hugging Face)',
+    license: 'FLUX Kommunity License v1.0',
+    estimated_memory_bytes: 7_830_000_000,
+    verification: 'verified',
+    engine_spec: {
+      max_prompt_tokens: 4096,
+      max_megapixels: 1.05,
+      dimension_multiple: 16,
+      // Distilled: 16 fixed steps and no guidance at all.
+      parameters: [{ key: 'steps', min: 16, max: 16, default: 16, step: 1, adjustable: false }],
+    },
     runtime: { status: 'available', detail: 'Motor instalado; se carga al lanzar una edición.' },
     ...overrides,
   })

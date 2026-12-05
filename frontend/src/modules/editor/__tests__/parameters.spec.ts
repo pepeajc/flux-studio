@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { kleinFixture, modelFixture } from '@/__tests__/fixtures'
+import { flux3Fixture, kleinFixture, modelFixture } from '@/__tests__/fixtures'
 import {
   clampParameter,
   DEFAULT_PARAMETERS,
@@ -76,6 +76,32 @@ describe('engine spec from the backend (verified FAST engine)', () => {
   it('hints the verified engine limits', () => {
     expect(engineLimitsHint(klein)).toBe(
       'Límites del motor: instrucciones hasta ~256 tokens · salida máxima 4 MP.',
+    )
+  })
+})
+
+describe('engine spec without guidance (verified QUALITY engine)', () => {
+  const flux3 = flux3Fixture()
+
+  it('shows only the steps, fixed at 16', () => {
+    expect(effectiveSpecs(flux3).map((s) => [s.key, s.min, s.max, s.adjustable])).toEqual([
+      ['steps', 16, 16, false],
+    ])
+    expect(fixedParametersSummary(flux3)).toBe('Pasos = 16')
+  })
+
+  it('reports guidance as not applying', () => {
+    expect(unsupportedParameters(flux3)).toEqual(['Fidelidad a la instrucción'])
+  })
+
+  it('pins the steps and leaves guidance untouched', () => {
+    const parameters: GenerationParameters = { seed: 3, steps: 4, guidance: 1 }
+    expect(pinParameters(parameters, flux3)).toEqual({ seed: 3, steps: 16, guidance: 1 })
+  })
+
+  it('hints the measured output limit', () => {
+    expect(engineLimitsHint(flux3)).toBe(
+      'Límites del motor: instrucciones hasta ~4096 tokens · salida máxima 1,05 MP.',
     )
   })
 })

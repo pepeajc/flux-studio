@@ -1,7 +1,8 @@
 """Contract between the job worker and whatever edits images (plan §2: providers).
 
-Phase 3 ships only the development mock (mock.py). Real providers (Klein in phase 4, Kontext in
-phase 5) implement the same protocol, so the job manager and the API do not change.
+Phase 3 shipped the development mock (mock.py). The real providers (Klein FAST in phase 4,
+FLUX 3 Image Klein QUALITY in phase 5, both in mflux_engine.py) implement the same protocol, so
+the job manager and the API do not change.
 """
 
 from collections.abc import Callable
