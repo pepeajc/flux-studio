@@ -123,6 +123,33 @@ salida determinista. El text encoder y el transformer permanecen cargados entre 
 (Flux2 recodifica el prompt en cada llamada).
 
 El destilado exige 4 pasos: si la API recibe otro valor, el trabajo falla con `invalid_input`.
+
+## Motor QUALITY en el backend (Fase 5)
+
+FLUX 3 Image Klein con los pesos **pre-cuantizados q4** de la comunidad mflux (5,3 GB, sin
+gating; la licencia FLUX Kommunity aplica igual). Investigación y benchmark:
+`docs/research/flux3-klein.md` y `docs/research/benchmarks/2026-12-05-quality.md`.
+
+```bash
+# pesos (una vez; ~5,0 GiB en models/flux-3-image-klein-mflux-q4)
+HF_HUB_DISABLE_XET=1 backend/.venv/bin/hf download mflux-community/flux-3-image-klein-mflux-q4 \
+  --local-dir models/flux-3-image-klein-mflux-q4
+
+# edición de prueba por CLI (medido a 1024²: ~9,5 min, pico MLX 5,7 GB)
+backend/.venv/bin/mflux-generate-flux3-edit --model models/flux-3-image-klein-mflux-q4 \
+  --base-model flux3-image-klein --image-paths entrada.png --prompt "…" \
+  --width 1024 --height 1024 --seed 42 --low-ram --mlx-cache-limit-gb 2
+```
+
+Variables (`FLUX_STUDIO_`): `FLUX3_PROVIDER_ENABLED` (true), `FLUX3_MODEL_DIR` (por defecto
+`<raíz>/models/flux-3-image-klein-mflux-q4`) y `FLUX3_MLX_CACHE_LIMIT_GB` (2,0).
+
+- 16 pasos fijos; otro valor → `invalid_input`. Salida hasta ~1 MP (la medida).
+- Solo hay **un modelo residente**: alternar FAST y QUALITY recarga el otro (menos de 10 s).
+- **Auto** usa QUALITY si cabe en memoria (ADR 0007), así que una edición en Auto tarda
+  ~1 min 50 s a 512² y ~9,5 min a 1024². Para iterar rápido, elige FAST.
+- Los pesos de Kontext q4 descargados durante la evaluación (`models/FLUX.1-Kontext-dev-mflux-q4`,
+  ~9 GB) no los usa la app y se pueden borrar.
 La spec de parámetros por motor viaja en `GET /models` (`engine_spec`) y el frontend la consume:
 oculta los controles fijos y ajusta los valores al motor resuelto.
 
@@ -148,4 +175,10 @@ oculta los controles fijos y ajusta los valores al motor resuelto.
 - **`npm audit`** reporta vulnerabilidades *moderate* en dependencias de desarrollo; ver `STATUS.md` → riesgos.
 - **La recarga en caliente no sustituye el motor del editor:** el store crea la instancia al iniciarse. Tras cambiar `services/generation/`, recarga la página.
 - **`Content-Disposition` no se ve desde JavaScript** en peticiones al backend (otro origen); la descarga funciona igual. Compruébalo con `curl -D -`.
+- **`RuntimeError: There is no Stream(cpu, N) in current thread`** (MLX): un modelo se cargó
+  en un hilo y se usó en otro. Todo el trabajo de MLX debe ir por `ResidentSlot.run` (un único
+  hilo); no uses `asyncio.to_thread` con mflux.
+- **Dos procesos con modelos cargados a la vez** (por ejemplo `make dev` y un script de mflux)
+  compiten por la memoria unificada: MLX se queda en `wait_for_capacity` y los pasos pasan de
+  ~7 s a más de 200 s. Para medir, cierra o deja inactivo el backend.
 - **Puerto 5173 ocupado:** Vite usa `strictPort` y falla en lugar de cambiar de puerto (CORS depende de él). Liberar el puerto: `lsof -tiTCP:5173 -sTCP:LISTEN | xargs kill`.

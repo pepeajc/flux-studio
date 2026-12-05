@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     klein_small_text_encoder: bool = True
     klein_mlx_cache_limit_gb: float = 2.0
 
+    # FLUX 3 Image Klein (QUALITY engine, phase 5): mflux-community's pre-quantized q4 weights,
+    # outside Git (docs/research/benchmarks/2026-12-05-quality.md).
+    flux3_provider_enabled: bool = True
+    flux3_model_dir: Path = REPO_ROOT / "models" / "flux-3-image-klein-mflux-q4"
+    flux3_mlx_cache_limit_gb: float = 2.0
+
     @property
     def mock_provider_enabled(self) -> bool:
         if self.enable_mock_provider is None:

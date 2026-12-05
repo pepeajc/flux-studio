@@ -37,7 +37,7 @@ describe('ModelsView', () => {
     const entries = wrapper.findAll('article')
 
     expect(entries).toHaveLength(2)
-    expect(entries[0]!.text()).toContain('FLUX.1 Kontext [dev]')
+    expect(entries[0]!.text()).toContain('FLUX 3 Image Klein')
     expect(entries[0]!.text()).toContain('Quality')
     expect(entries[0]!.text()).toContain('No instalado')
     expect(entries[0]!.text()).toContain('Sin verificar')

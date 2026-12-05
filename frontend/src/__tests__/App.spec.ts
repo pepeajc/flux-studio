@@ -55,7 +55,7 @@ describe('App shell', () => {
     await flushPromises()
 
     expect(getModels).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('FLUX.1 Kontext [dev]')
+    expect(wrapper.text()).toContain('FLUX 3 Image Klein')
     wrapper.unmount()
   })
 })

@@ -20,7 +20,7 @@ def test_list_models_returns_registry_with_runtime(client: TestClient) -> None:
 
     assert response.status_code == 200
     models = response.json()["models"]
-    assert [m["id"] for m in models] == ["flux1-kontext-dev", "flux2-klein-4b"]
+    assert [m["id"] for m in models] == ["flux3-image-klein", "flux2-klein-4b"]
     assert {m["profile"] for m in models} == {"quality", "fast"}
     assert all(m["runtime"]["status"] == "not_installed" for m in models)
 
@@ -55,6 +55,23 @@ def test_klein_publishes_engine_spec(client: TestClient) -> None:
     assert spec["dimension_multiple"] == 16
 
 
+def test_flux3_is_the_verified_quality_engine(client: TestClient) -> None:
+    models = client.get("/api/v1/models").json()["models"]
+    flux3 = next(m for m in models if m["id"] == "flux3-image-klein")
+
+    assert flux3["profile"] == "quality"
+    assert flux3["verification"] == "verified"
+    assert flux3["license"] == "FLUX Kommunity License v1.0"
+    assert flux3["estimated_memory_bytes"] == 7_830_000_000
+    spec = flux3["engine_spec"]
+    assert spec["parameters"] == [
+        {"key": "steps", "min": 16, "max": 16, "default": 16, "step": 1, "adjustable": False}
+    ]  # no guidance: the distilled checkpoint has none
+    assert spec["max_megapixels"] == 1.05
+    assert spec["dimension_multiple"] == 16
+    assert spec["max_prompt_tokens"] == 4096
+
+
 def test_unverified_models_have_no_engine_spec(client: TestClient) -> None:
     models = client.get("/api/v1/models").json()["models"]
 
@@ -64,7 +81,7 @@ def test_unverified_models_have_no_engine_spec(client: TestClient) -> None:
 
 
 def test_klein_is_available_when_weights_and_dependencies_exist(tmp_path: Path) -> None:
-    import app.services.inference.klein as klein_module
+    import app.services.inference.mflux_engine as engine_module
 
     weights = tmp_path / "weights"
     weights.mkdir()
@@ -75,19 +92,19 @@ def test_klein_is_available_when_weights_and_dependencies_exist(tmp_path: Path) 
         klein_model_dir=weights,
     )
 
-    original = klein_module._ml_available
-    klein_module._ml_available = lambda: True
+    original = engine_module.ml_available
+    engine_module.ml_available = lambda: True
     try:
         with TestClient(create_app(settings)) as client:
             payload = client.get("/api/v1/models").json()["models"]
     finally:
-        klein_module._ml_available = original
+        engine_module.ml_available = original
 
     klein = next(m for m in payload if m["id"] == "flux2-klein-4b")
-    kontext = next(m for m in payload if m["id"] == "flux1-kontext-dev")
+    flux3 = next(m for m in payload if m["id"] == "flux3-image-klein")
 
     assert klein["runtime"]["status"] == "available"
-    assert kontext["runtime"]["status"] == "not_installed"  # QUALITY has no engine in phase 4
+    assert flux3["runtime"]["status"] == "not_installed"  # disabled in these settings
 
 
 def test_model_ids_are_unique() -> None:

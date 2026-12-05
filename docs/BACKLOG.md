@@ -23,6 +23,10 @@ Prioridad: **Alta** (bloquea una fase o afecta a datos o seguridad) · **Media**
 | B-11 | **Contraste del modo claro**: es secundario; revisarlo (WCAG AA) si se usa de verdad. | ADR 0004 | Si se usa | Baja |
 | B-12 | **ORM**: reconsiderar SQLAlchemy/SQLModel si el modelo de datos crece con datasets y LoRA. | ADR 0006 | Fase 6 | Baja |
 | B-13 | **Editar de nuevo desde el historial**: abrir una edición en el editor con su original, instrucción y parámetros. Idea, no comprometida. | Fase 3 | Por decidir | Baja |
+| B-14 | **Pruebas de calidad exigentes FAST frente a QUALITY**: texto legible, cambio de estilo global, varios cambios en una instrucción, consistencia de una persona, e instrucciones cortas y ambiguas (riesgo de reencuadre de FLUX 3 sin *prompt upsampler*). Con el fixture de la bufanda no hay diferencia clara y QUALITY tarda 5,4× más. Pospuesto por la persona usuaria «al final». | ADR 0007 | Cierre de la Fase 5 | Alta |
+| B-15 | **Revisar la política Auto en uso real**: Auto elige QUALITY (~9,5 min a 1024²). Además, la vista previa del frontend no conoce la memoria libre, así que si el backend cae a FAST por falta de memoria, el aviso previo decía QUALITY. Valorar exponer la resolución del backend o cambiar el orden de Auto. | ADR 0007 | Tras B-14 | Media |
+| B-16 | **Obligación de filtrado o revisión (§2(e) de la licencia FLUX Kommunity)** si alguna vez se distribuyen salidas de QUALITY; hoy el uso es personal y sin distribución. Valorar filtros de contenido o un aviso en la descarga. | ADR 0007 | Si se distribuye | Baja |
+| B-17 | **Salidas de QUALITY por encima de ~1 MP**: medir 1536² y 2048² en el M4 (tiempo y memoria) antes de subir `OUTPUT_MAX_PIXELS` en `flux3.py`. | ADR 0007 | Si hace falta | Baja |
 
 ## Hechas
 

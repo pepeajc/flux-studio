@@ -6,6 +6,9 @@ until checked in docs/research/. No TRAINING model is registered until one is ch
 Engine facts for klein come from docs/research/klein.md and the M4 24 GB benchmark of
 2026-12-04: distilled 4B (Apache 2.0), 4 fixed steps, guidance 1.0, max 256 prompt tokens with
 the small text encoder, up to 4 MP in multiples of 16, peak memory ~9-10.3 GB measured.
+
+Engine facts for FLUX 3 Image Klein come from docs/research/flux3-klein.md and the M4 24 GB
+benchmark of 2026-12-05 (QUALITY; Kontext [dev] was measured and discarded there).
 """
 
 from app.domain.models import (
@@ -30,23 +33,38 @@ KLEIN_ENGINE_SPEC = EngineSpec(
     ),
 )
 
+FLUX3_ENGINE_SPEC = EngineSpec(
+    # mflux encodes up to 4096 tokens (no official limit published).
+    max_prompt_tokens=4096,
+    # Output capped at the 1024² measured on the M4 (services/inference/flux3.py).
+    max_megapixels=1.05,
+    dimension_multiple=16,
+    parameters=(
+        # Distilled: 16 fixed steps; guidance does not exist for this checkpoint.
+        ParameterSpec(key="steps", min=16, max=16, default=16, step=1, adjustable=False),
+    ),
+)
+
 MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
     ModelDefinition(
-        id="flux1-kontext-dev",
-        name="FLUX.1 Kontext [dev]",
-        family="flux1",
+        id="flux3-image-klein",
+        name="FLUX 3 Image Klein",
+        family="flux3",
         profile=ModelProfile.QUALITY,
-        variant="dev",
-        source=None,
-        license=None,
-        estimated_memory_bytes=None,
+        variant="destilado (16 pasos), MLX q4",
+        source="mflux-community/flux-3-image-klein-mflux-q4 (Hugging Face)",
+        license="FLUX Kommunity License v1.0",
+        # Peak process footprint measured on the M4 24 GB benchmark (512² run): 7.83 GB.
+        estimated_memory_bytes=7_830_000_000,
         target_capabilities=(Capability.IMAGE_EDIT,),
-        verification=Verification.UNVERIFIED,
+        verification=Verification.VERIFIED,
         notes=(
-            "Candidato para QUALITY. Acceso a los pesos, licencia y viabilidad en Apple Silicon "
-            "pendientes de verificar (Fase 5)."
+            "Motor QUALITY (mflux/MLX). Salida hasta ~1 MP (la medida en el equipo). Benchmark "
+            "del M4 24 GB: pico 5,7 GB MLX y ~9,5 min por edición a 1024² "
+            "(docs/research/benchmarks/2026-12-05-quality.md). Prefiere instrucciones que "
+            "describan la escena completa."
         ),
-        engine_spec=None,
+        engine_spec=FLUX3_ENGINE_SPEC,
     ),
     ModelDefinition(
         id="flux2-klein-4b",
@@ -74,6 +92,10 @@ def list_model_definitions() -> tuple[ModelDefinition, ...]:
     return MODEL_DEFINITIONS
 
 
+def get_model_definition(model_id: str) -> ModelDefinition | None:
+    return next((m for m in MODEL_DEFINITIONS if m.id == model_id), None)
+
+
 def get_model_runtime(
     model_id: str, installed_model_ids: frozenset[str] = frozenset()
 ) -> ModelRuntime:
@@ -90,6 +112,15 @@ def get_model_runtime(
             detail=(
                 "Instala el grupo de dependencias `ml` del backend y los pesos en "
                 "models/FLUX.2-klein-4B (ver docs/development.md)."
+            ),
+        )
+    if model_id == "flux3-image-klein":
+        return ModelRuntime(
+            model_id=model_id,
+            status=RuntimeStatus.NOT_INSTALLED,
+            detail=(
+                "Instala el grupo de dependencias `ml` del backend y los pesos en "
+                "models/flux-3-image-klein-mflux-q4 (ver docs/development.md)."
             ),
         )
     return ModelRuntime(

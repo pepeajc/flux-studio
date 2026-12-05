@@ -20,12 +20,15 @@ Investigación inicial: [`klein.md`](klein.md) (2026-12-04).
 - [x] ¿Funciona en PyTorch + MPS? ¿Hay soporte MLX mantenido? → MLX vía mflux con edición y cuantización (ruta principal); diffusers/MPS existe pero con pico de memoria demasiado alto para 24 GB según mediciones ajenas.
 - [x] Memoria máxima, tiempo por imagen y calidad en el M4 a resoluciones de referencia → medido: pico 9–10,5 GB y 44–51 s a 1024² (bf16 incluida), ~2 min la edición; viable. Ver [`benchmarks/2026-12-04-klein4b.md`](benchmarks/2026-12-04-klein4b.md).
 
-### QUALITY — FLUX.1 Kontext [dev] (Fase 5)
+### QUALITY (Fase 5) — FLUX 3 Image Klein elegido frente a Kontext [dev]
 
-- [ ] Acceso a los pesos (gated) y licencia (uso comercial / no comercial).
-- [ ] Implementaciones compatibles con Apple Silicon y su estado de mantenimiento.
-- [ ] Cuantización y offloading disponibles, y sus limitaciones reales en MPS.
-- [ ] ¿Cabe en 24 GB de memoria unificada junto con el sistema? ¿A qué resolución?
+Investigación: [`kontext.md`](kontext.md) y [`flux3-klein.md`](flux3-klein.md) (2026-12-05). Decisión: ADR 0007.
+
+- [x] Acceso y licencia → Kontext: gated, FLUX.1 [dev] NC. FLUX 3 Image Klein: gated, FLUX Kommunity v1.0. Los q4 de `mflux-community` no tienen gating (la licencia aplica igual).
+- [x] Implementaciones en Apple Silicon → mflux 0.24.0 soporta los dos (Kontext marcado «legacy»); diffusers/MPS descartado (bf16 no cabe).
+- [x] Cuantización → q4 pre-cuantizado en ambos; carga en mflux 0.24.0 sin problemas.
+- [x] ¿Cabe en 24 GB? → sí. Edición 1024²: Kontext pico 9,8 GB y 29 min; FLUX 3 pico 5,7 GB y 9,5 min. Ver [`benchmarks/2026-12-05-quality.md`](benchmarks/2026-12-05-quality.md).
+- [ ] Pruebas de calidad exigentes FAST frente a QUALITY (B-14).
 
 ### TRAINING — LoRA (Fase 6)
 

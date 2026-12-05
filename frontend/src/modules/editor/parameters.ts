@@ -90,7 +90,7 @@ export function engineLimitsHint(model: ModelInfo | null): string | null {
     parts.push(`instrucciones hasta ~${spec.max_prompt_tokens} tokens`)
   }
   if (spec.max_megapixels !== null) {
-    parts.push(`salida máxima ${spec.max_megapixels} MP`)
+    parts.push(`salida máxima ${String(spec.max_megapixels).replace('.', ',')} MP`)
   }
   return parts.length > 0 ? `Límites del motor: ${parts.join(' · ')}.` : null
 }

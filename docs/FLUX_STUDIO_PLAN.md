@@ -42,6 +42,7 @@ La aplicación tendrá un registro de modelos y una interfaz común para los mot
 ### Perfiles iniciales
 
 1. **QUALITY — FLUX.1 Kontext [dev]**
+   - > **Actualización (2026-12-05, ADR 0007):** tras medir en el M4, QUALITY usa **FLUX 3 Image Klein** (q4, mflux). Kontext [dev] se evaluó y se descartó (unas 3× más lento, más memoria y licencia no comercial).
    - Motor prioritario para edición guiada por instrucciones.
    - Investigar ejecución viable en Apple Silicon: compatibilidad real, cuantización disponible, memoria máxima y calidad.
    - No asumir que una cuantización o implementación de terceros es compatible hasta probarla.

@@ -5,8 +5,8 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | Término | Significado |
 |---|---|
 | **Perfil** | Rol de un modelo en el producto: `QUALITY`, `FAST` o `TRAINING`. El frontend trabaja con perfiles, no con nombres de modelo. |
-| **QUALITY** | Perfil prioritario para edición por instrucciones. Candidato: FLUX.1 Kontext [dev] (pendiente de verificar en M4). |
-| **FAST** | Perfil ligero para iterar. Candidato: FLUX.2 Klein 4B (variante y licencia pendientes de verificar). |
+| **QUALITY** | Perfil prioritario para edición por instrucciones. Motor: FLUX 3 Image Klein q4 (ADR 0007); FLUX.1 Kontext [dev] se evaluó y se descartó. |
+| **FAST** | Perfil ligero para iterar. Motor: FLUX.2 Klein 4B destilado (Apache 2.0, verificado en la Fase 4). |
 | **TRAINING** | Modelo base para entrenar LoRAs; separado de los de inferencia. |
 | **Auto** | Preferencia de motor que resuelve el backend: prioriza QUALITY, cae a FAST de forma explicada, nunca en silencio. |
 | **Model preference** | Lo que pide el usuario: `auto`, `quality` o `fast`. Distinto del modelo realmente usado. |
@@ -19,7 +19,8 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Memoria unificada** | En Apple Silicon, RAM compartida por CPU, GPU, macOS, aplicaciones y modelo. «Disponible» = estimación de psutil de lo utilizable sin swap. |
 | **Motor simulado** | Provider de solo desarrollo del backend (`MockProvider`) que recorre los estados reales de un trabajo y devuelve la imagen marcada como «Resultado simulado». |
 | **GenerationEngine** | Interfaz del frontend para ejecutar una edición; su implementación es `apiEngine` (API + SSE). |
-| **EditProvider** | Interfaz del backend que implementa cada motor (simulado; Klein y Kontext más adelante). |
+| **EditProvider** | Interfaz del backend que implementa cada motor: simulado, Klein (FAST) y FLUX 3 Image Klein (QUALITY). |
+| **Slot residente** | `ResidentSlot`: garantiza que solo un motor real tenga los pesos en memoria y que todo el trabajo de MLX vaya por un único hilo. |
 | **Interrumpida** (`interrupted`) | Edición que estaba en curso cuando se paró el backend. No se relanza sola (ADR 0006). |
 | **Miniatura** | WebP de 384 px como máximo, generado para la entrada y el resultado; se usa en el Historial. |
 | **Instrucción** (*prompt*) | Texto que describe el cambio que se quiere en la imagen. |
