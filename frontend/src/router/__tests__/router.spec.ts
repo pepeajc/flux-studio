@@ -17,10 +17,16 @@ describe('router', () => {
   it.each([
     ['/editor', 'Editor'],
     ['/history', 'Historial'],
+    ['/lora/datasets', 'Datasets'],
+    ['/lora/trainings', 'Entrenamientos'],
     ['/models', 'Modelos'],
     ['/settings', 'Ajustes'],
   ])('%s has the title %s', async (path, title) => {
     expect((await resolve(path)).meta.title).toBe(title)
+  })
+
+  it('opens the trainings screen from /lora', async () => {
+    expect((await resolve('/lora')).name).toBe('lora-trainings')
   })
 
   it('sends the old diagnostics URL to settings', async () => {

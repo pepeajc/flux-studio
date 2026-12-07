@@ -1,7 +1,13 @@
 import type {
   CleanupResult,
+  DatasetCreatePayload,
+  DatasetItemResponse,
+  DatasetItemsPage,
+  DatasetPage,
+  DatasetResponse,
   DeletionResult,
   ErrorResponse,
+  ExportResult,
   GenerationResponse,
   HealthResponse,
   HistoryPage,
@@ -10,6 +16,10 @@ import type {
   ServerErrorKind,
   StorageUsage,
   SystemResourcesResponse,
+  TrainableBaseInfo,
+  TrainingCreatePayload,
+  TrainingPage,
+  TrainingResponse,
 } from '@/types/api'
 
 export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
@@ -118,4 +128,57 @@ export const api = {
   getStorageUsage: () => request<StorageUsage>('/maintenance/storage'),
   /** Deletes orphan files (no asset row) and unreferenced assets. Refused with 409 while jobs run. */
   cleanupStorage: () => request<CleanupResult>('/maintenance/cleanup', { method: 'POST' }),
+
+  getDatasets: (limit: number, offset: number) =>
+    request<DatasetPage>(`/datasets?limit=${limit}&offset=${offset}`),
+  createDataset: (body: DatasetCreatePayload) =>
+    request<DatasetResponse>('/datasets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  getDataset: (datasetId: string) =>
+    request<DatasetResponse>(`/datasets/${encodeURIComponent(datasetId)}`),
+  /** Deletes the dataset with its items, files and export. Refused with 409 while a training uses it. */
+  deleteDataset: (datasetId: string) =>
+    request<DeletionResult>(`/datasets/${encodeURIComponent(datasetId)}`, { method: 'DELETE' }),
+  getDatasetItems: (datasetId: string, limit: number, offset: number) =>
+    request<DatasetItemsPage>(
+      `/datasets/${encodeURIComponent(datasetId)}/items?limit=${limit}&offset=${offset}`,
+    ),
+  /** Adds an image (multipart: `image`, `caption` and `context` in edit datasets). */
+  addDatasetItem: (datasetId: string, form: FormData) =>
+    request<DatasetItemResponse>(
+      `/datasets/${encodeURIComponent(datasetId)}/items`,
+      { method: 'POST', body: form },
+      UPLOAD_TIMEOUT_MS,
+    ),
+  deleteDatasetItem: (datasetId: string, itemId: string) =>
+    request<DeletionResult>(
+      `/datasets/${encodeURIComponent(datasetId)}/items/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' },
+    ),
+  /** Writes the mflux training layout under storage/dataset_exports/{id}/. */
+  exportDataset: (datasetId: string) =>
+    request<ExportResult>(`/datasets/${encodeURIComponent(datasetId)}/export`, { method: 'POST' }),
+
+  /** Bases `mflux-train` can fine-tune, with their verified HF revision. */
+  getTrainableBases: () => request<TrainableBaseInfo[]>('/trainings/bases'),
+  getTrainings: (limit: number, offset: number) =>
+    request<TrainingPage>(`/trainings?limit=${limit}&offset=${offset}`),
+  getTraining: (runId: string) =>
+    request<TrainingResponse>(`/trainings/${encodeURIComponent(runId)}`),
+  /** Queues a run; follow it with `jobEventsUrl(result.job.id)`. */
+  createTraining: (body: TrainingCreatePayload) =>
+    request<TrainingResponse>('/trainings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  /** Continues a finished run from its latest checkpoint as a new run (same recipe). */
+  resumeTraining: (runId: string) =>
+    request<TrainingResponse>(`/trainings/${encodeURIComponent(runId)}/resume`, { method: 'POST' }),
+  /** Deletes one run with its adapter, config and checkpoints. 409 while the job is unfinished. */
+  deleteTraining: (runId: string) =>
+    request<DeletionResult>(`/trainings/${encodeURIComponent(runId)}`, { method: 'DELETE' }),
 }

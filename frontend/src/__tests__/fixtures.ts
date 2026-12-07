@@ -6,12 +6,16 @@ import {
 } from '@/services/generation'
 import type {
   AssetInfo,
+  DatasetItemResponse,
+  DatasetResponse,
   GenerationResponse,
   HealthResponse,
   JobResponse,
   ModelInfo,
   StorageUsage,
   SystemResourcesResponse,
+  TrainableBaseInfo,
+  TrainingResponse,
 } from '@/types/api'
 
 export const GIB = 1024 ** 3
@@ -204,6 +208,89 @@ export function generationFixture(overrides: Partial<GenerationResponse> = {}): 
     input_thumbnail: { ...inputAsset, id: 'in-thumb-1', mime_type: 'image/webp' },
     output: null,
     output_thumbnail: null,
+    ...overrides,
+  }
+}
+
+// ---- Datasets and training runs (phase 6).
+
+const datasetThumb: AssetInfo = {
+  id: 'ds-thumb-1',
+  mime_type: 'image/webp',
+  width: 512,
+  height: 512,
+  size_bytes: 900,
+  filename: 'miniatura.webp',
+}
+
+export function datasetFixture(overrides: Partial<DatasetResponse> = {}): DatasetResponse {
+  return {
+    id: 'ds-1',
+    name: 'retratos estudio',
+    mode: 'txt2img',
+    notes: null,
+    item_count: 3,
+    created_at: '2026-12-07T10:00:00+00:00',
+    updated_at: '2026-12-07T10:00:00+00:00',
+    ...overrides,
+  }
+}
+
+export function datasetItemFixture(
+  overrides: Partial<DatasetItemResponse> = {},
+): DatasetItemResponse {
+  return {
+    id: 'item-1',
+    position: 0,
+    caption: 'retrato de estudio',
+    created_at: '2026-12-07T10:00:00+00:00',
+    context: null,
+    context_thumbnail: null,
+    target: datasetThumb,
+    target_thumbnail: datasetThumb,
+    ...overrides,
+  }
+}
+
+/** Verified trainable bases as the backend publishes them (`GET /trainings/bases`). */
+export const trainableBaseFixture: TrainableBaseInfo = {
+  id: 'flux2-klein-4b',
+  label: 'FLUX.2 Klein 4B (destilado)',
+  hf_repo: 'black-forest-labs/FLUX.2-klein-4B',
+  revision: 'e7b7dc27f91deacad38e78976d1f2b499d76a294',
+  license: 'Apache-2.0',
+  supports_edit: false,
+  installed: true,
+}
+
+export const trainableBaseEditFixture: TrainableBaseInfo = {
+  ...trainableBaseFixture,
+  id: 'flux2-klein-base-4b',
+  label: 'FLUX.2 Klein Base 4B',
+  hf_repo: 'black-forest-labs/FLUX.2-klein-base-4B',
+  revision: 'a3b4f4849157f664bdbc776fd7453c2783562f4d',
+  supports_edit: true,
+}
+
+export function trainingFixture(overrides: Partial<TrainingResponse> = {}): TrainingResponse {
+  return {
+    id: 'run-1',
+    job: jobFixture(),
+    dataset_id: 'ds-1',
+    mode: 'txt2img',
+    base_model: 'flux2-klein-4b',
+    base_revision: 'e7b7dc27f91deacad38e78976d1f2b499d76a294',
+    rank: 16,
+    learning_rate: 0.0001,
+    num_epochs: 100,
+    batch_size: 1,
+    max_resolution: 512,
+    seed: 42,
+    save_frequency: 50,
+    created_at: '2026-12-07T10:00:00+00:00',
+    updated_at: '2026-12-07T10:00:00+00:00',
+    latest_checkpoint: null,
+    adapter: null,
     ...overrides,
   }
 }

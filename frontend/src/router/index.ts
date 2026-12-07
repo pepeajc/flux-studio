@@ -30,6 +30,29 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/HistoryDetailView.vue'),
   },
   {
+    // The LoRA Studio: datasets to train on and the training runs themselves.
+    path: '/lora',
+    redirect: '/lora/trainings',
+  },
+  {
+    path: '/lora/datasets',
+    name: 'lora-datasets',
+    meta: { title: 'Datasets' },
+    component: () => import('@/views/DatasetsView.vue'),
+  },
+  {
+    path: '/lora/datasets/:id',
+    name: 'lora-dataset',
+    meta: { title: 'Datasets' },
+    component: () => import('@/views/DatasetDetailView.vue'),
+  },
+  {
+    path: '/lora/trainings',
+    name: 'lora-trainings',
+    meta: { title: 'Entrenamientos' },
+    component: () => import('@/views/TrainingsView.vue'),
+  },
+  {
     path: '/models',
     name: 'models',
     meta: { title: 'Modelos' },

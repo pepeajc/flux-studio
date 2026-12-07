@@ -6,6 +6,7 @@ import AppIcon, { type IconName } from './AppIcon.vue'
 const items: { to: string; label: string; icon: IconName }[] = [
   { to: '/editor', label: 'Editor', icon: 'editor' },
   { to: '/history', label: 'Historial', icon: 'history' },
+  { to: '/lora', label: 'LoRA', icon: 'lora' },
   { to: '/models', label: 'Modelos', icon: 'models' },
   { to: '/settings', label: 'Ajustes', icon: 'settings' },
 ]

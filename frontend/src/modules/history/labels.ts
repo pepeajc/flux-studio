@@ -1,5 +1,6 @@
 import type { BadgeTone } from '@/components/ui/UiBadge.vue'
 import type { GenerationResponse } from '@/types/api'
+import { formatDateTime } from '@/utils/format'
 
 /** One status per history entry, from its job (interrupted reads differently from failed). */
 export function historyStatus(item: GenerationResponse): { label: string; tone: BadgeTone } {
@@ -14,14 +15,6 @@ export function historyStatus(item: GenerationResponse): { label: string; tone: 
   return { label: 'En curso', tone: 'accent' }
 }
 
-const dateFormat = new Intl.DateTimeFormat('es-ES', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
 export function formatDate(iso: string): string {
-  return dateFormat.format(new Date(iso))
+  return formatDateTime(iso)
 }

@@ -3,20 +3,22 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-07 (Fase 6: TrainingRun completo y aceptado en el M4)
-**Fase activa:** Fase 6 (LoRA Studio) — la persona usuaria confirmó arrancarla tras cerrar B-04/B-08 y la limpieza de pesos.
+**Última actualización:** 2026-12-07 (Fase 6: LoRA Studio completo — backend y frontend)
+**Fase activa:** Fase 6 (LoRA Studio) — backend de datasets y entrenamientos hecho; frontend hecho y verificado en el navegador.
 
 ## Siguiente paso
 
-Fase 6 en marcha. Backend completo para entrenar: gestor de datasets (Fase 6 anterior) y
-**TrainingRun** (`POST/GET /trainings`, resume y delete): el servicio comparte la cola de jobs
-con las ediciones y ejecuta `mflux-train` en un **subproceso** con progreso por pasos (SSE),
-cancelación vía SIGTERM que deja checkpoint reanudable y registro del adaptador con base y
-revisión verificadas. **Aceptación real en el M4 (2026-12-07)**: entrenamiento txt2img sobre el
-destilado vía API (10 pasos, ~24 s/paso), cancelación en marcha con checkpoint guardado y resume
-que continúa desde él. Siguiente paso: el **frontend del LoRA Studio** — pantallas de datasets y
-de entrenamientos (lanzar, seguir con SSE, cancelar, reanudar, borrar) sobre los endpoints ya
-publicados. 1024² de entrenamiento por medir.
+Fase 6 completa salvo criterios de aceptación definitivos. El **frontend del LoRA Studio** ya
+existe: entrada «LoRA» en el riel con dos pantallas — **Datasets** (crear con modo txt2img o
+edición, grid de ítems con miniaturas, añadir imagen con pickers + caption, borrar ítem y
+dataset en dos pasos, exportar al layout de mflux) y **Entrenamientos** (formulario de
+lanzamiento con bases entrenables y receta, lista de runs siguiendo el progreso **por SSE**,
+cancelar, reanudar y borrar). **Verificado de punta a punta en el navegador contra el backend
+real (2026-12-07)**: crear dataset, subir imagen, lanzar entrenamiento txt2img (1-2 pasos),
+progreso en vivo, cancelación en marcha → «Cancelado» con checkpoint, reanudar → run nuevo que
+continúa, y borrado de runs y dataset. Queda para cerrar la fase: medir el entrenamiento a
+1024², decidir la UI de aplicación del LoRA (el adaptador aún no se usa al editar) y la
+confirmación de la persona usuaria.
 
 ## Progreso por fase
 
@@ -85,3 +87,4 @@ publicados. 1024² de entrenamiento por medir.
 | 2026-12-06 | Fase 6 — benchmark Fase B: base-4B descargado (22 GB, revisión `a3b4f48`) y entrenamiento txt2img y **edición** a 512² en el M4 24 GB (12 pasos, q8 + gc + low_ram + caché 2; configs/logs en `models/benchmarks/lora-b/`). Edición: pico 11,6 GB, 30,5 s/paso (~2× el txt2img), sin swap — cabe en 24 GB pese a que mflux lo documenta para 32–36 GB. El adapter de edición carga y aplica en `mflux-generate-flux2-edit` (50 pasos, 5:12 a 512²). Informe en `benchmarks/2026-12-06-lora-train-fase-b.md`. Entrenamiento local completo sobre FAST viable. |
 | 2026-12-06 | Fase 6 — gestor de datasets (backend): CRUD de datasets e ítems (upload de imagen objetivo + contexto en modo edición, caption, posición ordenada), validación Pillow con miniaturas, export al layout de mflux en `storage/dataset_exports/{id}/` (convierte WebP/AVIF a PNG, se reconstruye en cada export y se borra con el dataset) y `DELETE` con 409 si hay entrenamientos que lo usan. B-12 decidida: sqlite3 se mantiene (ADR 0010); migración 2 con `datasets`, `dataset_items`, `training_runs`, `lora_adapters` y `jobs.kind`. El mantenimiento ya no borra assets referenciados por datasets. Sin dependencias nuevas. Tests: 125 backend (+20); `make check` en verde. |
 | 2026-12-07 | Fase 6 — TrainingRun (backend): `POST/GET/DELETE /trainings` + `POST /trainings/{id}/resume` y `GET /trainings/bases`; `JobManager` generalizado a `JobWork` (generación y entrenamiento comparten la cola única); `TrainingWork` ejecuta `mflux-train` en un subproceso aislado (`training_runner.py`: progreso JSON por stdout parcheando el tqdm de mflux, SIGTERM → StopTrainingException → checkpoint). Receta por defecto de los benchmarks (q8+gc+low_ram+caché 2); bases entrenables con revisión de HF verificada (destilado `e7b7dc27`, base `a3b4f48`); antes de entrenar se libera el motor residente. Aceptación real vía API en el M4: txt2img destilado 10 pasos (~24 s/paso) completado, cancelado en marcha con checkpoint y reanudado desde él; adaptador (66,8 MB) registrado con base y licencia. El run reanudado escribe en el directorio del run fuente (mflux no permite sobreescribir el output_path de un checkpoint; B-20). B-19 (monitoring de mflux sin conectar). Tests: 137 backend (+12); `make check` en verde. Pendiente: UI del LoRA Studio. |
+| 2026-12-07 | Fase 6 — LoRA Studio (frontend): entrada «LoRA» en el riel con dos pantallas. **Datasets**: lista con creación en línea (modo txt2img/edición), detalle con grid de ítems (contexto→objetivo en edición), añadir imagen con pickers + caption (vista previa local con object URLs revocados), borrado en dos pasos e import/export al layout de mflux. **Entrenamientos**: formulario de lanzamiento (bases entrenables filtradas por modo, receta con los valores por defecto del backend), lista de runs con progreso **por SSE** (`services/jobStream.ts`), cancelar, reanudar y borrar en dos pasos. Dos fallos reales encontrados al verificar en el navegador: el `step` del learning rate rompía la validación nativa del formulario (bloqueaba el submit) y el seguimiento SSE ignoraba `loading_model`/`saving` (la fila no cambiaba de estado). Tests: 188 frontend (+43); `make check` en verde. Verificado en el navegador contra el backend real: crear dataset, subir imagen, entrenar 1-2 pasos con progreso en vivo, cancelar con checkpoint, reanudar y borrar. |

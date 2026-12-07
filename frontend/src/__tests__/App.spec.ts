@@ -35,7 +35,7 @@ describe('App shell', () => {
     const wrapper = await mountApp('/models')
 
     const links = wrapper.findAll('nav a').map((a) => a.text())
-    expect(links).toEqual(['Editor', 'Historial', 'Modelos', 'Ajustes'])
+    expect(links).toEqual(['Editor', 'Historial', 'LoRA', 'Modelos', 'Ajustes'])
     expect(wrapper.get('.topbar h1').text()).toBe('Modelos')
     wrapper.unmount()
   })

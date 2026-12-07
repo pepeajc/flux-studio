@@ -23,16 +23,17 @@ src/
   main.ts                bootstrap (Pinia + Router)
   App.vue                shell: AppRail + topbar (EngineStatus) + RouterView; sondeo de /health
   router/                rutas con meta.title; vistas con lazy import
-  views/                 vistas de ruta finas (Editor, History, Models, Settings)
-  modules/<feature>/     componentes y helpers de cada dominio (editor/, history/, models/, system/)
-  components/ui/         primitivas: UiButton, UiBadge, UiPanel, AsyncState
+  views/                 vistas de ruta finas (Editor, History, Datasets, DatasetDetail, Trainings, Models, Settings)
+  modules/<feature>/     componentes y helpers de cada dominio (editor/, history/, lora/, models/, system/)
+  components/ui/         primitivas: UiButton, UiBadge, UiPanel, UiSegmented, AsyncState
   components/layout/     AppRail, EngineStatus, AppIcon
-  stores/                Pinia setup stores: system, models, editor (sesión de edición), history (paginado)
+  stores/                Pinia setup stores: system, models, editor (sesión de edición), history, datasets, trainings (SSE)
   composables/           useRemote: máquina de estados de datos remotos
   services/api.ts        ÚNICO punto de acceso a la API (fetch tipado, ApiError)
   services/generation/   GenerationEngine (contrato de jobs) + apiEngine (POST /generations + SSE)
+  services/jobStream.ts  EventSource mínimo para seguir un job (costura para tests)
   types/api.ts           alias públicos de la API (encima de types/api.gen.ts, generado)
-  utils/                 formato (bytes, porcentajes)
+  utils/                 formato (bytes, porcentajes, fechas)
   assets/main.css        tokens de diseño — ver docs/design.md
   __tests__/fixtures.ts  datos de prueba compartidos y scriptedEngine()
   __tests__/setup.ts     simula APIs del navegador que jsdom no tiene

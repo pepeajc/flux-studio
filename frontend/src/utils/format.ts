@@ -20,3 +20,16 @@ export function formatBytes(bytes: number): string {
 export function formatPercent(value: number): string {
   return `${noDecimals.format(value)} %`
 }
+
+const dateTime = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+/** Timestamp like "4 dic 2026, 10:00". */
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso))
+}

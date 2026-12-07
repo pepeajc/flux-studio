@@ -78,3 +78,42 @@ export type StorageUsage = Schemas['StorageUsage']
 
 /** `POST /api/v1/maintenance/cleanup`. */
 export type CleanupResult = Schemas['CleanupResult']
+
+// ---- Datasets — `backend/app/schemas/datasets.py` and `backend/app/domain/datasets.py` (phase 6).
+
+export type DatasetMode = Schemas['DatasetMode']
+
+/** Body of `POST /api/v1/datasets`. */
+export type DatasetCreatePayload = Schemas['DatasetCreate']
+
+export type DatasetResponse = Schemas['DatasetResponse']
+
+/** `GET /api/v1/datasets`. */
+export type DatasetPage = Schemas['DatasetPage']
+
+export type DatasetItemResponse = Schemas['DatasetItemResponse']
+
+/** `GET /api/v1/datasets/{id}/items`. */
+export type DatasetItemsPage = Schemas['DatasetItemsPage']
+
+/** `POST /api/v1/datasets/{id}/export`. */
+export type ExportResult = Schemas['ExportResult']
+
+// ---- Training runs — `backend/app/schemas/training.py` (phase 6).
+
+/** `GET /api/v1/trainings/bases`. */
+export type TrainableBaseInfo = Schemas['TrainableBaseInfo']
+
+/** Body of `POST /api/v1/trainings`. */
+export type TrainingCreatePayload = Schemas['TrainingCreate']
+
+/** The latest resumable checkpoint of a run. */
+export type CheckpointInfo = Schemas['CheckpointInfo']
+
+/** The adapter a completed run produced. */
+export type LoraAdapterInfo = Schemas['LoraAdapterInfo']
+
+export type TrainingResponse = Schemas['TrainingResponse']
+
+/** `GET /api/v1/trainings`. */
+export type TrainingPage = Schemas['TrainingPage']
