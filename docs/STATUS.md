@@ -3,22 +3,23 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-07 (Fase 6: LoRA Studio completo — backend y frontend)
-**Fase activa:** Fase 6 (LoRA Studio) — backend de datasets y entrenamientos hecho; frontend hecho y verificado en el navegador.
+**Última actualización:** 2026-12-07 (Fase 6: aplicar LoRA en el editor, ADR 0011)
+**Fase activa:** Fase 6 (LoRA Studio) — datasets, entrenamientos y aplicación de adaptadores en el editor hechos y verificados en el M4.
 
 ## Siguiente paso
 
-Fase 6 completa salvo criterios de aceptación definitivos. El **frontend del LoRA Studio** ya
-existe: entrada «LoRA» en el riel con dos pantallas — **Datasets** (crear con modo txt2img o
-edición, grid de ítems con miniaturas, añadir imagen con pickers + caption, borrar ítem y
-dataset en dos pasos, exportar al layout de mflux) y **Entrenamientos** (formulario de
-lanzamiento con bases entrenables y receta, lista de runs siguiendo el progreso **por SSE**,
-cancelar, reanudar y borrar). **Verificado de punta a punta en el navegador contra el backend
-real (2026-12-07)**: crear dataset, subir imagen, lanzar entrenamiento txt2img (1-2 pasos),
-progreso en vivo, cancelación en marcha → «Cancelado» con checkpoint, reanudar → run nuevo que
-continúa, y borrado de runs y dataset. Queda para cerrar la fase: medir el entrenamiento a
-1024², decidir la UI de aplicación del LoRA (el adaptador aún no se usa al editar) y la
-confirmación de la persona usuaria.
+**Los adaptadores ya se aplican en el editor** (ADR 0011): sección «LoRA» con adaptador e
+intensidad (0–2); cada adaptador corre **solo sobre su base exacta**: los txt2img del destilado
+en FAST y los de Klein Base (todos los de edición) en el motor nuevo `KleinBaseProvider`
+(perfil TRAINING, nunca elegido por Auto). Verificado vía API en el M4: FAST + LoRA txt2img
+(32 s) y Klein Base + LoRA de edición (conserva la imagen y aplica la instrucción).
+
+Quedan para cerrar la fase:
+
+1. **B-21**: paradas de minutos en las ediciones con Klein Base (una tardó 30,6 min en vez de
+   ~5). Medir con el equipo en reposo.
+2. **Medir el entrenamiento a 1024²** (solo hay medidas a 512²).
+3. **Confirmación de la persona usuaria** de los criterios de aceptación.
 
 ## Progreso por fase
 
@@ -62,6 +63,9 @@ confirmación de la persona usuaria.
 
 ## Bloqueos y riesgos
 
+- **Klein Base con el text encoder pequeño edita mal** (ignora la referencia): por eso usa el
+  completo. Encontrado al verificar; FAST no está afectado.
+- **Paradas en ediciones con Klein Base (B-21)**: causa sin aclarar.
 - **Auto es lento:** prioriza QUALITY (~8,5 min a 1024²). Aceptado en B-15 «de momento»; para iterar, elegir FAST explícitamente.
 - Límites de subida (20 MB, 64–4096 px) revisados: compatibles con ambos motores. QUALITY reescala la entrada a ≤1 MP; FAST a ≤4 MP.
 
@@ -88,3 +92,4 @@ confirmación de la persona usuaria.
 | 2026-12-06 | Fase 6 — gestor de datasets (backend): CRUD de datasets e ítems (upload de imagen objetivo + contexto en modo edición, caption, posición ordenada), validación Pillow con miniaturas, export al layout de mflux en `storage/dataset_exports/{id}/` (convierte WebP/AVIF a PNG, se reconstruye en cada export y se borra con el dataset) y `DELETE` con 409 si hay entrenamientos que lo usan. B-12 decidida: sqlite3 se mantiene (ADR 0010); migración 2 con `datasets`, `dataset_items`, `training_runs`, `lora_adapters` y `jobs.kind`. El mantenimiento ya no borra assets referenciados por datasets. Sin dependencias nuevas. Tests: 125 backend (+20); `make check` en verde. |
 | 2026-12-07 | Fase 6 — TrainingRun (backend): `POST/GET/DELETE /trainings` + `POST /trainings/{id}/resume` y `GET /trainings/bases`; `JobManager` generalizado a `JobWork` (generación y entrenamiento comparten la cola única); `TrainingWork` ejecuta `mflux-train` en un subproceso aislado (`training_runner.py`: progreso JSON por stdout parcheando el tqdm de mflux, SIGTERM → StopTrainingException → checkpoint). Receta por defecto de los benchmarks (q8+gc+low_ram+caché 2); bases entrenables con revisión de HF verificada (destilado `e7b7dc27`, base `a3b4f48`); antes de entrenar se libera el motor residente. Aceptación real vía API en el M4: txt2img destilado 10 pasos (~24 s/paso) completado, cancelado en marcha con checkpoint y reanudado desde él; adaptador (66,8 MB) registrado con base y licencia. El run reanudado escribe en el directorio del run fuente (mflux no permite sobreescribir el output_path de un checkpoint; B-20). B-19 (monitoring de mflux sin conectar). Tests: 137 backend (+12); `make check` en verde. Pendiente: UI del LoRA Studio. |
 | 2026-12-07 | Fase 6 — LoRA Studio (frontend): entrada «LoRA» en el riel con dos pantallas. **Datasets**: lista con creación en línea (modo txt2img/edición), detalle con grid de ítems (contexto→objetivo en edición), añadir imagen con pickers + caption (vista previa local con object URLs revocados), borrado en dos pasos e import/export al layout de mflux. **Entrenamientos**: formulario de lanzamiento (bases entrenables filtradas por modo, receta con los valores por defecto del backend), lista de runs con progreso **por SSE** (`services/jobStream.ts`), cancelar, reanudar y borrar en dos pasos. Dos fallos reales encontrados al verificar en el navegador: el `step` del learning rate rompía la validación nativa del formulario (bloqueaba el submit) y el seguimiento SSE ignoraba `loading_model`/`saving` (la fila no cambiaba de estado). Tests: 188 frontend (+43); `make check` en verde. Verificado en el navegador contra el backend real: crear dataset, subir imagen, entrenar 1-2 pasos con progreso en vivo, cancelar con checkpoint, reanudar y borrar. |
+| 2026-12-07 | Fase 6 — LoRA en el editor (ADR 0011, decidido con la persona usuaria: solo su base exacta, un adaptador con intensidad). Backend: `KleinBaseProvider` (q4, text encoder completo, hasta 50 pasos, guidance 1–4, ≤1 MP), `resolve_for_lora` por base y revisión (QUALITY, o FAST con un adaptador de otra base → 409), `MfluxEditProvider` recarga al cambiar de adaptador o intensidad, `POST /generations` con `lora`, `GET /loras`, migración 3 (`generations.lora_adapter_id`/`lora_scale`, sin FK). Frontend: sección LoRA con intensidad, motor fijado y bloqueado, parámetros desde los valores por defecto del motor (evita heredar 28 pasos/3,5 sin medir), insignia en el historial. Verificación real en el M4: el text encoder pequeño rompía Klein Base (también sin LoRA; aislado con mflux directo, q4 y q8); corregido. Klein Base + LoRA de edición y FAST + LoRA txt2img funcionan vía API; B-21 abierta por paradas de minutos. Tests: 162 backend (+25) / 200 frontend (+12); `make check` en verde. |

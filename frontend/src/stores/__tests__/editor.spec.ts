@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 
 import { MAX_PROMPT_LENGTH, useEditorStore } from '../editor'
+import { useLorasStore } from '../loras'
 import { useModelsStore } from '../models'
-import { imageFile, kleinFixture, modelFixture, scriptedEngine } from '@/__tests__/fixtures'
+import {
+  flux3Fixture,
+  imageFile,
+  kleinBaseFixture,
+  kleinFixture,
+  loraFixture,
+  modelFixture,
+  scriptedEngine,
+} from '@/__tests__/fixtures'
 import { api } from '@/services/api'
 import { EngineError } from '@/services/generation'
 
@@ -222,5 +232,84 @@ describe('editor store', () => {
 
     expect(engine.lastRequest?.parameters.steps).toBe(4)
     expect(engine.lastRequest?.parameters.guidance).toBe(1)
+  })
+})
+
+describe('editor store with a LoRA', () => {
+  async function loraEditor(loras = [loraFixture()]) {
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [flux3Fixture(), kleinFixture(), kleinBaseFixture()],
+    })
+    vi.spyOn(api, 'getLoras').mockResolvedValue(loras)
+    await useModelsStore().load()
+    await useLorasStore().load()
+    const editor = useEditorStore()
+    const engine = scriptedEngine()
+    editor.engine = engine
+    await editor.setImage(imageFile())
+    editor.prompt = 'estilo acuarela'
+    return { editor, engine }
+  }
+
+  it('lets the adapter fix the engine and its parameters', async () => {
+    const { editor } = await loraEditor()
+    editor.preference = 'quality'
+    expect(editor.resolution.model?.id).toBe('flux3-image-klein')
+
+    editor.loraId = 'lora-1'
+    await nextTick()
+
+    expect(editor.selectedLora?.dataset_name).toBe('Acuarelas')
+    expect(editor.resolution.model?.id).toBe('flux2-klein-base-4b')
+    // The engine's measured defaults, not the provisional 28 steps / 3.5 that fit its range.
+    expect(editor.parameters.steps).toBe(50)
+    expect(editor.parameters.guidance).toBe(1)
+  })
+
+  it('keeps values the user adjusts after choosing the adapter', async () => {
+    const { editor } = await loraEditor()
+    editor.loraId = 'lora-1'
+    await nextTick()
+
+    editor.parameters.steps = 20
+    editor.parameters.guidance = 1.5
+    await nextTick()
+
+    expect(editor.parameters).toMatchObject({ steps: 20, guidance: 1.5 })
+  })
+
+  it('sends the adapter and scale, and never lets the preference veto it', async () => {
+    const { editor, engine } = await loraEditor()
+    editor.preference = 'quality'
+    editor.loraId = 'lora-1'
+    editor.loraScale = 0.6
+    await nextTick()
+
+    void editor.run()
+
+    expect(engine.lastRequest?.modelPreference).toBe('auto')
+    expect(engine.lastRequest?.lora).toEqual({ adapterId: 'lora-1', scale: 0.6 })
+  })
+
+  it('sends no LoRA when none is chosen', async () => {
+    const { editor, engine } = await loraEditor()
+
+    void editor.run()
+
+    expect(engine.lastRequest?.lora).toBeUndefined()
+  })
+
+  it('forgets an adapter that no longer exists', async () => {
+    const { editor } = await loraEditor()
+    editor.loraId = 'lora-1'
+    await nextTick()
+
+    vi.spyOn(api, 'getLoras').mockResolvedValue([])
+    await useLorasStore().load()
+    await nextTick()
+
+    expect(editor.loraId).toBeNull()
+    expect(editor.selectedLora).toBeNull()
   })
 })

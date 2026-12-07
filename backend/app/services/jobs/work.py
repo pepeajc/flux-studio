@@ -18,6 +18,7 @@ from app.services.inference.base import (
     EditProvider,
     EditRequest,
     EditResult,
+    LoraSpec,
     ProgressReporter,
     ProviderError,
 )
@@ -51,12 +52,18 @@ class GenerationWork:
     failure_message = UNEXPECTED_GENERATION_ERROR
 
     def __init__(
-        self, db: Database, files: FileStore, generation: Generation, provider: EditProvider
+        self,
+        db: Database,
+        files: FileStore,
+        generation: Generation,
+        provider: EditProvider,
+        lora: LoraSpec | None = None,
     ) -> None:
         self._db = db
         self._files = files
         self._generation = generation
         self._provider = provider
+        self._lora = lora
 
     async def run(self, progress: WorkProgress, is_cancelled: CancelCheck, job: Job) -> None:
         generation = self._generation
@@ -77,7 +84,11 @@ class GenerationWork:
         if seed is None:
             seed = secrets.randbelow(MAX_SEED + 1)
         request = EditRequest(
-            image=image, prompt=generation.prompt, parameters=generation.parameters, seed=seed
+            image=image,
+            prompt=generation.prompt,
+            parameters=generation.parameters,
+            seed=seed,
+            lora=self._lora,
         )
         started = asyncio.get_running_loop().time()
         result = await self._provider.edit(request, progress, is_cancelled)

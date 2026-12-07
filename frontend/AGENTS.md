@@ -27,7 +27,7 @@ src/
   modules/<feature>/     componentes y helpers de cada dominio (editor/, history/, lora/, models/, system/)
   components/ui/         primitivas: UiButton, UiBadge, UiPanel, UiSegmented, AsyncState
   components/layout/     AppRail, EngineStatus, AppIcon
-  stores/                Pinia setup stores: system, models, editor (sesión de edición), history, datasets, trainings (SSE)
+  stores/                Pinia setup stores: system, models, editor (sesión de edición, LoRA), history, datasets, trainings (SSE), loras
   composables/           useRemote: máquina de estados de datos remotos
   services/api.ts        ÚNICO punto de acceso a la API (fetch tipado, ApiError)
   services/generation/   GenerationEngine (contrato de jobs) + apiEngine (POST /generations + SSE)

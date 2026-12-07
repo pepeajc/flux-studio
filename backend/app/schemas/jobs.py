@@ -66,6 +66,17 @@ class GenerationParametersSchema(BaseModel):
     guidance: float = Field(default=3.5, ge=0, le=10)
 
 
+MAX_LORA_SCALE = 2.0
+
+
+class GenerationLora(BaseModel):
+    """A LoRA adapter applied to an edit (phase 6, ADR 0011). The adapter decides the engine."""
+
+    adapter_id: str = Field(min_length=1, max_length=64)
+    # 1.0 = as trained; 0 = no effect. mflux bakes `scale * delta` into the weights.
+    scale: float = Field(default=1.0, ge=0, le=MAX_LORA_SCALE)
+
+
 class AssetInfo(BaseModel):
     """Binary served at `GET /api/v1/assets/{id}` (`?download=true` to save it)."""
 
@@ -101,6 +112,7 @@ class GenerationResponse(BaseModel):
     parameters: GenerationParametersSchema
     seed_used: int | None
     engine: EngineInfo | None
+    lora: GenerationLora | None = None
     duration_ms: int | None
     created_at: datetime
     job: JobResponse
@@ -139,6 +151,11 @@ class GenerationResponse(BaseModel):
             parameters=GenerationParametersSchema(seed=p.seed, steps=p.steps, guidance=p.guidance),
             seed_used=generation.seed_used,
             engine=engine,
+            lora=GenerationLora(
+                adapter_id=generation.lora_adapter_id, scale=generation.lora_scale or 0.0
+            )
+            if generation.lora_adapter_id
+            else None,
             duration_ms=generation.duration_ms,
             created_at=generation.created_at,
             job=JobResponse.from_domain(job),

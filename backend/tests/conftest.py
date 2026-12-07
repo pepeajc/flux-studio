@@ -18,6 +18,7 @@ def make_settings(storage_dir: Path, **overrides: object) -> Settings:
         # Tests never touch the real engines: no ml imports, no weight checks.
         "klein_provider_enabled": False,
         "flux3_provider_enabled": False,
+        "klein_base_provider_enabled": False,
         **overrides,
     }
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]

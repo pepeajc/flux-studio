@@ -68,6 +68,10 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_ENABLE_MOCK_PROVIDER` | vacío (= activo solo en `development`) | Motor simulado |
 | `FLUX_STUDIO_MOCK_DELAY_SCALE` | `1.0` | Multiplica los tiempos del simulador (`0` = instantáneo) |
 | `FLUX_STUDIO_TRAINING_BASE_MODEL_DIR` | `<repo>/models/FLUX.2-klein-base-4B` | Pesos del base entrenable para LoRAs de edición (Fase 6) |
+| `FLUX_STUDIO_KLEIN_BASE_PROVIDER_ENABLED` | `true` | Motor Klein Base para aplicar LoRAs entrenados sobre el base (ADR 0011); usa los pesos de la fila anterior |
+| `FLUX_STUDIO_KLEIN_BASE_QUANTIZE` | `4` | Cuantización al cargar Klein Base en el editor |
+| `FLUX_STUDIO_KLEIN_BASE_SMALL_TEXT_ENCODER` | `false` | Dejarlo en `false`: con el text encoder pequeño el base ignora la referencia (medido el 2026-12-07) |
+| `FLUX_STUDIO_KLEIN_BASE_MLX_CACHE_LIMIT_GB` | `2.0` | Tope de la caché de MLX de Klein Base |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -209,6 +213,8 @@ completo de 10 pasos en ~4 min (~24 s/paso, algo más lento que el benchmark CLI
 - Los stores llaman a la API con funciones que se resuelven en cada carga (`useRemote(() => api.x())`), para que `vi.spyOn(api, 'x')` funcione aunque el store ya exista.
 
 ## Problemas conocidos
+
+- **Klein Base con el text encoder pequeño edita mal**: ignora la imagen de referencia y dibuja otra cosa, con o sin LoRA (q4 y q8). FAST sí funciona con el pequeño. Klein Base usa el completo (`FLUX_STUDIO_KLEIN_BASE_SMALL_TEXT_ENCODER=false`).
 
 - **`npm install` falla con `Cannot read properties of null (reading 'edgesOut')`** (npm 10.9, al resolver el árbol sin lockfile). Con `package-lock.json` presente funciona. Si hay que regenerar el lockfile: `npx -y npm@11 install`.
 - **`frontend/.npmrc` activa `legacy-peer-deps`**: `openapi-typescript` 7 declara peer TypeScript `^5.x` y el proyecto usa TS 6 (ADR 0008). La salida generada compila bien; quitar el `.npmrc` cuando el peer range admita TS 6.

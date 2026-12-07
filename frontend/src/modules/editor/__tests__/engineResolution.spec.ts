@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveEngine } from '../engineResolution'
-import { modelFixture } from '@/__tests__/fixtures'
+import { resolveEngine, resolveLoraEngine } from '../engineResolution'
+import {
+  flux3Fixture,
+  kleinBaseFixture,
+  kleinFixture,
+  loraFixture,
+  modelFixture,
+} from '@/__tests__/fixtures'
 import type { RuntimeStatus } from '@/types/api'
 
 function models(quality: RuntimeStatus, fast: RuntimeStatus) {
@@ -65,5 +71,35 @@ describe('resolveEngine', () => {
   it('handles an empty registry', () => {
     expect(resolveEngine('fast', []).model).toBeNull()
     expect(resolveEngine('auto', []).model).toBeNull()
+  })
+})
+
+describe('resolveLoraEngine', () => {
+  const lora = loraFixture()
+
+  it('uses only the engine of the adapter base, whatever Auto would pick', () => {
+    const base = kleinBaseFixture()
+    const resolution = resolveLoraEngine(lora, [flux3Fixture(), kleinFixture(), base])
+
+    expect(resolution.model).toBe(base)
+    expect(resolution.simulated).toBe(false)
+    expect(resolution.reason).toContain('«Acuarelas» solo se aplica a su modelo base')
+  })
+
+  it('names the missing engine and never falls back to another real one', () => {
+    const resolution = resolveLoraEngine(lora, [
+      kleinFixture(),
+      kleinBaseFixture({ runtime: { status: 'not_installed', detail: '' } }),
+    ])
+
+    expect(resolution.model).toBeNull()
+    expect(resolution.reason).toBe(
+      'FLUX.2 Klein Base 4B, el único motor compatible con este LoRA, no está instalado.',
+    )
+  })
+
+  it('falls back to the simulated engine only when the backend offers it', () => {
+    expect(resolveLoraEngine(lora, [], true)).toMatchObject({ model: null, simulated: true })
+    expect(resolveLoraEngine(lora, [], false)).toMatchObject({ model: null, simulated: false })
   })
 })

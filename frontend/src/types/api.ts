@@ -117,3 +117,9 @@ export type TrainingResponse = Schemas['TrainingResponse']
 
 /** `GET /api/v1/trainings`. */
 export type TrainingPage = Schemas['TrainingPage']
+
+/** `GET /api/v1/loras`: an adapter the editor can apply, with its only compatible engine. */
+export type LoraSummary = Schemas['LoraSummary']
+
+/** LoRA applied to an edit (`lora` field of `POST /generations` and of a generation). */
+export type GenerationLora = Schemas['GenerationLora']

@@ -89,6 +89,17 @@ class LoraAdapterInfo(BaseModel):
         )
 
 
+class LoraSummary(LoraAdapterInfo):
+    """An adapter the editor can apply (`GET /loras`): where it came from and which engine
+    runs it. `engine_id` is the catalog id of the only compatible engine (ADR 0011)."""
+
+    run_id: str
+    dataset_name: str
+    base_label: str
+    engine_id: str
+    engine_installed: bool
+
+
 class TrainingResponse(BaseModel):
     """One training run with its live job state and outcome."""
 

@@ -22,6 +22,8 @@ export interface GenerationRequest {
   prompt: string
   modelPreference: ModelPreference
   parameters: GenerationParameters
+  /** LoRA adapter to apply; its base decides the engine (ADR 0011). */
+  lora?: { adapterId: string; scale: number }
 }
 
 export interface GenerationResult {

@@ -12,6 +12,7 @@ import type {
   HealthResponse,
   HistoryPage,
   JobResponse,
+  LoraSummary,
   ModelsResponse,
   ServerErrorKind,
   StorageUsage,
@@ -181,4 +182,6 @@ export const api = {
   /** Deletes one run with its adapter, config and checkpoints. 409 while the job is unfinished. */
   deleteTraining: (runId: string) =>
     request<DeletionResult>(`/trainings/${encodeURIComponent(runId)}`, { method: 'DELETE' }),
+
+  getLoras: () => request<LoraSummary[]>('/loras'),
 }

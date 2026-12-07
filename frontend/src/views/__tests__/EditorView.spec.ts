@@ -3,7 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import EditorView from '../EditorView.vue'
-import { imageFile, modelFixture, scriptedEngine } from '@/__tests__/fixtures'
+import {
+  imageFile,
+  kleinBaseFixture,
+  kleinFixture,
+  loraFixture,
+  modelFixture,
+  scriptedEngine,
+} from '@/__tests__/fixtures'
 import { api } from '@/services/api'
 import { EngineError } from '@/services/generation'
 import { useEditorStore } from '@/stores/editor'
@@ -17,7 +24,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mountEditor() {
+async function mountEditor(loras = [] as ReturnType<typeof loraFixture>[]) {
+  vi.spyOn(api, 'getLoras').mockResolvedValue(loras)
   // Registry as the dev backend reports it: no model installed, simulated engine available.
   vi.spyOn(api, 'getModels').mockResolvedValue({
     simulated_engine_available: true,
@@ -157,5 +165,40 @@ describe('EditorView', () => {
 
     expect(wrapper.get('textarea').attributes('disabled')).toBeDefined()
     expect(editButton(wrapper).attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('EditorView LoRA section', () => {
+  it('points to the trainings screen when there are no adapters', async () => {
+    const { wrapper } = await mountEditor()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Aún no hay adaptadores')
+    expect(wrapper.find('#lora').exists()).toBe(false)
+  })
+
+  it('choosing an adapter fixes the engine and shows its intensity', async () => {
+    vi.spyOn(api, 'getLoras').mockResolvedValue([loraFixture()])
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [kleinFixture(), kleinBaseFixture()],
+    })
+    await useModelsStore().load()
+    const editor = useEditorStore()
+    editor.engine = scriptedEngine()
+    const wrapper = mount(EditorView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    expect(wrapper.find('#lora-scale').exists()).toBe(false)
+    await wrapper.get('#lora').setValue('lora-1')
+
+    expect(editor.loraId).toBe('lora-1')
+    expect(wrapper.text()).toContain('se usará FLUX.2 Klein Base 4B')
+    expect(wrapper.text()).toContain('Entrenado sobre FLUX.2 Klein Base 4B')
+    const radios = wrapper.findAll('input[name="engine"]')
+    expect(radios.every((radio) => radio.attributes('disabled') !== undefined)).toBe(true)
+
+    await wrapper.get('#lora-scale').setValue('3')
+    expect(editor.loraScale).toBe(2) // clamped to the backend maximum
   })
 })

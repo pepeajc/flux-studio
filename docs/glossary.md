@@ -7,7 +7,7 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Perfil** | Rol de un modelo en el producto: `QUALITY`, `FAST` o `TRAINING`. El frontend trabaja con perfiles, no con nombres de modelo. |
 | **QUALITY** | Perfil prioritario para edición por instrucciones. Motor: FLUX 3 Image Klein q4 (ADR 0007); FLUX.1 Kontext [dev] se evaluó y se descartó. |
 | **FAST** | Perfil ligero para iterar. Motor: FLUX.2 Klein 4B destilado (Apache 2.0, verificado en la Fase 4). |
-| **TRAINING** | Modelo base para entrenar LoRAs; separado de los de inferencia. |
+| **TRAINING** | Modelo base para entrenar LoRAs; separado de los de inferencia. Hoy es FLUX.2 Klein Base 4B, que en el editor solo se usa para aplicar los adaptadores entrenados sobre él (ADR 0011). |
 | **Auto** | Preferencia de motor que resuelve el backend: prioriza QUALITY, cae a FAST de forma explicada, nunca en silencio. |
 | **Model preference** | Lo que pide el usuario: `auto`, `quality` o `fast`. Distinto del modelo realmente usado. |
 | **Provider** | Implementación concreta de un motor (carga, inferencia, liberación) detrás de una interfaz común. |
@@ -32,6 +32,7 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **DatasetItem** | Un elemento de un dataset: imagen objetivo, caption y (en modo edición) imagen de contexto. |
 | **Export (layout de mflux)** | Copia derivada del dataset en `storage/dataset_exports/{id}/` con el formato que espera `mflux-train` (`NN.txt + NN.png|jpg` en txt2img; `NN_in.txt + NN_in.png + NN_out.png` en edición). Se reconstruye al exportar y se borra con el dataset. |
 | **LoRA / adaptador** | Pesos de ajuste ligados a una arquitectura y revisión exacta de modelo base. |
+| **Intensidad (LoRA)** | Factor con el que se aplica un adaptador a una edición (`scale`, de 0 a 2): 1 = tal como se entrenó, 0 = sin efecto. mflux la fusiona en los pesos al cargar, así que cambiarla recarga el motor. |
 | **Trainable base** | Modelo base que `mflux-train` puede ajustar: `flux2-klein-4b` (destilado, solo txt2img) y `flux2-klein-base-4b` (txt2img + edición). Cada uno publica su repositorio y revisión de HF verificados. |
 | **TrainingRun** | Un lanzamiento de `mflux-train`: receta (config JSON), dataset, base con revisión y el Job que sigue su progreso. Un run reanudado es un run nuevo con la misma receta. |
 | **Checkpoint** | Zip reanudable que mflux escribe cada `save_frequency` pasos (y al cancelar): adaptador + optimizador + iterador + pérdidas. El último de un run permite `resume`. |

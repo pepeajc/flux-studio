@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
+import { RouterLink } from 'vue-router'
 
+import AsyncState from '@/components/ui/AsyncState.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import { MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
+import { LORA_SCALE, MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
+import { useLorasStore } from '@/stores/loras'
+import { formatDateTime } from '@/utils/format'
 import { MODEL_PREFERENCES } from './engineResolution'
 import { preferenceLabel } from './labels'
 import {
@@ -16,11 +20,24 @@ import {
 } from './parameters'
 
 const editor = useEditorStore()
+const loras = useLorasStore()
 
-const preferenceOptions = MODEL_PREFERENCES.map((value) => ({
-  value,
-  label: preferenceLabel[value],
-}))
+onMounted(() => void loras.load())
+
+// With a LoRA the adapter fixes the engine, so the preference cannot be changed.
+const preferenceOptions = computed(() =>
+  MODEL_PREFERENCES.map((value) => ({
+    value,
+    label: preferenceLabel[value],
+    disabled: editor.selectedLora !== null || editor.isRunning,
+  })),
+)
+
+function setLoraScale(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(value)) return
+  editor.loraScale = Math.min(LORA_SCALE.max, Math.max(LORA_SCALE.min, value))
+}
 
 const adjustableSpecs = computed(() => editor.parameterSpecs.filter((spec) => spec.adjustable))
 const fixedSummary = computed(() => fixedParametersSummary(editor.resolution.model))
@@ -83,6 +100,67 @@ const promptLength = computed(() => editor.prompt.length)
         En desarrollo se usará el motor simulado: el resultado no es una edición real.
       </p>
       <p v-if="limitsHint" class="hint muted">{{ limitsHint }}</p>
+    </div>
+
+    <div class="field">
+      <label for="lora" class="label">LoRA</label>
+      <AsyncState
+        :state="loras.loras"
+        :is-empty="(list) => list.length === 0"
+        loading-text="Cargando adaptadores…"
+        @retry="loras.load"
+      >
+        <template #default="{ data }">
+          <select id="lora" v-model="editor.loraId" class="select" :disabled="editor.isRunning">
+            <option :value="null">Ninguno</option>
+            <option v-for="lora in data" :key="lora.id" :value="lora.id">
+              {{ lora.dataset_name }} · {{ formatDateTime(lora.created_at) }}
+            </option>
+          </select>
+        </template>
+        <template #empty>
+          <p class="hint muted">
+            <span>
+              Aún no hay adaptadores. Entrena uno en
+              <RouterLink :to="{ name: 'lora-trainings' }">Entrenamientos</RouterLink>.
+            </span>
+          </p>
+        </template>
+      </AsyncState>
+      <template v-if="editor.selectedLora">
+        <p class="hint muted">
+          Entrenado sobre {{ editor.selectedLora.base_label }} · rango
+          {{ editor.selectedLora.rank }}
+        </p>
+        <label for="lora-scale" class="label row">
+          Intensidad
+          <input
+            class="number small tabular"
+            type="number"
+            :min="LORA_SCALE.min"
+            :max="LORA_SCALE.max"
+            :step="LORA_SCALE.step"
+            :value="editor.loraScale"
+            :disabled="editor.isRunning"
+            aria-label="Intensidad, valor exacto"
+            @change="setLoraScale"
+          />
+        </label>
+        <input
+          id="lora-scale"
+          type="range"
+          :min="LORA_SCALE.min"
+          :max="LORA_SCALE.max"
+          :step="LORA_SCALE.step"
+          :value="editor.loraScale"
+          :disabled="editor.isRunning"
+          @input="setLoraScale"
+        />
+        <p class="hint muted">
+          1 aplica el adaptador tal como se entrenó y 0 lo anula. Cambiar de adaptador o de
+          intensidad recarga el motor.
+        </p>
+      </template>
     </div>
 
     <fieldset class="field">
@@ -205,7 +283,8 @@ const promptLength = computed(() => editor.prompt.length)
 }
 
 textarea,
-.number {
+.number,
+.select {
   width: 100%;
   padding: var(--space-2);
   border: 1px solid var(--color-line);

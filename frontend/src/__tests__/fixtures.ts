@@ -11,6 +11,7 @@ import type {
   GenerationResponse,
   HealthResponse,
   JobResponse,
+  LoraSummary,
   ModelInfo,
   StorageUsage,
   SystemResourcesResponse,
@@ -291,6 +292,48 @@ export function trainingFixture(overrides: Partial<TrainingResponse> = {}): Trai
     updated_at: '2026-12-07T10:00:00+00:00',
     latest_checkpoint: null,
     adapter: null,
+    ...overrides,
+  }
+}
+
+/** LoRA-only engine (ADR 0011): non-distilled, adjustable steps and guidance. */
+export function kleinBaseFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
+  return modelFixture({
+    id: 'flux2-klein-base-4b',
+    name: 'FLUX.2 Klein Base 4B',
+    family: 'flux2',
+    profile: 'training',
+    license: 'Apache-2.0',
+    verification: 'verified',
+    engine_spec: {
+      max_prompt_tokens: 512,
+      max_megapixels: 1.05,
+      dimension_multiple: 16,
+      parameters: [
+        { key: 'steps', min: 1, max: 50, default: 50, step: 1, adjustable: true },
+        { key: 'guidance', min: 1, max: 4, default: 1, step: 0.5, adjustable: true },
+      ],
+    },
+    runtime: { status: 'available', detail: 'Motor instalado; se carga al lanzar una edición.' },
+    ...overrides,
+  })
+}
+
+export function loraFixture(overrides: Partial<LoraSummary> = {}): LoraSummary {
+  return {
+    id: 'lora-1',
+    run_id: 'run-1',
+    dataset_name: 'Acuarelas',
+    base_model: 'flux2-klein-base-4b',
+    base_revision: 'a3b4f4849157f664bdbc776fd7453c2783562f4d',
+    base_label: 'FLUX.2 Klein Base 4B',
+    engine_id: 'flux2-klein-base-4b',
+    engine_installed: true,
+    mode: 'edit',
+    rank: 16,
+    size_bytes: 66_800_000,
+    license: 'Apache 2.0',
+    created_at: '2026-12-07T10:00:00+00:00',
     ...overrides,
   }
 }

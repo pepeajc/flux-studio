@@ -109,3 +109,7 @@ class Generation:
     simulated: bool = False
     seed_used: int | None = None
     duration_ms: int | None = None
+    # LoRA adapter applied to the edit (phase 6, ADR 0011). The id is kept even if the adapter
+    # is deleted later, so the history still says an adapter was used.
+    lora_adapter_id: str | None = None
+    lora_scale: float | None = None

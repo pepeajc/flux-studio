@@ -430,6 +430,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Loras
+         * @description Adapters the editor can apply, each with the only engine compatible with it.
+         */
+        get: operations["get_loras_api_v1_loras_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -490,6 +510,11 @@ export interface components {
              * @default {}
              */
             parameters: string;
+            /**
+             * Lora
+             * @description JSON: {adapter_id, scale}. The adapter's base picks the engine.
+             */
+            lora?: string | null;
         };
         /**
          * Capability
@@ -663,6 +688,19 @@ export interface components {
             items: number;
         };
         /**
+         * GenerationLora
+         * @description A LoRA adapter applied to an edit (phase 6, ADR 0011). The adapter decides the engine.
+         */
+        GenerationLora: {
+            /** Adapter Id */
+            adapter_id: string;
+            /**
+             * Scale
+             * @default 1
+             */
+            scale: number;
+        };
+        /**
          * GenerationParametersSchema
          * @description PROVISIONAL ranges, mirroring frontend/src/modules/editor/parameters.ts (ADR 0005).
          */
@@ -695,6 +733,7 @@ export interface components {
             /** Seed Used */
             seed_used: number | null;
             engine: components["schemas"]["EngineInfo"] | null;
+            lora?: components["schemas"]["GenerationLora"] | null;
             /** Duration Ms */
             duration_ms: number | null;
             /**
@@ -802,6 +841,41 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * LoraSummary
+         * @description An adapter the editor can apply (`GET /loras`): where it came from and which engine
+         *     runs it. `engine_id` is the catalog id of the only compatible engine (ADR 0011).
+         */
+        LoraSummary: {
+            /** Id */
+            id: string;
+            /** Base Model */
+            base_model: string;
+            /** Base Revision */
+            base_revision: string;
+            mode: components["schemas"]["DatasetMode"];
+            /** Rank */
+            rank: number;
+            /** Size Bytes */
+            size_bytes: number;
+            /** License */
+            license: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Run Id */
+            run_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Base Label */
+            base_label: string;
+            /** Engine Id */
+            engine_id: string;
+            /** Engine Installed */
+            engine_installed: boolean;
         };
         /**
          * MemoryInfo
@@ -1190,7 +1264,7 @@ export interface operations {
                     "application/json": components["schemas"]["GenerationResponse"];
                 };
             };
-            /** @description No engine installed */
+            /** @description No engine installed, or LoRA incompatible with the engine */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2156,6 +2230,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_loras_api_v1_loras_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoraSummary"][];
                 };
             };
         };

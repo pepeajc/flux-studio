@@ -88,6 +88,12 @@ export function createApiEngine(deps: ApiEngineDeps = {}): GenerationEngine {
       form.append('prompt', request.prompt)
       form.append('model_preference', request.modelPreference)
       form.append('parameters', JSON.stringify(request.parameters))
+      if (request.lora) {
+        form.append(
+          'lora',
+          JSON.stringify({ adapter_id: request.lora.adapterId, scale: request.lora.scale }),
+        )
+      }
 
       let created: GenerationResponse
       try {

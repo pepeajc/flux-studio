@@ -98,7 +98,7 @@
             }
           },
           "409": {
-            "description": "No engine installed",
+            "description": "No engine installed, or LoRA incompatible with the engine",
             "content": {
               "application/json": {
                 "schema": {
@@ -1414,6 +1414,32 @@
           }
         }
       }
+    },
+    "/api/v1/loras": {
+      "get": {
+        "tags": [
+          "loras"
+        ],
+        "summary": "Get Loras",
+        "description": "Adapters the editor can apply, each with the only engine compatible with it.",
+        "operationId": "get_loras_api_v1_loras_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LoraSummary"
+                  },
+                  "type": "array",
+                  "title": "Response Get Loras Api V1 Loras Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1520,6 +1546,18 @@
             "title": "Parameters",
             "description": "JSON: {seed, steps, guidance}",
             "default": "{}"
+          },
+          "lora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lora",
+            "description": "JSON: {adapter_id, scale}. The adapter's base picks the engine."
           }
         },
         "type": "object",
@@ -1951,6 +1989,29 @@
         "title": "ExportResult",
         "description": "How many items were written to the mflux layout for training."
       },
+      "GenerationLora": {
+        "properties": {
+          "adapter_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Adapter Id"
+          },
+          "scale": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Scale",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "adapter_id"
+        ],
+        "title": "GenerationLora",
+        "description": "A LoRA adapter applied to an edit (phase 6, ADR 0011). The adapter decides the engine."
+      },
       "GenerationParametersSchema": {
         "properties": {
           "seed": {
@@ -2022,6 +2083,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/EngineInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lora": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationLora"
               },
               {
                 "type": "null"
@@ -2331,6 +2402,80 @@
         ],
         "title": "LoraAdapterInfo",
         "description": "The adapter a completed run produced, tied to an exact base revision (plan §7)."
+      },
+      "LoraSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "base_model": {
+            "type": "string",
+            "title": "Base Model"
+          },
+          "base_revision": {
+            "type": "string",
+            "title": "Base Revision"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DatasetMode"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "dataset_name": {
+            "type": "string",
+            "title": "Dataset Name"
+          },
+          "base_label": {
+            "type": "string",
+            "title": "Base Label"
+          },
+          "engine_id": {
+            "type": "string",
+            "title": "Engine Id"
+          },
+          "engine_installed": {
+            "type": "boolean",
+            "title": "Engine Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "base_model",
+          "base_revision",
+          "mode",
+          "rank",
+          "size_bytes",
+          "license",
+          "created_at",
+          "run_id",
+          "dataset_name",
+          "base_label",
+          "engine_id",
+          "engine_installed"
+        ],
+        "title": "LoraSummary",
+        "description": "An adapter the editor can apply (`GET /loras`): where it came from and which engine\nruns it. `engine_id` is the catalog id of the only compatible engine (ADR 0011)."
       },
       "MemoryInfo": {
         "properties": {

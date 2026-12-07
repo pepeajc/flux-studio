@@ -14,6 +14,9 @@ this base owns the lifecycle every one of them needs:
   streams are per thread: a model loaded in one thread fails in another with "There is no
   Stream(cpu, N) in current thread" (seen with mlx 0.32.5 when the default thread pool handed
   load and run to different threads).
+- LoRA adapters (phase 6) are baked into the weights when the model loads, so the resident
+  model remembers which adapter and scale it holds and reloads when an edit asks for another
+  one (or for none).
 - A custom in-loop callback reports per-step progress through the (async) progress reporter
   and aborts the run when the job was cancelled.
 
@@ -43,6 +46,7 @@ from app.services.inference.base import (
     Cancelled,
     EditRequest,
     EditResult,
+    LoraSpec,
     ProgressReporter,
     ProviderError,
 )
@@ -130,11 +134,15 @@ class MfluxEditProvider(ABC):
     profile_label: str
     # File (relative to the weights dir) whose presence means the weights are installed.
     weights_marker: str
+    # Whether this engine can apply LoRA adapters trained on its exact base (phase 6).
+    supports_lora = True
 
     def __init__(self, settings: Settings, slot: ResidentSlot | None = None) -> None:
         self._settings = settings
         self._slot = slot or ResidentSlot()
         self._model: MfluxModel | None = None
+        # The adapter baked into the loaded weights (None = plain weights).
+        self._loaded_lora: LoraSpec | None = None
         self._bridge = _StepBridge()
         self._memory_saver: Any | None = None
         # Reentrant: `_ensure_model` holds it while releasing after a failed load.
@@ -151,8 +159,9 @@ class MfluxEditProvider(ABC):
     def model_dir(self) -> Path: ...
 
     @abstractmethod
-    def _load_model(self) -> MfluxModel:
-        """Builds the mflux variant and registers its callbacks (call `_register_callbacks`)."""
+    def _load_model(self, lora: LoraSpec | None) -> MfluxModel:
+        """Builds the mflux variant with `lora_kwargs(lora)` and registers its callbacks
+        (call `_register_callbacks`)."""
 
     @abstractmethod
     def _output_size(self, width: int, height: int) -> tuple[int, int]: ...
@@ -198,6 +207,7 @@ class MfluxEditProvider(ABC):
             if self._model is None:
                 return
             self._model = None
+            self._loaded_lora = None
             self._memory_saver = None
             self._slot.leave(self)
             gc.collect()
@@ -223,9 +233,19 @@ class MfluxEditProvider(ABC):
                 "ML o los pesos.",
             )
         self._validate_parameters(request.parameters)
+        if request.lora is not None:
+            if not self.supports_lora:
+                raise ProviderError(
+                    ErrorKind.INVALID_INPUT,
+                    f"El motor {self.profile_label} no admite adaptadores LoRA.",
+                )
+            if not request.lora.path.is_file():
+                raise ProviderError(
+                    ErrorKind.NOT_INSTALLED, "El archivo del adaptador LoRA ya no está en disco."
+                )
 
         await progress.loading_model()
-        await self._slot.run(self._ensure_model)
+        await self._slot.run(self._ensure_model, request.lora)
         png, width, height = await self._slot.run(
             self._run, request, progress, is_cancelled, asyncio.get_running_loop()
         )
@@ -233,16 +253,21 @@ class MfluxEditProvider(ABC):
 
     # ------------------------------------------------------------ worker side
 
-    def _ensure_model(self) -> None:
-        """Lazy load, thread-safe. Keeps the model resident across edits."""
-        if self._model is not None:
+    def _ensure_model(self, lora: LoraSpec | None = None) -> None:
+        """Lazy load, thread-safe. Keeps the model resident across edits that use the same
+        LoRA (or none); a different adapter or scale means reloading, since mflux bakes it."""
+        if self._model is not None and self._loaded_lora == lora:
             return
         with self._load_lock:
-            if self._model is not None:
+            if self._model is not None and self._loaded_lora == lora:
                 return
+            if self._model is not None:
+                logger.info("%s reloading to change its LoRA adapter", self.name)
+                self.release_sync()
             self._slot.take(self)
             try:
-                self._model = self._load_model()
+                self._model = self._load_model(lora)
+                self._loaded_lora = lora
             except ImportError as error:
                 self._slot.leave(self)
                 raise ProviderError(
@@ -334,6 +359,13 @@ class MfluxEditProvider(ABC):
         return ProviderError(
             ErrorKind.INFERENCE, f"El motor {self.profile_label} falló inesperadamente."
         )
+
+
+def lora_kwargs(lora: LoraSpec | None) -> dict[str, Any]:
+    """Constructor arguments that make an mflux variant bake `lora` into its weights."""
+    if lora is None:
+        return {}
+    return {"lora_paths": [str(lora.path)], "lora_scales": [lora.scale]}
 
 
 def _is_memory_failure(error: Exception) -> bool:

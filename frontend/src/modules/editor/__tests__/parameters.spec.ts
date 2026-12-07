@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { flux3Fixture, kleinFixture, modelFixture } from '@/__tests__/fixtures'
+import { flux3Fixture, kleinBaseFixture, kleinFixture, modelFixture } from '@/__tests__/fixtures'
 import {
   clampParameter,
   DEFAULT_PARAMETERS,
   effectiveSpecs,
+  engineDefaults,
   engineLimitsHint,
   fixedParametersSummary,
   GENERIC_PARAMETERS,
@@ -134,5 +135,14 @@ describe('EditorParameterSpec typing', () => {
   it('keeps the meta labels with any spec', () => {
     const spec: EditorParameterSpec = { ...guidance }
     expect(spec.label).toBe('Fidelidad a la instrucción')
+  })
+})
+
+describe('engineDefaults', () => {
+  it('takes every published default and leaves the seed alone', () => {
+    const current = { seed: 9, steps: 28, guidance: 3.5 }
+
+    expect(engineDefaults(current, kleinBaseFixture())).toEqual({ seed: 9, steps: 50, guidance: 1 })
+    expect(engineDefaults(current, null)).toBe(current)
   })
 })

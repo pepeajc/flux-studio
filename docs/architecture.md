@@ -44,7 +44,8 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | Dominio | `app/domain/{models,jobs,datasets,training}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset`, `Dataset`, `DatasetItem`, `TrainingRun`, `LoraAdapter`, `TrainableBase` y los enums `JobStatus`, `JobKind`, `ErrorKind`, `AssetKind`, `DatasetMode` |
 | Persistencia | `app/db/database.py`, `app/db/repositories.py` | SQLite (`sqlite3`), migraciones en `user_version`, funciones síncronas |
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
-| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY) y `ProviderRegistry.resolve()` (política Auto) |
+| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `ProviderRegistry.resolve()` (política Auto) y `resolve_for_lora()` (ADR 0011) |
+| LoRA en el editor | `app/services/loras.py` | Listar adaptadores y resolver uno: base y revisión exactas → motor compatible + `LoraSpec` (ruta del servidor e intensidad) |
 | Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`) |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
 | Datasets | `app/services/datasets.py`, `app/services/maintenance.py` | Gestor de datasets (crear, llenar, exportar al layout de mflux) y limpieza de `storage/` que respeta lo que los datasets referencian (ADR 0009) |
@@ -57,7 +58,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | GET | `/health` | `HealthResponse` | |
 | GET | `/system/resources` | `SystemResourcesResponse` | Síncrono (psutil) |
 | GET | `/models` | `ModelsResponse` | `simulated_engine_available`; cada modelo publica `engine_spec` (B-02) y su runtime (`available` si están las dependencias de ML y los pesos) |
-| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference`, `parameters` (JSON). Errores 409 `not_installed`, 413 y 422 `invalid_input` |
+| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference`, `parameters` (JSON) y opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta), 413 y 422 `invalid_input` (adaptador inexistente o mal formado) |
 | GET | `/jobs/{id}` | `JobResponse` | Estado vivo (memoria) o guardado |
 | GET | `/jobs/{id}/events` | SSE `job` | Estado actual, después cada cambio; cierra al llegar a un estado terminal; *keep-alive* cada 15 s |
 | POST | `/jobs/{id}/cancel` | 202 `JobResponse` | 409 si ya terminó |
@@ -82,6 +83,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | POST | `/trainings` | 202 `TrainingResponse` | Lanza un run: `dataset_id`, `base_model`, `rank`, `learning_rate`, `num_epochs`, `batch_size`, `max_resolution`, `seed`, `save_frequency`. Reexporta el dataset; 409 sin pesos; 422 validaciones |
 | POST | `/trainings/{id}/resume` | 202 `TrainingResponse` | Run nuevo con la misma receta desde el último checkpoint; 409 si el run sigue en marcha; 422 sin checkpoint |
 | DELETE | `/trainings/{id}` | `DeletionResult` | Borra el run con su adaptador, config y checkpoints; 409 si sigue en marcha |
+| GET | `/loras` | `LoraSummary[]` | Adaptadores aplicables, más recientes primero: dataset, base, rango, licencia y el único motor compatible (`engine_id`, `engine_installed`) |
 
 OpenAPI en `http://127.0.0.1:8000/docs`.
 
@@ -89,7 +91,8 @@ OpenAPI en `http://127.0.0.1:8000/docs`.
 
 ```text
 POST /generations
-  validar instrucción y tamaño → resolver el provider (409 si no hay) → Pillow: formato real y lados
+  validar instrucción y tamaño → resolver el provider (409 si no hay; con `lora`, el de la base del
+  adaptador tras comprobar su revisión) → Pillow: formato real y lados
   → guardar la entrada y su miniatura → Job(queued) + Generation en SQLite → foto de la respuesta → cola
 worker
   preparing → (se guarda el motor) → loading_model → running (paso n/N, solo en memoria y SSE)
@@ -131,11 +134,13 @@ almacenamiento
 Cada base entrenable registra su repositorio y revisión de HF (verificadas contra la API de HF,
 2026-12-07) y cada adaptador hereda base, revisión, modo, rank y licencia (plan §7).
 
-### Esquema SQLite (migraciones 1 y 2)
+### Esquema SQLite (migraciones 1 a 3)
 
 Migración 1: `assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
 
 Migración 2 (Fase 6): `jobs.kind` (`generation`/`training`) · `datasets` (id, name, mode, notes, created_at, updated_at) · `dataset_items` (id, dataset_id, position, context_asset_id, context_thumbnail_id, target_asset_id, target_thumbnail_id, caption, created_at) · `training_runs` (id, job_id, dataset_id, mode, base_model, base_revision, config_json, created_at, updated_at) y `lora_adapters` (id, run_id, base_model, base_revision, mode, rank, rel_path, size_bytes, license, created_at). Las imágenes de dataset son assets `input` en `storage/inputs/`; los adaptadores y checkpoints viven en `storage/lora_adapters/` y `storage/training_runs/` sin ser assets (ADR 0010).
+
+Migración 3 (Fase 6): `generations.lora_adapter_id` y `generations.lora_scale`, sin clave foránea: el historial conserva que se usó un adaptador aunque se borre su entrenamiento (ADR 0011).
 
 ## Motores reales (mflux/MLX)
 
@@ -194,6 +199,27 @@ centraliza lo común; cada subclase solo define cómo cargar y llamar a su varia
 - **Spec publicada:** 16 pasos fijos (sin parámetro guidance; la UI lo marca como «no aplica»),
   ≤4096 tokens (límite de mflux), salida ≤1,05 MP en múltiplos de 16.
 
+### LoRA en las ediciones (Fase 6, ADR 0011)
+
+Cada adaptador se aplica **solo a su base exacta**: los del destilado klein-4B en FAST y los
+de klein-base-4B (todos los de edición) en `KleinBaseProvider`
+(`app/services/inference/klein_base.py`). QUALITY no admite adaptadores.
+
+- mflux fusiona el LoRA en los pesos al cargar (`lora_paths`, `lora_scales`). El provider
+  recuerda qué adaptador e intensidad tiene cargados y **recarga** si la edición pide otros
+  (o ninguno).
+- **Klein Base:** q4 y **text encoder completo** (el pequeño rompe sus ediciones: ignora la
+  referencia; medido en el M4); ≤512 tokens; hasta 50 pasos (50 por defecto) y
+  guidance 1–4 (1 por defecto); salida ≤1 MP con la referencia reescalada a ese tamaño. Auto
+  no lo elige nunca. Medido: 512² y 50 pasos con adaptador en ~5 min con mflux directo
+  (`benchmarks/2026-12-06-lora-train-fase-b.md`); vía API, ~5–6 s/paso pero con paradas de
+  minutos sin explicar (B-21).
+- **Verificado vía API en el M4 (2026-12-07):** adaptador de edición de Klein Base (512², 50
+  pasos: conserva la imagen y aplica la instrucción) y adaptador txt2img del destilado en FAST
+  (512², 4 pasos, 32 s incluida la recarga del motor). 120/120 claves aplicadas en ambos.
+- El archivo del adaptador se resuelve desde el registro (`storage/lora_adapters/…`), nunca
+  desde el cliente. Si falta al ejecutar, la edición falla con `not_installed`.
+
 ## Frontend
 
 | Capa | Archivos | Responsabilidad |
@@ -203,13 +229,13 @@ centraliza lo común; cada subclase solo define cómo cargar y llamar a su varia
 | Editor | `modules/editor/` | `ImageStage`, `BeforeAfter`, `EditorSidebar`, `JobStatusBar` y lógica pura (`imageInput`, `engineResolution`, `parameters`, `labels`) |
 | Historial | `modules/history/`, `views/History*View.vue` | Hoja de contactos con miniaturas y detalle con comparador, datos y descarga |
 | Motor | `services/generation/` | `GenerationEngine` + `EngineError{kind}`; `apiEngine`: subida, SSE (`job`), cancelación confirmada y reconexión tolerante (se rinde tras 3 errores seguidos) |
-| Estado | `stores/{system,models,editor,history}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados |
+| Estado | `stores/{system,models,editor,history,datasets,trainings,loras}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados |
 | API | `services/api.ts`, `types/api.ts` | Único acceso a la red; `ApiError{kind, status, serverKind}`; `assetUrl(id, download?)` y `jobEventsUrl(id)` |
 ### Pantallas
 
 | Ruta | Contenido | Datos |
 |---|---|---|
-| Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga) | `GenerationEngine` → API; `/models` para resolver el motor |
+| Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga). Sección «LoRA»: adaptador (o ninguno) e intensidad 0–2; con uno elegido, el motor queda fijado al compatible (`resolveLoraEngine`), el selector se bloquea y los parámetros parten de los valores por defecto de ese motor | `GenerationEngine` → API; `/models` para resolver el motor; `/loras` al abrir el editor |
 | Historial | Miniaturas (el resultado o el original atenuado), instrucción, fecha, estado (Completada, Falló, Interrumpida, Cancelada, En curso) y si es simulado; borrar una a una (confirmación en dos pasos sobre la tarjeta) y «Borrar todas» | `/history` (se recarga en cada visita; el borrado quita la tarjeta sin recargar) |
 | Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga | `/history/{id}` |
 | Modelos / Ajustes | Sin cambios desde la Fase 1 | `/models`, `/system/resources`, `/health` |

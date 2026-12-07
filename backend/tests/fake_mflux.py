@@ -49,11 +49,15 @@ class FakeFlux2KleinEdit:
         model_path: str | None = None,
         model_config: object = None,
         small_text_encoder: bool = False,
+        lora_paths: list[str] | None = None,
+        lora_scales: list[float] | None = None,
     ) -> None:
         self.quantize = quantize
         self.model_path = model_path
         self.model_config = model_config
         self.small_text_encoder = small_text_encoder
+        self.lora_paths = lora_paths
+        self.lora_scales = lora_scales
         self.callbacks = FakeCallbacks(in_loop=[], before_loop=[])
         self.last_call: dict[str, Any] = {}
         # MLX streams are per thread: the provider must load and run on the same one.
@@ -195,6 +199,10 @@ def install_fake_mflux(monkeypatch: pytest.MonkeyPatch) -> None:
         @staticmethod
         def flux2_klein_4b() -> object:
             return "flux2-klein-4b-config"
+
+        @staticmethod
+        def flux2_klein_base_4b() -> object:
+            return "flux2-klein-base-4b-config"
 
         @staticmethod
         def flux3_image_klein() -> object:

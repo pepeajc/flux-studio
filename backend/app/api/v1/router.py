@@ -7,6 +7,7 @@ from app.api.v1 import (
     health,
     history,
     jobs,
+    loras,
     maintenance,
     models,
     system,
@@ -24,3 +25,4 @@ api_router.include_router(assets.router)
 api_router.include_router(maintenance.router)
 api_router.include_router(datasets.router)
 api_router.include_router(trainings.router)
+api_router.include_router(loras.router)

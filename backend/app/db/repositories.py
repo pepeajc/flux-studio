@@ -172,8 +172,9 @@ def insert_generation(db: Database, generation: Generation) -> None:
     with db.connect() as c:
         c.execute(
             """INSERT INTO generations (id, job_id, input_asset_id, input_thumbnail_id, prompt,
-                                        model_preference, parameters_json, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                                        model_preference, parameters_json, created_at,
+                                        lora_adapter_id, lora_scale)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 generation.id,
                 generation.job_id,
@@ -183,6 +184,8 @@ def insert_generation(db: Database, generation: Generation) -> None:
                 generation.model_preference,
                 json.dumps({"seed": p.seed, "steps": p.steps, "guidance": p.guidance}),
                 _iso(generation.created_at),
+                generation.lora_adapter_id,
+                generation.lora_scale,
             ),
         )
 
@@ -227,6 +230,8 @@ def _generation(row: sqlite3.Row) -> Generation:
         seed_used=row["seed_used"],
         duration_ms=row["duration_ms"],
         created_at=datetime.fromisoformat(row["created_at"]),
+        lora_adapter_id=row["lora_adapter_id"],
+        lora_scale=row["lora_scale"],
     )
 
 
@@ -599,6 +604,25 @@ def _lora_adapter(row: sqlite3.Row) -> LoraAdapter:
         license=row["license"],
         created_at=datetime.fromisoformat(row["created_at"]),
     )
+
+
+def get_lora_adapter(db: Database, adapter_id: str) -> LoraAdapter | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM lora_adapters WHERE id = ?", (adapter_id,)).fetchone()
+    return _lora_adapter(row) if row else None
+
+
+def list_lora_adapters(db: Database) -> list[tuple[LoraAdapter, str]]:
+    """Every adapter, newest first, with the name of the dataset it was trained on."""
+    with db.connect() as c:
+        rows = c.execute(
+            """SELECT a.*, d.name AS dataset_name
+               FROM lora_adapters a
+               JOIN training_runs r ON r.id = a.run_id
+               JOIN datasets d ON d.id = r.dataset_id
+               ORDER BY a.created_at DESC, a.id DESC"""
+        ).fetchall()
+    return [(_lora_adapter(row), row["dataset_name"]) for row in rows]
 
 
 def get_lora_adapter_by_run(db: Database, run_id: str) -> LoraAdapter | None:

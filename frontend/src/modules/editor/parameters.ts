@@ -118,6 +118,21 @@ export function pinParameters(
   return pinned
 }
 
+/**
+ * The engine's own defaults for every parameter it publishes. Used when the user picks an engine
+ * on purpose (a LoRA fixes it): values tuned for another engine are not carried over.
+ */
+export function engineDefaults(
+  parameters: GenerationParameters,
+  model: ModelInfo | null,
+): GenerationParameters {
+  const spec = model?.engine_spec
+  if (!spec) return parameters
+  const defaults = { ...parameters }
+  for (const parameter of spec.parameters) defaults[parameter.key] = parameter.default
+  return defaults
+}
+
 function pinValue(parameter: ParameterSpecInfo, current: number): number {
   if (!parameter.adjustable) return parameter.default
   const clamped = Math.min(parameter.max, Math.max(parameter.min, current))

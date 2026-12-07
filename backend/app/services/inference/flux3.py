@@ -19,7 +19,7 @@ from typing import Any, cast
 from PIL import Image
 
 from app.domain.jobs import ErrorKind, GenerationParameters
-from app.services.inference.base import EditRequest, ProviderError
+from app.services.inference.base import EditRequest, LoraSpec, ProviderError
 from app.services.inference.mflux_engine import MfluxEditProvider, MfluxModel, fit_output_size
 
 DISTILLED_STEPS = 16
@@ -39,6 +39,8 @@ class Flux3KleinProvider(MfluxEditProvider):
     name = "FLUX 3 Image Klein"
     profile_label = "QUALITY"
     weights_marker = WEIGHTS_MARKER
+    # No adapter can be trained for it locally (docs/research/lora-training.md §3).
+    supports_lora = False
 
     @property
     def enabled(self) -> bool:
@@ -48,7 +50,8 @@ class Flux3KleinProvider(MfluxEditProvider):
     def model_dir(self) -> Path:
         return self._settings.flux3_model_dir
 
-    def _load_model(self) -> MfluxModel:
+    def _load_model(self, lora: LoraSpec | None) -> MfluxModel:
+        del lora  # supports_lora = False: edit() refuses adapters before loading
         from mflux.models.common.config import ModelConfig
         from mflux.models.flux3.variants import Flux3KleinEdit
 

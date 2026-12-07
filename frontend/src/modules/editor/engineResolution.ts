@@ -1,4 +1,4 @@
-import type { ModelInfo, ModelProfile } from '@/types/api'
+import type { LoraSummary, ModelInfo, ModelProfile } from '@/types/api'
 
 /** What the user asks for. `auto` is resolved by policy, never silently (plan §2). */
 export type ModelPreference = 'auto' | 'quality' | 'fast'
@@ -58,4 +58,35 @@ function resolveModel(
     return { model: fallback, reason: `Auto usará ${fallback.name} porque ${why}.` }
   }
   return { model: null, reason: 'Ningún motor está instalado todavía.' }
+}
+
+/**
+ * With a LoRA the adapter decides: it only runs on the model it was trained on (plan §7,
+ * ADR 0011). Never Auto, never another engine.
+ */
+export function resolveLoraEngine(
+  lora: Pick<LoraSummary, 'engine_id' | 'dataset_name'>,
+  models: readonly ModelInfo[],
+  simulatedAvailable = false,
+): EngineResolution {
+  const model = models.find((m) => m.id === lora.engine_id)
+  if (!model) {
+    return {
+      model: null,
+      reason: 'Ningún motor registrado puede aplicar este LoRA.',
+      simulated: simulatedAvailable,
+    }
+  }
+  if (!isUsable(model)) {
+    return {
+      model: null,
+      reason: `${model.name}, el único motor compatible con este LoRA, no está instalado.`,
+      simulated: simulatedAvailable,
+    }
+  }
+  return {
+    model,
+    reason: `El LoRA «${lora.dataset_name}» solo se aplica a su modelo base: se usará ${model.name}.`,
+    simulated: false,
+  }
 }

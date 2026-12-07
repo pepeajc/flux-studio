@@ -28,17 +28,19 @@ app/
   core/            config.py (Settings), errors.py (AppError → {"error": {kind, message}})
   api/deps.py      dependencias: SettingsDep, DatabaseDep, FileStoreDep, ProvidersDep, JobManagerDep
   api/v1/          routers finos: health, system, models, generations, jobs (SSE), history, assets,
-                   maintenance, datasets
+                   maintenance, datasets, trainings, loras
   schemas/         contratos Pydantic (health, system, models, jobs, maintenance, datasets)
                    + error_responses()
   domain/          entidades y enums sin framework (models.py, jobs.py, datasets.py)
   db/              database.py (sqlite3, migraciones en user_version), repositories.py (funciones sync)
   services/
     storage/       files.py (FileStore, safe_stem), images.py (Pillow: validar, miniaturas)
-    inference/     base.py (EditProvider, ProviderError, Cancelled), mock.py, registry.py
+    inference/     base.py (EditProvider, LoraSpec, ProviderError, Cancelled), mock.py, registry.py,
+                   mflux_engine.py, klein.py (FAST), flux3.py (QUALITY), klein_base.py (solo LoRA)
     jobs/          manager.py (cola, worker, SSE fan-out, cancelación, reinicio)
     generations.py crear y leer ediciones
     datasets.py    gestor de datasets + export al layout de mflux
+    training.py    TrainingRun (subproceso mflux-train) · loras.py: adaptadores para el editor
     maintenance.py limpieza de storage (respeta lo referenciado por datasets)
     system/, models/
 tests/             conftest.py (make_settings, settings, client), images.py, test_*.py

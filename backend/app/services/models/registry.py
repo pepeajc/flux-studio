@@ -1,7 +1,8 @@
 """Static model catalog.
 
 Entries are the candidates from docs/FLUX_STUDIO_PLAN.md §2. Facts stay `None` and UNVERIFIED
-until checked in docs/research/. No TRAINING model is registered until one is chosen in phase 6.
+until checked in docs/research/. The TRAINING profile is FLUX.2 Klein Base 4B (phase 6): it is
+the base edit LoRAs are trained on and the only engine that applies them (ADR 0011).
 
 Engine facts for klein come from docs/research/klein.md and the M4 24 GB benchmark of
 2026-12-04: distilled 4B (Apache 2.0), 4 fixed steps, guidance 1.0, max 256 prompt tokens with
@@ -45,6 +46,19 @@ FLUX3_ENGINE_SPEC = EngineSpec(
     ),
 )
 
+KLEIN_BASE_ENGINE_SPEC = EngineSpec(
+    max_prompt_tokens=512,  # full text encoder: mflux max_sequence_length for the base
+    # Output capped at 1 MP (services/inference/klein_base.py); only 512² is measured.
+    max_megapixels=1.05,
+    dimension_multiple=16,
+    parameters=(
+        # Non-distilled: mflux defaults to 50 steps and accepts guidance above 1.0 (mflux 0.24.0
+        # models/flux2/README.md). The M4 measured 50 steps at guidance 1.0.
+        ParameterSpec(key="steps", min=1, max=50, default=50, step=1, adjustable=True),
+        ParameterSpec(key="guidance", min=1.0, max=4.0, default=1.0, step=0.5, adjustable=True),
+    ),
+)
+
 MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
     ModelDefinition(
         id="flux3-image-klein",
@@ -85,6 +99,26 @@ MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
         ),
         engine_spec=KLEIN_ENGINE_SPEC,
     ),
+    ModelDefinition(
+        id="flux2-klein-base-4b",
+        name="FLUX.2 Klein Base 4B",
+        family="flux2",
+        profile=ModelProfile.TRAINING,
+        variant="base sin destilar (hasta 50 pasos), MLX q4, text encoder completo",
+        source="black-forest-labs/FLUX.2-klein-base-4B (Hugging Face, revisión a3b4f48)",
+        license="Apache-2.0",
+        # Peak footprint of the base + adapter edit measured on the M4 24 GB (512², 50 steps).
+        estimated_memory_bytes=11_350_000_000,
+        target_capabilities=(Capability.IMAGE_EDIT, Capability.LORA_TRAINING),
+        verification=Verification.VERIFIED,
+        notes=(
+            "Base de entrenamiento de los LoRA de edición. En el editor solo se usa para aplicar "
+            "un adaptador entrenado sobre él; Auto nunca lo elige. Benchmark del M4 24 GB: "
+            "edición 512² × 50 pasos con adaptador en ~5 min "
+            "(docs/research/benchmarks/2026-12-06-lora-train-fase-b.md)."
+        ),
+        engine_spec=KLEIN_BASE_ENGINE_SPEC,
+    ),
 )
 
 
@@ -112,6 +146,15 @@ def get_model_runtime(
             detail=(
                 "Instala el grupo de dependencias `ml` del backend y los pesos en "
                 "models/FLUX.2-klein-4B (ver docs/development.md)."
+            ),
+        )
+    if model_id == "flux2-klein-base-4b":
+        return ModelRuntime(
+            model_id=model_id,
+            status=RuntimeStatus.NOT_INSTALLED,
+            detail=(
+                "Instala el grupo de dependencias `ml` del backend y los pesos en "
+                "models/FLUX.2-klein-base-4B (ver docs/development.md)."
             ),
         )
     if model_id == "flux3-image-klein":

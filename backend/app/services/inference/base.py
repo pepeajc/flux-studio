@@ -7,6 +7,7 @@ the job manager and the API do not change.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from app.domain.jobs import ErrorKind, GenerationParameters
@@ -26,11 +27,23 @@ class Cancelled(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class LoraSpec:
+    """A LoRA adapter to apply to the engine's weights (phase 6), resolved to a server path.
+
+    The path comes from the adapter registry (never from the client).
+    """
+
+    path: Path
+    scale: float
+
+
+@dataclass(frozen=True, slots=True)
 class EditRequest:
     image: bytes
     prompt: str
     parameters: GenerationParameters
     seed: int
+    lora: LoraSpec | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -42,6 +42,7 @@ function confirmRemove() {
           <span class="tabular">{{ formatDate(item.created_at) }}</span>
           <UiBadge :tone="status.tone" dot>{{ status.label }}</UiBadge>
           <UiBadge v-if="item.engine?.simulated">Simulado</UiBadge>
+          <UiBadge v-if="item.lora">LoRA ×{{ item.lora.scale }}</UiBadge>
         </p>
       </div>
     </RouterLink>

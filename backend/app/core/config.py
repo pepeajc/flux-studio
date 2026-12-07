@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     # FLUX.2 Klein Base 4B (training base for edit LoRAs, phase 6). The distilled klein-4B
     # reuses `klein_model_dir`; revision recorded in app/domain/training.py (verified on HF).
     training_base_model_dir: Path = REPO_ROOT / "models" / "FLUX.2-klein-base-4B"
+    # The same base also runs edits that apply an adapter trained on it (ADR 0011); it is only
+    # ever used with a LoRA, never by Auto. q4 with the FULL text encoder: the small one breaks
+    # the base's edits (measured on the M4, 2026-12-07; see klein_base.py).
+    klein_base_provider_enabled: bool = True
+    klein_base_quantize: int | None = 4
+    klein_base_small_text_encoder: bool = False
+    klein_base_mlx_cache_limit_gb: float = 2.0
 
     @property
     def mock_provider_enabled(self) -> bool:

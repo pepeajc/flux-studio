@@ -8,6 +8,7 @@ from app.domain.jobs import ErrorKind
 from app.services.inference.base import EditProvider
 from app.services.inference.flux3 import Flux3KleinProvider
 from app.services.inference.klein import KleinProvider
+from app.services.inference.klein_base import KleinBaseProvider
 from app.services.inference.mflux_engine import MfluxEditProvider, ResidentSlot
 from app.services.inference.mock import MockProvider
 from app.services.models.registry import get_model_definition
@@ -28,6 +29,9 @@ class ProviderRegistry:
       the free memory, plus what releasing the other resident engine would give back, covers
       QUALITY's measured peak footprint.
     - In development the simulated engine keeps `auto`/`fast` working, marked as simulated.
+    - An edit with a LoRA adapter runs on the engine of the adapter's exact base
+      (`resolve_for_lora`, ADR 0011): FAST for adapters of the distilled klein-4B, Klein Base
+      for those of klein-base-4B. Auto never picks Klein Base on its own.
 
     Real engines share a `ResidentSlot`: loading one releases the other first.
     """
@@ -39,6 +43,7 @@ class ProviderRegistry:
         self._slot = ResidentSlot()
         self.klein = KleinProvider(settings, self._slot)
         self.flux3 = Flux3KleinProvider(settings, self._slot)
+        self.klein_base = KleinBaseProvider(settings, self._slot)
         self._memory_probe = memory_probe
 
     @property
@@ -48,7 +53,11 @@ class ProviderRegistry:
     @property
     def installed_model_ids(self) -> frozenset[str]:
         """Model ids this registry could run right now (for GET /models runtime status)."""
-        return frozenset(p.id for p in (self.flux3, self.klein) if p.is_installed)
+        return frozenset(p.id for p in self._real if p.is_installed)
+
+    @property
+    def _real(self) -> tuple[MfluxEditProvider, ...]:
+        return (self.flux3, self.klein, self.klein_base)
 
     def resolve(self, model_preference: str) -> EditProvider:
         if model_preference == "quality":
@@ -67,6 +76,30 @@ class ProviderRegistry:
             ErrorKind.NOT_INSTALLED, "Ningún motor está instalado todavía.", status_code=409
         )
 
+    def resolve_for_lora(self, base_model: str) -> EditProvider:
+        """The engine for an adapter trained on `base_model` (its revision is checked by the
+        caller). In development the simulated engine stands in when that engine is missing."""
+        providers: dict[str, MfluxEditProvider] = {
+            self.klein.id: self.klein,
+            self.klein_base.id: self.klein_base,
+        }
+        provider = providers.get(base_model)
+        if provider is None:
+            raise AppError(
+                ErrorKind.CONFLICT,
+                "Ningún motor puede aplicar adaptadores de esa base.",
+                status_code=409,
+            )
+        if provider.is_installed:
+            return provider
+        if self.mock is not None:
+            return self.mock
+        raise AppError(
+            ErrorKind.NOT_INSTALLED,
+            f"El motor {provider.name}, el único compatible con este adaptador, no está instalado.",
+            status_code=409,
+        )
+
     def quality_fits(self) -> bool:
         """Whether Auto may pick QUALITY: installed and with room to load it."""
         if not self.flux3.is_installed:
@@ -74,15 +107,15 @@ class ProviderRegistry:
         if self.flux3.is_loaded:
             return True
         needed = _estimated_bytes(self.flux3)
-        reclaimable = _estimated_bytes(self.klein) if self.klein.is_loaded else 0
+        reclaimable = sum(_estimated_bytes(p) for p in (self.klein, self.klein_base) if p.is_loaded)
         return self._memory_probe() + reclaimable >= needed
 
     async def release_all(self) -> None:
         """Frees provider state on shutdown (the mock's release is a no-op)."""
         if self.mock is not None:
             await self.mock.release()
-        await self.klein.release()
-        await self.flux3.release()
+        for provider in self._real:
+            await provider.release()
         self._slot.shutdown()
 
     async def release_resident(self) -> None:
@@ -92,8 +125,8 @@ class ProviderRegistry:
         """
         if self.mock is not None:
             await self.mock.release()
-        await self.klein.release()
-        await self.flux3.release()
+        for provider in self._real:
+            await provider.release()
 
 
 def _estimated_bytes(provider: MfluxEditProvider) -> int:

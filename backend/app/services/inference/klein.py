@@ -11,8 +11,13 @@ from pathlib import Path
 from typing import Any, cast
 
 from app.domain.jobs import ErrorKind, GenerationParameters
-from app.services.inference.base import EditRequest, ProviderError
-from app.services.inference.mflux_engine import MfluxEditProvider, MfluxModel, fit_output_size
+from app.services.inference.base import EditRequest, LoraSpec, ProviderError
+from app.services.inference.mflux_engine import (
+    MfluxEditProvider,
+    MfluxModel,
+    fit_output_size,
+    lora_kwargs,
+)
 
 DISTILLED_STEPS = 4
 GUIDANCE = 1.0
@@ -41,7 +46,7 @@ class KleinProvider(MfluxEditProvider):
     def model_dir(self) -> Path:
         return self._settings.klein_model_dir
 
-    def _load_model(self) -> MfluxModel:
+    def _load_model(self, lora: LoraSpec | None) -> MfluxModel:
         from mflux.models.common.config import ModelConfig
         from mflux.models.flux2.variants import Flux2KleinEdit
 
@@ -50,6 +55,7 @@ class KleinProvider(MfluxEditProvider):
             model_path=str(self._settings.klein_model_dir),
             model_config=ModelConfig.flux2_klein_4b(),
             small_text_encoder=self._settings.klein_small_text_encoder,
+            **lora_kwargs(lora),
         )
         self._register_callbacks(model, self._settings.klein_mlx_cache_limit_gb)
         return cast(MfluxModel, model)

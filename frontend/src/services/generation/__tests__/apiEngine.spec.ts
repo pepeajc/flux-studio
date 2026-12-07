@@ -44,7 +44,7 @@ const request: GenerationRequest = {
   parameters: { seed: 7, steps: 4, guidance: 3.5 },
 }
 
-function setup() {
+function setup(req: GenerationRequest = request) {
   const streams: FakeStream[] = []
   const client = {
     createGeneration: vi.fn<Client['createGeneration']>(async () => generationFixture()),
@@ -69,7 +69,7 @@ function setup() {
   })
   const progress: JobProgress[] = []
   const controller = new AbortController()
-  const run = engine.run(request, (p) => progress.push(p), controller.signal)
+  const run = engine.run(req, (p) => progress.push(p), controller.signal)
   const stream = async () => {
     await vi.waitFor(() => expect(streams).toHaveLength(1))
     return streams[0]!
@@ -88,6 +88,19 @@ describe('api engine', () => {
     expect(form.get('model_preference')).toBe('fast')
     expect(JSON.parse(form.get('parameters') as string)).toEqual(request.parameters)
     expect((form.get('image') as File).name).toBe('foto.png')
+    expect(form.has('lora')).toBe(false)
+  })
+
+  it('sends the LoRA adapter in the backend shape', async () => {
+    const { client, run, stream } = setup({
+      ...request,
+      lora: { adapterId: 'lora-1', scale: 0.5 },
+    })
+    ;(await stream()).send({ status: 'cancelled' })
+    await run.catch(() => {})
+
+    const form = client.createGeneration.mock.calls[0]![0]
+    expect(JSON.parse(form.get('lora') as string)).toEqual({ adapter_id: 'lora-1', scale: 0.5 })
   })
 
   it('follows the job events and resolves with the stored result', async () => {

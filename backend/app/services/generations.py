@@ -27,13 +27,16 @@ from app.domain.jobs import (
 )
 from app.schemas.jobs import (
     MAX_PROMPT_LENGTH,
+    GenerationLora,
     GenerationParametersSchema,
     GenerationResponse,
     HistoryPage,
 )
+from app.services.inference.base import EditProvider, LoraSpec
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
 from app.services.jobs.work import GenerationWork
+from app.services.loras import resolve_lora
 from app.services.storage.files import FileStore, safe_stem
 from app.services.storage.images import inspect_image, make_thumbnail
 
@@ -45,6 +48,7 @@ class NewGeneration:
     prompt: str
     model_preference: str
     parameters: GenerationParametersSchema
+    lora: GenerationLora | None = None
 
 
 def validate_prompt(prompt: str) -> str:
@@ -96,7 +100,7 @@ async def create_generation(
         limit_mb = settings.max_upload_bytes // 1024**2
         raise InvalidInputError(f"La imagen supera el máximo de {limit_mb} MB.", status_code=413)
     # Resolve before storing anything, so a missing engine leaves no orphan files.
-    provider = providers.resolve(request.model_preference)
+    provider, lora = await _resolve_engine(request, db=db, files=files, providers=providers)
 
     input_id, thumb_id = await asyncio.to_thread(
         _store_input, files, request.image, request.filename, settings
@@ -114,14 +118,28 @@ async def create_generation(
         model_preference=request.model_preference,
         parameters=GenerationParameters(seed=p.seed, steps=p.steps, guidance=p.guidance),
         created_at=now,
+        lora_adapter_id=request.lora.adapter_id if request.lora else None,
+        lora_scale=request.lora.scale if request.lora else None,
     )
     await asyncio.to_thread(save_job, db, job)
     await asyncio.to_thread(insert_generation, db, generation)
     assets = await asyncio.to_thread(get_assets, db, [input_id, thumb_id])
     # Snapshot before submitting: from then on the worker mutates `job` and `generation`.
     response = GenerationResponse.from_domain(generation, job, assets)
-    await manager.submit(job, GenerationWork(db, files, generation, provider))
+    await manager.submit(job, GenerationWork(db, files, generation, provider, lora))
     return response
+
+
+async def _resolve_engine(
+    request: NewGeneration, *, db: Database, files: FileStore, providers: ProviderRegistry
+) -> tuple[EditProvider, LoraSpec | None]:
+    """Without a LoRA, the preference decides (Auto policy). With one, the adapter's base does
+    (ADR 0011); an explicit preference it contradicts is refused, never swapped."""
+    if request.lora is None:
+        return providers.resolve(request.model_preference), None
+    return await asyncio.to_thread(
+        resolve_lora, db, files, providers, request.lora, request.model_preference
+    )
 
 
 def _asset_ids(generation: Generation) -> list[str]:

@@ -114,6 +114,12 @@ MIGRATIONS: tuple[str, ...] = (
         created_at    TEXT NOT NULL
     );
     """,
+    # 3 — LoRA applied to an edit (phase 6, ADR 0011). No foreign key on purpose: deleting a
+    # training run removes its adapter, and the history must keep saying one was used.
+    """
+    ALTER TABLE generations ADD COLUMN lora_adapter_id TEXT;
+    ALTER TABLE generations ADD COLUMN lora_scale REAL;
+    """,
 )
 
 

@@ -20,8 +20,12 @@ def test_list_models_returns_registry_with_runtime(client: TestClient) -> None:
 
     assert response.status_code == 200
     models = response.json()["models"]
-    assert [m["id"] for m in models] == ["flux3-image-klein", "flux2-klein-4b"]
-    assert {m["profile"] for m in models} == {"quality", "fast"}
+    assert [m["id"] for m in models] == [
+        "flux3-image-klein",
+        "flux2-klein-4b",
+        "flux2-klein-base-4b",
+    ]
+    assert {m["profile"] for m in models} == {"quality", "fast", "training"}
     assert all(m["runtime"]["status"] == "not_installed" for m in models)
 
 

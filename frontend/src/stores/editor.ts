@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import {
   resolveEngine,
+  resolveLoraEngine,
   type EngineResolution,
   type ModelPreference,
 } from '@/modules/editor/engineResolution'
@@ -10,6 +11,7 @@ import { loadImage, releaseImage, type LoadedImage } from '@/modules/editor/imag
 import {
   DEFAULT_PARAMETERS,
   effectiveSpecs,
+  engineDefaults,
   pinParameters,
   unsupportedParameters,
   type EditorParameterSpec,
@@ -22,9 +24,14 @@ import {
   type GenerationResult,
   type JobProgress,
 } from '@/services/generation'
+import { useLorasStore } from '@/stores/loras'
 import { useModelsStore } from '@/stores/models'
+import type { LoraSummary } from '@/types/api'
 
 export const MAX_PROMPT_LENGTH = 1000
+
+/** Mirrors `MAX_LORA_SCALE` in backend/app/schemas/jobs.py. */
+export const LORA_SCALE = { min: 0, max: 2, step: 0.05, default: 1 } as const
 
 export type JobState =
   | { status: 'idle' }
@@ -39,6 +46,7 @@ export type JobState =
  */
 export const useEditorStore = defineStore('editor', () => {
   const models = useModelsStore()
+  const loras = useLorasStore()
   const engine = shallowRef<GenerationEngine>(getGenerationEngine())
 
   const image = shallowRef<LoadedImage | null>(null)
@@ -46,17 +54,44 @@ export const useEditorStore = defineStore('editor', () => {
   const prompt = ref('')
   const preference = ref<ModelPreference>('auto')
   const parameters = ref<GenerationParameters>({ ...DEFAULT_PARAMETERS })
+  /** Adapter chosen in the LoRA section (null = none) and how strongly it applies. */
+  const loraId = ref<string | null>(null)
+  const loraScale = ref<number>(LORA_SCALE.default)
   const job = shallowRef<JobState>({ status: 'idle' })
   let controller: AbortController | null = null
 
   const isRunning = computed(() => job.value.status === 'active')
 
-  const resolution = computed<EngineResolution>(() =>
-    resolveEngine(
-      preference.value,
-      models.models.status === 'success' ? models.models.data : [],
-      models.simulatedEngineAvailable,
-    ),
+  /** The chosen adapter, if it still exists (a deleted run takes its adapter with it). */
+  const selectedLora = computed<LoraSummary | null>(() => {
+    if (!loraId.value || loras.loras.status !== 'success') return null
+    return loras.loras.data.find((lora) => lora.id === loraId.value) ?? null
+  })
+
+  const resolution = computed<EngineResolution>(() => {
+    const available = models.models.status === 'success' ? models.models.data : []
+    return selectedLora.value
+      ? resolveLoraEngine(selectedLora.value, available, models.simulatedEngineAvailable)
+      : resolveEngine(preference.value, available, models.simulatedEngineAvailable)
+  })
+
+  // Choosing an adapter chooses its engine: start from that engine's defaults (the measured
+  // setting), not from values meant for another engine that happen to fit its range.
+  watch(
+    () => selectedLora.value?.id,
+    (id) => {
+      if (id && !isRunning.value) {
+        parameters.value = engineDefaults(parameters.value, resolution.value.model)
+      }
+    },
+  )
+
+  // Forget an adapter that disappeared from the list, so the editor never sends a stale id.
+  watch(
+    () => loras.loras,
+    (state) => {
+      if (state.status === 'success' && loraId.value && !selectedLora.value) loraId.value = null
+    },
   )
 
   /** Parameters the resolved model will ignore. Values are kept, just flagged. */
@@ -130,8 +165,12 @@ export const useEditorStore = defineStore('editor', () => {
         {
           image: image.value.file,
           prompt: prompt.value.trim(),
-          modelPreference: preference.value,
+          // With a LoRA the adapter picks the engine; the preference must not veto it.
+          modelPreference: selectedLora.value ? 'auto' : preference.value,
           parameters: { ...parameters.value },
+          ...(selectedLora.value
+            ? { lora: { adapterId: selectedLora.value.id, scale: loraScale.value } }
+            : {}),
         },
         (progress) => {
           if (job.value.status === 'active') job.value = { status: 'active', progress }
@@ -165,6 +204,9 @@ export const useEditorStore = defineStore('editor', () => {
     prompt,
     preference,
     parameters,
+    loraId,
+    loraScale,
+    selectedLora,
     job,
     isRunning,
     resolution,
