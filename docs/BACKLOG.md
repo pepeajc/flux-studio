@@ -16,19 +16,21 @@ Prioridad: **Alta** (bloquea una fase o afecta a datos o seguridad) · **Media**
 | B-04 | **Limpiar archivos huérfanos** de `storage/` (sin fila en `assets` o sin edición) y decidir una política de retención o un aviso de espacio, porque `storage/` crece sin límite. | ADR 0006 | Antes del MVP | Media |
 | B-06 | **Cómo se sirve el frontend fuera de desarrollo** (posiblemente FastAPI sirviendo el build) y qué CORS u origen queda entonces. | ADR 0002 | Antes del MVP | Media |
 | B-07 | **Zoom con arrastre y rueda** en el lienzo y en el detalle (hoy solo «Ajustar» y «100 %»). Valorar una librería *headless* con ADR si no es trivial. | ADR 0005 | Cuando haya imágenes reales | Baja |
-| B-08 | **Generar los tipos TS desde OpenAPI** en lugar de copiarlos a mano, cuando los contratos sigan creciendo (Fase 6). | `architecture.md` | Fase 6 o antes | Baja |
 | B-09 | **`npm audit`**: 5 *moderate* en dependencias de desarrollo (`minimatch` ← `editorconfig` ← `@vue/test-utils`). Actualizar cuando lo corrija upstream sin romper la compatibilidad. | Fase 0 | Cada fase | Baja |
 | B-10 | **psutil `memory_physical()`**: la documentación de su rama principal la propone como sustituta de `virtual_memory()`. Adaptar `services/system/resources.py` al actualizar psutil. | Fase 1 | Al actualizar psutil | Baja |
 | B-11 | **Contraste del modo claro**: es secundario; revisarlo (WCAG AA) si se usa de verdad. | ADR 0004 | Si se usa | Baja |
-| B-12 | **ORM**: reconsiderar SQLAlchemy/SQLModel si el modelo de datos crece con datasets y LoRA. | ADR 0006 | Fase 6 | Baja |
 | B-13 | **Editar de nuevo desde el historial**: abrir una edición en el editor con su original, instrucción y parámetros. Idea, no comprometida. | Fase 3 | Por decidir | Baja |
 | B-16 | **Obligación de filtrado o revisión (§2(e) de la licencia FLUX Kommunity)** si alguna vez se distribuyen salidas de QUALITY; hoy el uso es personal y sin distribución. Valorar filtros de contenido o un aviso en la descarga. | ADR 0007 | Si se distribuye | Baja |
 | B-17 | **Salidas de QUALITY por encima de ~1 MP**: medir 1536² y 2048² en el M4 (tiempo y memoria) antes de subir `OUTPUT_MAX_PIXELS` en `flux3.py`. | ADR 0007 | Si hace falta | Baja |
+| B-18 | **Flake de `test_delete_generation_removes_rows_and_files`** bajo carga pesada del disco (falló 2× en `make check` con una descarga de 22 GB en segundo plano; aislado y con el equipo en reposo pasa siempre). Reproducir el assert exacto bajo carga y endurecerlo si confirma una carrera real en el worker. | Fase 6 | Si vuelve a fallar | Baja |
 
 ## Hechas
 
 | Id | Tarea | Cerrada |
 |---|---|---|
+| B-12 | **ORM**: reconsiderado al modelar datasets y LoRA (Fase 6). Se mantiene `sqlite3` de la biblioteca estándar; SQLModel/SQLAlchemy descartados (dependencia estructural sin beneficio en este modelo). ADR 0010. | 2026-12-06 |
+| B-08 | **Tipos TS desde OpenAPI**: `scripts/dump_openapi.py` vuelca el OpenAPI a `frontend/src/types/openapi.json`, `openapi-typescript` genera `api.gen.ts` y `types/api.ts` queda como capa de alias con los nombres públicos; `make api-types` regenera y `make check` falla si los generados no están al día. TypeScript 6 frente al peer `^5.x` resuelto con `.npmrc` legacy-peer-deps. ADR 0008. | 2026-12-06 |
+| B-04 | **Limpieza de `storage/` y aviso de espacio**: `GET/POST /api/v1/maintenance/{storage,cleanup}` mide el uso y borra huérfanos (archivos sin fila en `assets`, filas sin generación; 409 con trabajos en marcha). La vista de Ajustes muestra el uso y ofrece la limpieza con confirmación. Sin retención automática de datos (ADR 0009). | 2026-12-06 |
 | B-03 | **Borrar ediciones desde el historial**: una a una (confirmación en dos pasos sobre la tarjeta) y «Borrar todas»; borra las filas de la base de datos (edición, trabajo, assets) y los archivos. El backend se niega (409) mientras haya trabajos sin terminar. | 2026-12-05 |
 | B-14 | **Pruebas de calidad exigentes FAST frente a QUALITY**: 5 casos (texto legible, estilo global, varios cambios, consistencia de persona, instrucción ambigua) × 2 motores a 1024² seed 42, vía API (`scripts/b14_quality.py`). QUALITY gana los 3 casos que separan motores y no pierde ninguno; FLUX 3 no reencuadró ni con instrucciones ambiguas. Informe en `docs/research/benchmarks/2026-12-05-b14-calidad.md`. | 2026-12-05 |
 | B-15 | **Revisar la política Auto en uso real**: revisada tras B-14. La persona usuaria confirma mantener Auto → QUALITY (~8,5 min a 1024²) «de momento»; para iterar rápido, elegir FAST explícitamente. El desajuste del aviso previo del frontend (no conoce la memoria libre) se acepta tal cual. | 2026-12-05 |

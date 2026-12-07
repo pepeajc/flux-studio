@@ -32,9 +32,11 @@ Investigación: [`kontext.md`](kontext.md) y [`flux3-klein.md`](flux3-klein.md) 
 
 ### TRAINING — LoRA (Fase 6)
 
-- [ ] Herramientas y recetas vigentes por arquitectura.
-- [ ] Viabilidad de entrenar en el M4 (memoria/tiempo) frente a hacerlo en remoto.
-- [ ] Compatibilidad LoRA ↔ modelo base (arquitectura y revisión exacta).
+Investigación inicial: [`lora-training.md`](lora-training.md) (2026-12-06).
+
+- [x] Herramientas y recetas vigentes por arquitectura → ruta local: `mflux-train` (mflux 0.24.0; txt2img para FLUX.2 y klein-base-4B/9B, edición solo sobre klein-base; FLUX 3 no entrenable, solo carga LoRAs). ai-toolkit: experimental en Apple Silicon, descartada localmente (issues #871/#925); válida en remoto.
+- [x] Viabilidad de entrenar en el M4 (memoria/tiempo) frente a hacerlo en remoto → **viable sin límites a 512²** (Fases A y B, `benchmarks/2026-12-06-lora-train-fase-{a,b}.md`): txt2img (destilado y base) y **edición** (base-4B) caben en 24 GB con pico ~11,6 GB y sin swap; edición ≈ 2× el tiempo de txt2img. 1024² de entrenamiento sin medir.
+- [x] Compatibilidad LoRA ↔ modelo base (arquitectura y revisión exacta) → klein-base-4B: Apache 2.0, sin gating, 23,74 GB, revisión `a3b4f48`; los adaptadores registrarán modelo y revisión. Aplicar un LoRA de base al destilado: carga probable, efecto `[no verificado]`.
 
 ### Runtime
 

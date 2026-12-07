@@ -28,5 +28,8 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Job** | Trabajo asíncrono con estado y progreso (`queued` → … → `completed`/`failed`/`cancelled`). |
 | **Generation** | Resultado de una edición: entrada, salida, prompt, modelo usado, parámetros, duración. |
 | **Asset** | Archivo gestionado por la app (imagen de entrada, salida, thumbnail) con hash y metadatos. |
+| **Dataset** | Colección de imágenes con captions para entrenar un LoRA. Modos: `txt2img` (imagen + caption) y `edit` (contexto + objetivo + instrucción como caption). Sus imágenes son assets `input`. |
+| **DatasetItem** | Un elemento de un dataset: imagen objetivo, caption y (en modo edición) imagen de contexto. |
+| **Export (layout de mflux)** | Copia derivada del dataset en `storage/dataset_exports/{id}/` con el formato que espera `mflux-train` (`NN.txt + NN.png|jpg` en txt2img; `NN_in.txt + NN_in.png + NN_out.png` en edición). Se reconstruye al exportar y se borra con el dataset. |
 | **LoRA / adaptador** | Pesos de ajuste ligados a una arquitectura y revisión exacta de modelo base. |
 | **MPS / MLX** | Backends de ejecución en Apple Silicon: PyTorch Metal Performance Shaders / framework de Apple. |

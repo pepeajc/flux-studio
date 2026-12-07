@@ -3,17 +3,23 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-05 (Fase 5 cerrada)
-**Fase activa:** Fase 6 (LoRA Studio) — Fase 5 cerrada con B-14/B-15; **pendiente tu confirmación para arrancar la Fase 6.**
+**Última actualización:** 2026-12-06 (Fase 6: gestor de datasets, B-12 decidida)
+**Fase activa:** Fase 6 (LoRA Studio) — la persona usuaria confirmó arrancarla tras cerrar B-04/B-08 y la limpieza de pesos.
 
 ## Siguiente paso
 
-Fase 5 completada: las pruebas de calidad exigentes (B-14) confirman que QUALITY
-gana los 3 casos que separan motores (texto legible, estilo global, persona) y no
-pierde ninguno; la política Auto se mantiene como está por decisión de la persona
-usuaria (B-15). Antes de arrancar la Fase 6 (LoRA Studio) conviene revisar su plan
-en `docs/FLUX_STUDIO_PLAN.md` §7. Opcional: borrar los pesos de Kontext q4
-(`models/FLUX.1-Kontext-dev-mflux-q4`, ~9 GB), que la app no usa.
+Fase 6 en marcha. Investigación inicial de LoRA hecha (`docs/research/lora-training.md`):
+ruta local `mflux-train` (txt2img y edición —edición solo sobre `FLUX.2-klein-base`—; FLUX 3
+solo carga LoRAs), recetas y compatibilidad verificadas. **Benchmarks Fase A y B medidos**
+(`benchmarks/2026-12-06-lora-train-fase-{a,b}.md`): txt2img (destilado y base) y **edición
+(base-4B)** caben en 24 GB a 512² sin límites (pico ~11,6 GB, sin swap; edición 30,5 s/paso)
+y los adaptadores entrenados cargan y aplican; base-4B ya descargado (22 GB). El entrenamiento
+local completo sobre el motor FAST es viable. **Gestor de datasets hecho** (backend):
+CRUD de datasets/ítems con API, export al layout de mflux y B-12 decidida (sqlite3 se
+mantiene, ADR 0010; migración 2 con las 4 tablas de la fase y `jobs.kind`). Siguiente paso:
+el **TrainingRun** — modelar el servicio sobre la cola de jobs (progreso por pasos, SSE,
+cancelación, checkpoints reanudables), endpoint de lanzamiento y provider que ejecute
+`mflux-train`. 1024² de entrenamiento por medir.
 
 ## Progreso por fase
 
@@ -76,3 +82,8 @@ en `docs/FLUX_STUDIO_PLAN.md` §7. Opcional: borrar los pesos de Kontext q4
 | 2026-12-05 | Ajuste: formatos de entrada AVIF y WebP admitidos de punta a punta (validación frontend `imageInput.ts`, Pillow backend con AVIF nativo, extensión `avif` en `FileStore`). Pillow 13 ya decodifica AVIF, sin dependencias nuevas. Tests: 91 backend / 138 frontend. |
 | 2026-12-05 | B-14/B-15: pruebas de calidad FAST vs QUALITY a 1024² seed 42 vía API (5 casos × 2 motores, `scripts/b14_quality.py`; fixture nuevo de persona T2I documentado en `fixtures.md`). QUALITY gana los 3 casos que separan motores y no pierde ninguno; FLUX 3 no reencuadró ni con «Make it magical.» Política Auto se mantiene por decisión de la persona usuaria. Fase 5 cerrada; informe en `docs/research/benchmarks/2026-12-05-b14-calidad.md`. |
 | 2026-12-05 | B-03: borrar ediciones del historial de una en una y «Borrar todas», con confirmación en dos pasos; `DELETE /history[/{id}]` borra filas y archivos (409 con trabajos en marcha), el store quita la tarjeta sin recargar. Tests: 96 backend / 144 frontend. |
+| 2026-12-06 | Pre-Fase 6: limpieza (pesos de Kontext q4 borrados, ~9 GB; docs actualizados), B-08 (tipos TS generados desde OpenAPI: `make api-types`, ADR 0008, `make check` los verifica) y B-04 (mantenimiento de `storage/`: `GET/POST /maintenance/{storage,cleanup}` y panel en Ajustes, sin retención automática, ADR 0009). Tests: 105 backend / 148 frontend; `make check` en verde. |
+| 2026-12-06 | Fase 6 (arranque): investigación LoRA en `docs/research/lora-training.md` — `mflux-train` como ruta local (matriz de modelos entrenables verificada en el código instalado; edición solo sobre klein-base; FLUX 3 no entrenable, solo carga), recetas de datasets/config, ai-toolkit/MPS descartado localmente (issues #871, #925) y compatibilidad/licencias del base-4B (Apache 2.0, revisión `a3b4f48`, 23,74 GB). Memoria en el M4 24 GB pendiente de benchmark. |
+| 2026-12-06 | Fase 6 — benchmark Fase A: txt2img LoRA sobre klein-4B destilado a 512² en el M4 24 GB (dataset sintético, 12 pasos; configs/logs en `models/benchmarks/lora-a/`). Pico ~11,6 GB con q8 o bf16 (el gc apenas cambia el pico a 512²), 14,6–17,5 s/paso, sin swap; el adaptador entrenado (67 MB) carga y aplica al destilado. Informe en `benchmarks/2026-12-06-lora-train-fase-a.md`. Pendiente Fase B (base-4B: txt2img y edición). |
+| 2026-12-06 | Fase 6 — benchmark Fase B: base-4B descargado (22 GB, revisión `a3b4f48`) y entrenamiento txt2img y **edición** a 512² en el M4 24 GB (12 pasos, q8 + gc + low_ram + caché 2; configs/logs en `models/benchmarks/lora-b/`). Edición: pico 11,6 GB, 30,5 s/paso (~2× el txt2img), sin swap — cabe en 24 GB pese a que mflux lo documenta para 32–36 GB. El adapter de edición carga y aplica en `mflux-generate-flux2-edit` (50 pasos, 5:12 a 512²). Informe en `benchmarks/2026-12-06-lora-train-fase-b.md`. Entrenamiento local completo sobre FAST viable. |
+| 2026-12-06 | Fase 6 — gestor de datasets (backend): CRUD de datasets e ítems (upload de imagen objetivo + contexto en modo edición, caption, posición ordenada), validación Pillow con miniaturas, export al layout de mflux en `storage/dataset_exports/{id}/` (convierte WebP/AVIF a PNG, se reconstruye en cada export y se borra con el dataset) y `DELETE` con 409 si hay entrenamientos que lo usan. B-12 decidida: sqlite3 se mantiene (ADR 0010); migración 2 con `datasets`, `dataset_items`, `training_runs`, `lora_adapters` y `jobs.kind`. El mantenimiento ya no borra assets referenciados por datasets. Sin dependencias nuevas. Tests: 125 backend (+20); `make check` en verde. |

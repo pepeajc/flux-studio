@@ -1,7 +1,7 @@
 # Arquitectura (estado actual)
 
 > Describe lo **construido**. La arquitectura objetivo está en `FLUX_STUDIO_PLAN.md` §3–§6.
-> Última revisión: 2026-12-05 (motor QUALITY de la Fase 5).
+> Última revisión: 2026-12-06 (gestor de datasets de la Fase 6).
 
 ## Vista general
 
@@ -17,10 +17,11 @@ Navegador ── http://localhost:5173 ──► Vite dev server (frontend/)
                                             ├─ MockProvider (desarrollo)
                                             ├─ KleinProvider (motor FAST, mflux/MLX)
                                             └─ Flux3KleinProvider (motor QUALITY, mflux/MLX)
-                                            (un solo modelo residente y un solo hilo de MLX)
-                                         storage/ (gitignored)
-                                            flux_studio.db (SQLite) · inputs/ · outputs/ · thumbnails/
-                                         models/ (gitignored) → pesos de FLUX.2 Klein 4B y FLUX 3 Image Klein q4
+                                             (un solo modelo residente y un solo hilo de MLX)
+                                          storage/ (gitignored)
+                                             flux_studio.db (SQLite) · inputs/ · outputs/ · thumbnails/
+                                             dataset_exports/ (layouts de mflux, dato derivado)
+                                          models/ (gitignored) → pesos de FLUX.2 Klein 4B y FLUX 3 Image Klein q4
 ```
 
 Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
@@ -32,14 +33,15 @@ Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
 | Arranque | `app/main.py` | `create_app(settings)` construye los servicios sin hacer I/O. El `lifespan` crea los directorios, migra la base de datos, aplica la política de reinicio y arranca o detiene el worker |
 | Configuración | `app/core/config.py` | `Settings` (prefijo `FLUX_STUDIO_`): almacenamiento, límites de subida y motor simulado |
 | Errores | `app/core/errors.py` | `AppError(kind, message, status)` → `{"error": {kind, message}}` |
-| API | `app/api/v1/{health,system,models,generations,jobs,history,assets}.py`, `app/api/deps.py` | Routers finos; servicios inyectados desde `app.state` |
-| Schemas | `app/schemas/{health,system,models,jobs}.py` | Contratos; espejo en `frontend/src/types/api.ts` |
-| Dominio | `app/domain/{models,jobs}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset` y los enums `JobStatus`, `ErrorKind` y `AssetKind` |
+| API | `app/api/v1/{health,system,models,generations,jobs,history,assets,maintenance,datasets}.py`, `app/api/deps.py` | Routers finos; servicios inyectados desde `app.state` |
+| Schemas | `app/schemas/{health,system,models,jobs,maintenance,datasets}.py` | Contratos; publicados en el OpenAPI que alimenta los tipos TS generados (ADR 0008) |
+| Dominio | `app/domain/{models,jobs,datasets}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset`, `Dataset`, `DatasetItem` y los enums `JobStatus`, `JobKind`, `ErrorKind`, `AssetKind`, `DatasetMode` |
 | Persistencia | `app/db/database.py`, `app/db/repositories.py` | SQLite (`sqlite3`), migraciones en `user_version`, funciones síncronas |
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
 | Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY) y `ProviderRegistry.resolve()` (política Auto) |
 | Trabajos | `app/services/jobs/manager.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
+| Datasets | `app/services/datasets.py`, `app/services/maintenance.py` | Gestor de datasets (crear, llenar, exportar al layout de mflux) y limpieza de `storage/` que respeta lo que los datasets referencian (ADR 0009) |
 
 ### Endpoints
 
@@ -57,6 +59,16 @@ Monolito modular en un solo proceso. Hay un único trabajo pesado a la vez.
 | DELETE | `/history/{id}` | `DeletionResult` | Borra la edición: su trabajo (debe estar terminado; 409 si no) y sus archivos de entrada, salida y miniaturas |
 | DELETE | `/history` | `DeletionResult` | Borra todas las ediciones terminadas; 409 si hay alguna en cola o en marcha |
 | GET | `/assets/{id}[?download=true]` | binario | `inline` o `attachment` con el nombre sugerido; `immutable` |
+| GET | `/maintenance/storage` | `StorageUsage` | Espacio del directorio y contenido sin referenciar (B-04) |
+| POST | `/maintenance/cleanup` | `CleanupResult` | Borra huérfanos (archivos sin fila, filas sin referencia de generación ni de dataset); 409 con trabajos en marcha (ADR 0009) |
+| GET | `/datasets?limit&offset` | `DatasetPage` | Datasets, más recientes primero; cada uno con `item_count` |
+| POST | `/datasets` | 201 `DatasetResponse` | Crea un dataset vacío (`name`, `mode` txt2img/edit, `notes` opcional) |
+| GET | `/datasets/{id}` | `DatasetResponse` | |
+| DELETE | `/datasets/{id}` | `DeletionResult` | Borra el dataset con sus ítems, sus archivos y el export; 409 si hay entrenamientos que lo usan |
+| GET | `/datasets/{id}/items?limit&offset` | `DatasetItemsPage` | Ítems en orden de posición, con assets y miniaturas |
+| POST | `/datasets/{id}/items` | 201 `DatasetItemResponse` | multipart: `image` (objetivo), `caption`, `context` (obligatorio en modo edición). Errores 413 y 422 `invalid_input` |
+| DELETE | `/datasets/{id}/items/{item_id}` | `DeletionResult` | Borra el ítem y sus archivos |
+| POST | `/datasets/{id}/export` | `ExportResult` | Escribe el layout de mflux en `storage/dataset_exports/{id}/` (lo reconstruye desde cero); 422 si el dataset está vacío |
 
 OpenAPI en `http://127.0.0.1:8000/docs`.
 
@@ -76,9 +88,11 @@ arranque
   todo trabajo no terminal → failed `interrupted` (no se relanza). ADR 0006
 ```
 
-### Esquema SQLite (migración 1)
+### Esquema SQLite (migraciones 1 y 2)
 
-`assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
+Migración 1: `assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
+
+Migración 2 (Fase 6): `jobs.kind` (`generation`/`training`) · `datasets` (id, name, mode, notes, created_at, updated_at) · `dataset_items` (id, dataset_id, position, context_asset_id, context_thumbnail_id, target_asset_id, target_thumbnail_id, caption, created_at) · `training_runs` (id, job_id, dataset_id, mode, base_model, base_revision, config_json, created_at, updated_at) y `lora_adapters` (id, run_id, base_model, base_revision, mode, rank, rel_path, size_bytes, license, created_at) — creadas ya para no encadenar dos migraciones; se rellenan con el TrainingRun. Las imágenes de dataset son assets `input` en `storage/inputs/` (ADR 0010).
 
 ## Motores reales (mflux/MLX)
 
@@ -148,7 +162,6 @@ centraliza lo común; cada subclase solo define cómo cargar y llamar a su varia
 | Motor | `services/generation/` | `GenerationEngine` + `EngineError{kind}`; `apiEngine`: subida, SSE (`job`), cancelación confirmada y reconexión tolerante (se rinde tras 3 errores seguidos) |
 | Estado | `stores/{system,models,editor,history}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados |
 | API | `services/api.ts`, `types/api.ts` | Único acceso a la red; `ApiError{kind, status, serverKind}`; `assetUrl(id, download?)` y `jobEventsUrl(id)` |
-
 ### Pantallas
 
 | Ruta | Contenido | Datos |
@@ -160,13 +173,14 @@ centraliza lo común; cada subclase solo define cómo cargar y llamar a su varia
 
 ## Contratos FE ↔ BE
 
-Los schemas Pydantic son la fuente; `frontend/src/types/api.ts` los replica a mano, con tests en ambos lados. Hay que mantener sincronizados:
+Los schemas Pydantic son la fuente. `scripts/dump_openapi.py` vuelca el OpenAPI a
+`frontend/src/types/openapi.json` y `openapi-typescript` genera `frontend/src/types/api.gen.ts`;
+`frontend/src/types/api.ts` reexporta alias con nombres estables (ADR 0008). `make api-types`
+regenera y `make check` falla si los generados no están al día. Cuidado con:
 
 - Los enums `JobStatus` y `ErrorKind`.
 - Los límites de imagen de subida (`imageInput.ts` frente a `Settings`) y el payload de parámetros.
-- La spec de parámetros por motor (`engine_spec` en `/models` ↔ `types/api.ts`), que el editor consume en `parameters.ts` (`effectiveSpecs`, `pinParameters`).
-
-Valorar generar los tipos desde OpenAPI si siguen creciendo.
+- La spec de parámetros por motor (`engine_spec` en `/models` ↔ los tipos generados), que el editor consume en `parameters.ts` (`effectiveSpecs`, `pinParameters`).
 
 ## Red y seguridad
 

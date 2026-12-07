@@ -30,7 +30,7 @@
 
 - Prefijo `/api/v1`; recursos en plural (`/generations`, `/jobs`); acciones como sub-recurso `POST` (`/jobs/{id}/cancel`).
 - Campos JSON en `snake_case` (también en los tipos TS espejo, para no transformar).
-- Toda respuesta tiene schema Pydantic en `backend/app/schemas/` y su espejo en `frontend/src/types/api.ts`.
+- Toda respuesta tiene schema Pydantic en `backend/app/schemas/`; el OpenAPI que publican alimenta los tipos TS generados (`make api-types` → `frontend/src/types/api.gen.ts`, ADR 0008), con alias estables en `frontend/src/types/api.ts`.
 - Errores normalizados (a definir en Fase 3): tipo de error distinguible (memoria, modelo no instalado, licencia, inferencia, validación).
 - Estados de Job: `queued`, `preparing`, `loading_model`, `running`, `saving`, `completed`, `failed`, `cancelled`.
 

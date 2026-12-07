@@ -27,15 +27,19 @@ app/
                    política de reinicio, worker
   core/            config.py (Settings), errors.py (AppError → {"error": {kind, message}})
   api/deps.py      dependencias: SettingsDep, DatabaseDep, FileStoreDep, ProvidersDep, JobManagerDep
-  api/v1/          routers finos: health, system, models, generations, jobs (SSE), history, assets
-  schemas/         contratos Pydantic (health, system, models, jobs) + error_responses()
-  domain/          entidades y enums sin framework (models.py, jobs.py)
+  api/v1/          routers finos: health, system, models, generations, jobs (SSE), history, assets,
+                   maintenance, datasets
+  schemas/         contratos Pydantic (health, system, models, jobs, maintenance, datasets)
+                   + error_responses()
+  domain/          entidades y enums sin framework (models.py, jobs.py, datasets.py)
   db/              database.py (sqlite3, migraciones en user_version), repositories.py (funciones sync)
   services/
     storage/       files.py (FileStore, safe_stem), images.py (Pillow: validar, miniaturas)
     inference/     base.py (EditProvider, ProviderError, Cancelled), mock.py, registry.py
     jobs/          manager.py (cola, worker, SSE fan-out, cancelación, reinicio)
     generations.py crear y leer ediciones
+    datasets.py    gestor de datasets + export al layout de mflux
+    maintenance.py limpieza de storage (respeta lo referenciado por datasets)
     system/, models/
 tests/             conftest.py (make_settings, settings, client), images.py, test_*.py
 ```
@@ -43,7 +47,7 @@ tests/             conftest.py (make_settings, settings, client), images.py, tes
 ## Reglas
 
 - **`create_app(settings)` es la factoría.** Los endpoints obtienen la configuración con `SettingsDep` (de `app.state`), nunca llamando a `get_settings()` directamente; así los tests inyectan `Settings(_env_file=None, …)` sin depender del `.env` local.
-- **Todo endpoint** declara `response_model` con un schema de `app/schemas/` y tiene tests. Los schemas son contrato: su espejo está en `frontend/src/types/api.ts`.
+- **Todo endpoint** declara `response_model` con un schema de `app/schemas/` y tiene tests. Los schemas son contrato: el OpenAPI que publican alimenta los tipos TS generados (`make api-types`, ADR 0008); `tests/test_openapi.py` verifica que nada se queda fuera.
 - **Capas:** router fino → servicio (`app/services/`) → dominio (`app/domain/`). Los schemas convierten desde el dominio (`ModelInfo.from_domain`); el dominio no importa FastAPI ni Pydantic.
 - **Nuevos routers** en `app/api/v1/<recurso>.py`, registrados en `app/api/v1/router.py`.
 - **Endpoints con llamadas bloqueantes** (psutil, subprocess, disco) se declaran con `def` (no `async def`) para que FastAPI los ejecute en el threadpool.

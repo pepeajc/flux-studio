@@ -43,4 +43,4 @@ Con el mismo fixture, el motor FAST (FLUX.2 Klein 4B) tarda 1 min 46 s y da una 
 - FLUX 3 prefiere instrucciones que describan la escena; su *prompt upsampler* oficial (18,8 GB) no se usa. Hay riesgo de reencuadres con instrucciones cortas ambiguas, aún sin probar (B-14).
 - Licencia Kommunity: las salidas pueden usarse comercialmente por debajo de 5 M$, a condición de filtrar o revisar el contenido antes de distribuirlo (§2(e)). Uso personal sin distribución por ahora; si se distribuye, revisar (B-16).
 - La vista previa de Auto en el frontend no conoce la memoria libre: si el backend cae a FAST por falta de memoria, la edición registra el motor real, pero el aviso previo decía QUALITY (B-15).
-- Los pesos de Kontext q4 (9 GB en `models/FLUX.1-Kontext-dev-mflux-q4`) no los usa la app; se pueden borrar.
+- Los pesos de Kontext q4 (9 GB) no los usa la app; borrados el 2026-12-06. El benchmark queda documentado en `docs/research/benchmarks/2026-12-05-quality.md`.

@@ -27,7 +27,7 @@ Comprueba que:
 
 - No hay archivos de `storage/`, `models/`, `.env`, bases de datos ni pesos.
 - Todo comportamiento nuevo tiene tests.
-- Si cambió un schema en `backend/app/schemas/`, también cambió `frontend/src/types/api.ts`, o al revés.
+- Si cambió un schema en `backend/app/schemas/`, los generados están al día (`make check` lo verifica; si cambia un nombre público, ajusta los alias de `frontend/src/types/api.ts`).
 
 ## 3. Actualizar la base de conocimiento
 

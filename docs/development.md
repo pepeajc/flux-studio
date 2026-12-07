@@ -27,11 +27,19 @@ Abrir <http://localhost:5173> → vista **Diagnóstico** debe mostrar «Conectad
 | Raíz | Qué hace |
 |---|---|
 | `make dev` | Backend + frontend juntos (`scripts/dev.sh`, Ctrl+C para ambos) |
-| `make check` | Lint + formato + tipos + tests (BE y FE) — sin modificar archivos |
+| `make api-types` | Vuelca el OpenAPI del backend y regenera los tipos TS (`ADR 0008`) |
+| `make check` | Tipos de la API al día + lint + formato + tipos + tests (BE y FE) — sin modificar archivos |
 | `make format` | Autofix + formato |
 | `make test` / `make lint` | Por separado |
 
 Comandos por paquete: ver `frontend/AGENTS.md` y `backend/AGENTS.md`.
+
+### Tipos de la API (ADR 0008)
+
+Los contratos viven en los schemas Pydantic. Tras cambiarlos: `make api-types` (escribe
+`frontend/src/types/openapi.json` y regenera `frontend/src/types/api.gen.ts`), ajusta los alias
+de `frontend/src/types/api.ts` si cambia un nombre público y confirma los dos archivos
+generados. `make check` regenera y falla si hay diferencias sin confirmar.
 
 ## Puertos y URLs
 
@@ -148,8 +156,9 @@ Variables (`FLUX_STUDIO_`): `FLUX3_PROVIDER_ENABLED` (true), `FLUX3_MODEL_DIR` (
 - Solo hay **un modelo residente**: alternar FAST y QUALITY recarga el otro (menos de 10 s).
 - **Auto** usa QUALITY si cabe en memoria (ADR 0007), así que una edición en Auto tarda
   ~1 min 50 s a 512² y ~9,5 min a 1024². Para iterar rápido, elige FAST.
-- Los pesos de Kontext q4 descargados durante la evaluación (`models/FLUX.1-Kontext-dev-mflux-q4`,
-  ~9 GB) no los usa la app y se pueden borrar.
+- Los pesos de Kontext q4 descargados durante la evaluación (~9 GB) ya no están en el
+  repositorio: se borraron (2026-12-06) porque la app no los usa; el benchmark de
+  Kontext queda documentado en `docs/research/benchmarks/2026-12-05-quality.md`.
 La spec de parámetros por motor viaja en `GET /models` (`engine_spec`) y el frontend la consume:
 oculta los controles fijos y ajusta los valores al motor resuelto.
 
@@ -170,6 +179,7 @@ oculta los controles fijos y ajusta los valores al motor resuelto.
 ## Problemas conocidos
 
 - **`npm install` falla con `Cannot read properties of null (reading 'edgesOut')`** (npm 10.9, al resolver el árbol sin lockfile). Con `package-lock.json` presente funciona. Si hay que regenerar el lockfile: `npx -y npm@11 install`.
+- **`frontend/.npmrc` activa `legacy-peer-deps`**: `openapi-typescript` 7 declara peer TypeScript `^5.x` y el proyecto usa TS 6 (ADR 0008). La salida generada compila bien; quitar el `.npmrc` cuando el peer range admita TS 6.
 - **Aviso de uv `VIRTUAL_ENV=… does not match the project environment`**: hay otro venv activo en la shell. Es inofensivo (uv usa `backend/.venv`); se elimina con `deactivate`.
 - **Descargas de Hugging Face se quedan colgadas sin progreso en esta red** (HTTP directo y XET). Solución: arrancar la descarga con `HF_HUB_DISABLE_XET=1` y un `HF_TOKEN`; si se corta, se reanuda con repetir el mismo comando. También afecta a mflux la primera vez que baja el text encoder pequeño.
 - **`npm audit`** reporta vulnerabilidades *moderate* en dependencias de desarrollo; ver `STATUS.md` → riesgos.

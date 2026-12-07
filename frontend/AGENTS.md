@@ -31,7 +31,7 @@ src/
   composables/           useRemote: máquina de estados de datos remotos
   services/api.ts        ÚNICO punto de acceso a la API (fetch tipado, ApiError)
   services/generation/   GenerationEngine (contrato de jobs) + apiEngine (POST /generations + SSE)
-  types/api.ts           espejo de los schemas Pydantic del backend
+  types/api.ts           alias públicos de la API (encima de types/api.gen.ts, generado)
   utils/                 formato (bytes, porcentajes)
   assets/main.css        tokens de diseño — ver docs/design.md
   __tests__/fixtures.ts  datos de prueba compartidos y scriptedEngine()
@@ -41,7 +41,7 @@ src/
 ## Reglas
 
 - **Acceso a la API solo vía `services/api.ts`.** Los componentes nunca llaman a `fetch` directamente. Los errores se exponen como `ApiError` con `kind` (`network`, `timeout`, `http`, `parse`) para que la UI muestre mensajes accionables.
-- **Tipos de la API en `types/api.ts`**, con un comentario que apunte al schema Pydantic espejo. Cambiar uno implica cambiar el otro.
+- **Tipos de la API en `types/api.ts`** (alias de `types/api.gen.ts`, que genera `openapi-typescript` desde el OpenAPI del backend; ADR 0008). `api.gen.ts` y `openapi.json` no se editan a mano: regenera con `make api-types` tras un cambio de schema, y actualiza los alias si el nombre público cambia.
 - **Datos remotos = `useRemote` + `AsyncState`.** Los stores exponen `useRemote(...).state`; las vistas lo pintan con `<AsyncState>` (carga, error con reintento, vacío y éxito). No reinventes estados de carga en cada vista.
 - **Estado compartido en stores** (`stores/`); estado local de una pantalla, en la propia vista.
 - **No inventar progreso.** Solo mostrar porcentajes que el backend proporcione.

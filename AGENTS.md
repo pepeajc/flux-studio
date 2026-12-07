@@ -45,7 +45,7 @@ storage/, models/  Datos y pesos en runtime — ignorados por Git, nunca los ver
 3. **No inventes.** Ni compatibilidad de modelos, ni cifras de memoria, ni benchmarks, ni licencias. Verifica en documentación oficial (fuente + fecha) y mide en el M4. Lo no verificado se marca como tal. Ver [docs/research/README.md](docs/research/README.md).
 4. **Sin ML hasta su fase.** No instales PyTorch/MLX/diffusers ni descargues pesos antes de la Fase 4.
 5. **Seguridad local.** La API escucha en `127.0.0.1`; CORS solo en `development`; nunca aceptar rutas de archivo del cliente; nada de secretos, pesos, outputs ni bases de datos en Git.
-6. **Contratos sincronizados.** Todo cambio en un schema Pydantic (`backend/app/schemas`) se refleja en `frontend/src/types/api.ts` en el mismo cambio, con tests en ambos lados.
+6. **Contratos sincronizados.** La fuente de los contratos son los schemas Pydantic (`backend/app/schemas`); el OpenAPI se vuelca a `frontend/src/types/openapi.json` y `openapi-typescript` genera `frontend/src/types/api.gen.ts` (ADR 0008). Tras un cambio de schema: `make api-types`, ajusta los alias de `frontend/src/types/api.ts` si cambia un nombre público, y confirma los archivos generados. `make check` falla si los generados no están al día.
 7. **No crees carpetas vacías "por si acaso".** Cada módulo aparece cuando se implementa.
 8. **Dependencias nuevas:** justifícalas en el resumen de la tarea; si son estructurales (UI kit, ORM, motor ML…), registra un ADR.
 
