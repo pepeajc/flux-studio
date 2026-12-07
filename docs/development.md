@@ -67,6 +67,7 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_MAX_IMAGE_SIDE` / `MIN_IMAGE_SIDE` | `4096` / `64` | Provisional; igual que el frontend |
 | `FLUX_STUDIO_ENABLE_MOCK_PROVIDER` | vacío (= activo solo en `development`) | Motor simulado |
 | `FLUX_STUDIO_MOCK_DELAY_SCALE` | `1.0` | Multiplica los tiempos del simulador (`0` = instantáneo) |
+| `FLUX_STUDIO_TRAINING_BASE_MODEL_DIR` | `<repo>/models/FLUX.2-klein-base-4B` | Pesos del base entrenable para LoRAs de edición (Fase 6) |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -161,6 +162,37 @@ Variables (`FLUX_STUDIO_`): `FLUX3_PROVIDER_ENABLED` (true), `FLUX3_MODEL_DIR` (
   Kontext queda documentado en `docs/research/benchmarks/2026-12-05-quality.md`.
 La spec de parámetros por motor viaja en `GET /models` (`engine_spec`) y el frontend la consume:
 oculta los controles fijos y ajusta los valores al motor resuelto.
+
+## Entrenamiento LoRA en el backend (Fase 6)
+
+`POST /api/v1/trainings` lanza un `mflux-train` real en un **subproceso** aislado
+(`app/services/training_runner.py`): un fallo de memoria o de Metal no tumba la API y al salir
+el proceso libera toda su memoria. La receta (config JSON de mflux) se guarda íntegra en la fila
+del run; los checkpoints reanudables los escribe mflux bajo el directorio del run.
+
+- **Bases entrenables** (`GET /api/v1/trainings/bases`): el destilado klein-4B (solo txt2img,
+  reutiliza `KLEIN_MODEL_DIR`) y `FLUX.2-klein-base-4B` (txt2img + edición; 22 GB descargados con
+  el comando de abajo). Ambas revisiones están verificadas contra la API de HF (2026-12-07).
+- **Receta por defecto** = la de los benchmarks del M4 (q8, gradient checkpointing, low_ram,
+  caché 2 GB, rank 16, AdamW 1e-4); pico medido ~11,6 GB a 512², sin swap.
+- **Progreso:** el runner parchea el `tqdm` de mflux y emite una línea JSON por paso; el trabajo
+  lo traduce a `running n/N` en `GET /jobs/{id}` y SSE.
+- **Cancelar** envía SIGTERM: el runner lanza `StopTrainingException` en el siguiente paso y
+  mflux guarda un checkpoint antes de salir. El run queda reanudable.
+- **Reanudar:** `POST /api/v1/trainings/{id}/resume` crea un run nuevo con la misma receta que
+  continúa desde el último checkpoint (sigue escribiendo en el directorio del run original).
+- Antes de entrenar, el backend libera el motor residente de edición (`release_resident`).
+
+```bash
+# pesos del base entrenable (una vez; ~22 GB en models/FLUX.2-klein-base-4B, revisión a3b4f48)
+HF_HUB_DISABLE_XET=1 backend/.venv/bin/hf download black-forest-labs/FLUX.2-klein-base-4B \
+  --local-dir models/FLUX.2-klein-base-4B
+```
+
+Aceptación medida vía API (2026-12-07, destilado, 2 imágenes 512², seed 42): entrenamiento
+completo de 10 pasos en ~4 min (~24 s/paso, algo más lento que el benchmark CLI, que medía
+14,6–17,5 s/paso), cancelación en marcha con checkpoint guardado y resume que continúa desde él.
+1024² de entrenamiento sigue sin medir (ver investigación de LoRA).
 
 ## Tests del backend
 

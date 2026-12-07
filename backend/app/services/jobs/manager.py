@@ -1,63 +1,49 @@
 """Local job queue: one heavy job at a time (plan §3), progress fan-out for SSE.
 
 Live state of running jobs is kept in memory and published on every change; SQLite is written on
-status transitions only (not on every step), so progress never waits on disk.
+status transitions only (not on every step), so progress never waits on disk. What a job does is
+a `JobWork` (app.services.jobs.work): generations run an engine, training runs mflux-train in a
+subprocess — both share this single queue and worker.
 """
 
 import asyncio
 import contextlib
 import dataclasses
 import logging
-import secrets
 from dataclasses import dataclass
 
 from app.core.errors import AppError, NotFoundError
 from app.db.database import Database
-from app.db.repositories import (
-    get_asset,
-    get_job,
-    mark_interrupted_jobs,
-    save_generation_outcome,
-    save_job,
-    utc_now,
-)
-from app.domain.jobs import (
-    AssetKind,
-    ErrorKind,
-    Generation,
-    Job,
-    JobError,
-    JobStatus,
-)
-from app.services.inference.base import (
-    Cancelled,
-    EditProvider,
-    EditRequest,
-    ProviderError,
-)
-from app.services.storage.files import FileStore, safe_stem
-from app.services.storage.images import make_thumbnail
+from app.db.repositories import get_job, mark_interrupted_jobs, save_job, utc_now
+from app.domain.jobs import ErrorKind, Job, JobError, JobStatus
+from app.services.inference.base import Cancelled, ProviderError
+from app.services.jobs.work import JobWork
+from app.services.storage.files import FileStore
 
 logger = logging.getLogger(__name__)
-
-MAX_SEED = 2**32 - 1
-UNEXPECTED_ERROR = "La edición falló por un error inesperado."
 
 
 @dataclass(slots=True)
 class _Pending:
     job: Job
-    generation: Generation
-    provider: EditProvider
+    work: JobWork
 
 
 class _Reporter:
+    """The manager's progress bridge: persists transitions, publishes step updates."""
+
     def __init__(self, manager: "JobManager", job: Job) -> None:
         self.manager = manager
         self.job = job
 
+    async def preparing(self) -> None:
+        await self.manager._transition(self.job, JobStatus.PREPARING)
+
     async def loading_model(self) -> None:
         await self.manager._transition(self.job, JobStatus.LOADING_MODEL)
+
+    async def saving(self) -> None:
+        await self.manager._transition(self.job, JobStatus.SAVING)
 
     async def step(self, step: int, total_steps: int) -> None:
         first = self.job.status is not JobStatus.RUNNING
@@ -99,9 +85,9 @@ class JobManager:
 
     # -------------------------------------------------------------- public
 
-    async def submit(self, job: Job, generation: Generation, provider: EditProvider) -> None:
+    async def submit(self, job: Job, work: JobWork) -> None:
         self._live[job.id] = job
-        self._pending[job.id] = _Pending(job, generation, provider)
+        self._pending[job.id] = _Pending(job, work)
         await self._queue.put(job.id)
 
     async def get(self, job_id: str) -> Job | None:
@@ -175,65 +161,16 @@ class JobManager:
                 logger.exception("Job %s crashed outside the normal error paths", job_id)
 
     async def _process(self, pending: _Pending) -> None:
-        job, generation, provider = pending.job, pending.generation, pending.provider
+        job, work = pending.job, pending.work
 
         def is_cancelled() -> bool:
             return job.id in self._cancel_requested
 
+        reporter = _Reporter(self, job)
         try:
             job.started_at = utc_now()
-            # Record the engine up front so a failed edit still says which engine failed.
-            generation.engine_id = provider.id
-            generation.engine_name = provider.name
-            generation.simulated = provider.simulated
-            await asyncio.to_thread(save_generation_outcome, self.db, generation)
-            await self._transition(job, JobStatus.PREPARING)
-            input_asset = await asyncio.to_thread(get_asset, self.db, generation.input_asset_id)
-            if input_asset is None:
-                raise ProviderError(ErrorKind.INVALID_INPUT, "No se encontró la imagen de entrada.")
-            image = await asyncio.to_thread(self.files.resolve(input_asset).read_bytes)
-            if is_cancelled():
-                raise Cancelled
-
-            seed = generation.parameters.seed
-            if seed is None:
-                seed = secrets.randbelow(MAX_SEED + 1)
-            request = EditRequest(
-                image=image, prompt=generation.prompt, parameters=generation.parameters, seed=seed
-            )
-            started = asyncio.get_running_loop().time()
-            result = await provider.edit(request, _Reporter(self, job), is_cancelled)
-            duration_ms = round((asyncio.get_running_loop().time() - started) * 1000)
-
-            await self._transition(job, JobStatus.SAVING)
-            stem = safe_stem(input_asset.filename)
-            output = await asyncio.to_thread(
-                self.files.save,
-                result.image_png,
-                kind=AssetKind.OUTPUT,
-                extension="png",
-                width=result.width,
-                height=result.height,
-                filename=f"{stem}-editada.png",
-            )
-            thumb_bytes, tw, th = await asyncio.to_thread(make_thumbnail, result.image_png)
-            thumb = await asyncio.to_thread(
-                self.files.save,
-                thumb_bytes,
-                kind=AssetKind.THUMBNAIL,
-                extension="webp",
-                width=tw,
-                height=th,
-                filename=f"{stem}-editada-miniatura.webp",
-            )
-
-            generation.output_asset_id = output.id
-            generation.output_thumbnail_id = thumb.id
-            generation.seed_used = seed
-            generation.duration_ms = duration_ms
-            await asyncio.to_thread(save_generation_outcome, self.db, generation)
+            await work.run(reporter, is_cancelled, job)
             await self._finish(job, JobStatus.COMPLETED)
-
         except Cancelled:
             await self._finish(job, JobStatus.CANCELLED)
         except ProviderError as error:
@@ -241,5 +178,5 @@ class JobManager:
         except Exception:
             logger.exception("Job %s failed unexpectedly", job.id)
             await self._finish(
-                job, JobStatus.FAILED, JobError(ErrorKind.INFERENCE, UNEXPECTED_ERROR)
+                job, JobStatus.FAILED, JobError(ErrorKind.INFERENCE, work.failure_message)
             )

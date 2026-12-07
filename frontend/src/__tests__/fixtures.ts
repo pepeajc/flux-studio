@@ -168,6 +168,7 @@ export function scriptedEngine() {
 export function jobFixture(overrides: Partial<JobResponse> = {}): JobResponse {
   return {
     id: 'job-1',
+    kind: 'generation',
     status: 'queued',
     step: null,
     total_steps: null,

@@ -22,6 +22,7 @@ from app.domain.jobs import (
     JobKind,
     JobStatus,
 )
+from app.domain.training import LoraAdapter, TrainingRun
 
 INTERRUPTED_MESSAGE = "La aplicación se cerró antes de terminar esta edición."
 
@@ -461,3 +462,156 @@ def dataset_has_training_runs(db: Database, dataset_id: str) -> bool:
             "SELECT COUNT(*) FROM training_runs WHERE dataset_id = ?", (dataset_id,)
         ).fetchone()[0]
     return count > 0
+
+
+# ------------------------------------------------------------ training runs
+
+
+def insert_training_run(db: Database, run: TrainingRun) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO training_runs (id, job_id, dataset_id, mode, base_model,
+                                         base_revision, config_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                run.id,
+                run.job_id,
+                run.dataset_id,
+                run.mode.value,
+                run.base_model,
+                run.base_revision,
+                run.config_json,
+                _iso(run.created_at),
+                _iso(run.updated_at),
+            ),
+        )
+
+
+def _training_run(row: sqlite3.Row) -> TrainingRun:
+    return TrainingRun(
+        id=row["id"],
+        job_id=row["job_id"],
+        dataset_id=row["dataset_id"],
+        mode=DatasetMode(row["mode"]),
+        base_model=row["base_model"],
+        base_revision=row["base_revision"],
+        config_json=row["config_json"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+        updated_at=datetime.fromisoformat(row["updated_at"]),
+    )
+
+
+def get_training_run(db: Database, run_id: str) -> TrainingRun | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM training_runs WHERE id = ?", (run_id,)).fetchone()
+    return _training_run(row) if row else None
+
+
+def get_training_run_by_job(db: Database, job_id: str) -> TrainingRun | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM training_runs WHERE job_id = ?", (job_id,)).fetchone()
+    return _training_run(row) if row else None
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingRunPage:
+    items: list[tuple[TrainingRun, Job]]
+    total: int
+
+
+def list_training_runs(db: Database, limit: int, offset: int) -> TrainingRunPage:
+    """Newest first, each with its job."""
+    with db.connect() as c:
+        total: int = c.execute("SELECT COUNT(*) FROM training_runs").fetchone()[0]
+        rows = c.execute(
+            """SELECT r.*, j.id AS j_id, j.kind AS j_kind, j.status, j.step,
+                      j.total_steps, j.error_kind, j.error_message,
+                      j.created_at AS j_created_at, j.started_at, j.finished_at
+               FROM training_runs r JOIN jobs j ON j.id = r.job_id
+               ORDER BY r.created_at DESC, r.id DESC
+               LIMIT ? OFFSET ?""",
+            (limit, offset),
+        ).fetchall()
+    items = []
+    for row in rows:
+        job = Job(
+            id=row["j_id"],
+            status=JobStatus(row["status"]),
+            kind=JobKind(row["j_kind"]),
+            step=row["step"],
+            total_steps=row["total_steps"],
+            error=JobError(ErrorKind(row["error_kind"]), row["error_message"])
+            if row["error_kind"]
+            else None,
+            created_at=datetime.fromisoformat(row["j_created_at"]),
+            started_at=_dt(row["started_at"]),
+            finished_at=_dt(row["finished_at"]),
+        )
+        items.append((_training_run(row), job))
+    return TrainingRunPage(items=items, total=total)
+
+
+def bump_training_run_updated_at(db: Database, run_id: str) -> None:
+    with db.connect() as c:
+        c.execute("UPDATE training_runs SET updated_at = ? WHERE id = ?", (_iso(utc_now()), run_id))
+
+
+def delete_training_run(db: Database, run_id: str) -> None:
+    """Deletes the run row; its adapter row and files are deleted by the caller first."""
+    with db.connect() as c:
+        c.execute("DELETE FROM training_runs WHERE id = ?", (run_id,))
+
+
+# ----------------------------------------------------------- lora adapters
+
+
+def insert_lora_adapter(db: Database, adapter: LoraAdapter) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO lora_adapters (id, run_id, base_model, base_revision, mode, rank,
+                                          rel_path, size_bytes, license, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                adapter.id,
+                adapter.run_id,
+                adapter.base_model,
+                adapter.base_revision,
+                adapter.mode.value,
+                adapter.rank,
+                adapter.rel_path,
+                adapter.size_bytes,
+                adapter.license,
+                _iso(adapter.created_at),
+            ),
+        )
+
+
+def _lora_adapter(row: sqlite3.Row) -> LoraAdapter:
+    return LoraAdapter(
+        id=row["id"],
+        run_id=row["run_id"],
+        base_model=row["base_model"],
+        base_revision=row["base_revision"],
+        mode=DatasetMode(row["mode"]),
+        rank=row["rank"],
+        rel_path=row["rel_path"],
+        size_bytes=row["size_bytes"],
+        license=row["license"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+    )
+
+
+def get_lora_adapter_by_run(db: Database, run_id: str) -> LoraAdapter | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM lora_adapters WHERE run_id = ?", (run_id,)).fetchone()
+    return _lora_adapter(row) if row else None
+
+
+def delete_lora_adapter(db: Database, run_id: str) -> LoraAdapter | None:
+    """Deletes and returns the adapter row of a run (the caller removes its file)."""
+    adapter = get_lora_adapter_by_run(db, run_id)
+    if adapter is None:
+        return None
+    with db.connect() as c:
+        c.execute("DELETE FROM lora_adapters WHERE run_id = ?", (run_id,))
+    return adapter

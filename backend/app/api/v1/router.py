@@ -10,6 +10,7 @@ from app.api.v1 import (
     maintenance,
     models,
     system,
+    trainings,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -22,3 +23,4 @@ api_router.include_router(history.router)
 api_router.include_router(assets.router)
 api_router.include_router(maintenance.router)
 api_router.include_router(datasets.router)
+api_router.include_router(trainings.router)

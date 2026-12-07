@@ -23,6 +23,8 @@ Prioridad: **Alta** (bloquea una fase o afecta a datos o seguridad) · **Media**
 | B-16 | **Obligación de filtrado o revisión (§2(e) de la licencia FLUX Kommunity)** si alguna vez se distribuyen salidas de QUALITY; hoy el uso es personal y sin distribución. Valorar filtros de contenido o un aviso en la descarga. | ADR 0007 | Si se distribuye | Baja |
 | B-17 | **Salidas de QUALITY por encima de ~1 MP**: medir 1536² y 2048² en el M4 (tiempo y memoria) antes de subir `OUTPUT_MAX_PIXELS` en `flux3.py`. | ADR 0007 | Si hace falta | Baja |
 | B-18 | **Flake de `test_delete_generation_removes_rows_and_files`** bajo carga pesada del disco (falló 2× en `make check` con una descarga de 22 GB en segundo plano; aislado y con el equipo en reposo pasa siempre). Reproducir el assert exacto bajo carga y endurecerlo si confirma una carrera real en el worker. | Fase 6 | Si vuelve a fallar | Baja |
+| B-19 | **Monitoring de mflux sin conectar**: las pérdidas (loss.json en cada checkpoint) y las imágenes de preview que `mflux-train` puede generar (`monitoring` en la config, hoy omitida en la receta) no se exponen en la app. Conectarlas cuando el LoRA Studio las pida. | Fase 6 | Con el LoRA Studio | Baja |
+| B-20 | **Borrar un run fuente deja sin checkpoints al run reanudado** que continúa en su directorio (documentado en architecture.md). Si el LoRA Studio lo hace frecuente, añadir una comprobación de runs dependientes al DELETE. | Fase 6 | Si molesta | Baja |
 
 ## Hechas
 

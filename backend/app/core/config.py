@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     flux3_model_dir: Path = REPO_ROOT / "models" / "flux-3-image-klein-mflux-q4"
     flux3_mlx_cache_limit_gb: float = 2.0
 
+    # FLUX.2 Klein Base 4B (training base for edit LoRAs, phase 6). The distilled klein-4B
+    # reuses `klein_model_dir`; revision recorded in app/domain/training.py (verified on HF).
+    training_base_model_dir: Path = REPO_ROOT / "models" / "FLUX.2-klein-base-4B"
+
     @property
     def mock_provider_enabled(self) -> bool:
         if self.enable_mock_provider is None:

@@ -1095,6 +1095,325 @@
           }
         }
       }
+    },
+    "/api/v1/trainings/bases": {
+      "get": {
+        "tags": [
+          "trainings"
+        ],
+        "summary": "Get Trainable Bases",
+        "description": "Base models `mflux-train` can fine-tune, with their verified revision.",
+        "operationId": "get_trainable_bases_api_v1_trainings_bases_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrainableBaseInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Get Trainable Bases Api V1 Trainings Bases Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trainings": {
+      "get": {
+        "tags": [
+          "trainings"
+        ],
+        "summary": "List Trainings Endpoint",
+        "description": "Training runs, newest first.",
+        "operationId": "list_trainings_endpoint_api_v1_trainings_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 24,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "trainings"
+        ],
+        "summary": "Post Training",
+        "description": "Queues a LoRA training run over a dataset. Follow it with `GET /jobs/{job.id}/events`.",
+        "operationId": "post_training_api_v1_trainings_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dataset not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Weights not installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trainings/{run_id}": {
+      "get": {
+        "tags": [
+          "trainings"
+        ],
+        "summary": "Get Training Endpoint",
+        "operationId": "get_training_endpoint_api_v1_trainings__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "trainings"
+        ],
+        "summary": "Delete Training Endpoint",
+        "description": "Deletes one run with its adapter file, config and checkpoints.",
+        "operationId": "delete_training_endpoint_api_v1_trainings__run_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Run unfinished",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trainings/{run_id}/resume": {
+      "post": {
+        "tags": [
+          "trainings"
+        ],
+        "summary": "Post Training Resume",
+        "description": "Continues a finished run from its latest checkpoint as a new run (same recipe).",
+        "operationId": "post_training_resume_api_v1_trainings__run_id__resume_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dataset not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Weights not installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1217,6 +1536,20 @@
           "lora_training"
         ],
         "title": "Capability"
+      },
+      "CheckpointInfo": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "title": "CheckpointInfo",
+        "description": "The latest resumable checkpoint of a run (mflux `NNNNNNN_checkpoint.zip`)."
       },
       "CleanupResult": {
         "properties": {
@@ -1839,11 +2172,24 @@
         ],
         "title": "HistoryPage"
       },
+      "JobKind": {
+        "type": "string",
+        "enum": [
+          "generation",
+          "training"
+        ],
+        "title": "JobKind",
+        "description": "What a job produces: an edit (generation) or a LoRA adapter (training, phase 6)."
+      },
       "JobResponse": {
         "properties": {
           "id": {
             "type": "string",
             "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/JobKind",
+            "default": "generation"
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
@@ -1936,6 +2282,55 @@
           "cancelled"
         ],
         "title": "JobStatus"
+      },
+      "LoraAdapterInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "base_model": {
+            "type": "string",
+            "title": "Base Model"
+          },
+          "base_revision": {
+            "type": "string",
+            "title": "Base Revision"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DatasetMode"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "base_model",
+          "base_revision",
+          "mode",
+          "rank",
+          "size_bytes",
+          "license",
+          "created_at"
+        ],
+        "title": "LoraAdapterInfo",
+        "description": "The adapter a completed run produced, tied to an exact base revision (plan §7)."
       },
       "MemoryInfo": {
         "properties": {
@@ -2281,6 +2676,261 @@
         ],
         "title": "SystemResourcesResponse",
         "description": "`SystemResourcesResponse` contract (ADR 0008: types generated from the OpenAPI schema)."
+      },
+      "TrainableBaseInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "hf_repo": {
+            "type": "string",
+            "title": "Hf Repo"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "supports_edit": {
+            "type": "boolean",
+            "title": "Supports Edit"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "hf_repo",
+          "revision",
+          "license",
+          "supports_edit",
+          "installed"
+        ],
+        "title": "TrainableBaseInfo",
+        "description": "A base model `mflux-train` can fine-tune. `installed`: local weights present."
+      },
+      "TrainingCreate": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "base_model": {
+            "type": "string",
+            "title": "Base Model"
+          },
+          "rank": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Rank",
+            "default": 16
+          },
+          "learning_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Learning Rate",
+            "default": 0.0001
+          },
+          "num_epochs": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 1.0,
+            "title": "Num Epochs",
+            "default": 100
+          },
+          "batch_size": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Batch Size",
+            "default": 1
+          },
+          "max_resolution": {
+            "type": "integer",
+            "maximum": 1024.0,
+            "minimum": 256.0,
+            "title": "Max Resolution",
+            "default": 512
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "save_frequency": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Save Frequency",
+            "default": 50
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "base_model"
+        ],
+        "title": "TrainingCreate",
+        "description": "Launch a LoRA training run over an exported dataset."
+      },
+      "TrainingPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "TrainingPage"
+      },
+      "TrainingResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobResponse"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DatasetMode"
+          },
+          "base_model": {
+            "type": "string",
+            "title": "Base Model"
+          },
+          "base_revision": {
+            "type": "string",
+            "title": "Base Revision"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "learning_rate": {
+            "type": "number",
+            "title": "Learning Rate"
+          },
+          "num_epochs": {
+            "type": "integer",
+            "title": "Num Epochs"
+          },
+          "batch_size": {
+            "type": "integer",
+            "title": "Batch Size"
+          },
+          "max_resolution": {
+            "type": "integer",
+            "title": "Max Resolution"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "save_frequency": {
+            "type": "integer",
+            "title": "Save Frequency"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "latest_checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adapter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoraAdapterInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job",
+          "dataset_id",
+          "mode",
+          "base_model",
+          "base_revision",
+          "rank",
+          "learning_rate",
+          "num_epochs",
+          "batch_size",
+          "max_resolution",
+          "seed",
+          "save_frequency",
+          "created_at",
+          "updated_at",
+          "latest_checkpoint",
+          "adapter"
+        ],
+        "title": "TrainingResponse",
+        "description": "One training run with its live job state and outcome."
       },
       "ValidationError": {
         "properties": {

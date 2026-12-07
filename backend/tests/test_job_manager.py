@@ -17,6 +17,7 @@ from app.services.inference.base import (
     ProgressReporter,
 )
 from app.services.jobs.manager import JobManager
+from app.services.jobs.work import GenerationWork
 from app.services.storage.files import FileStore
 from tests.images import image_bytes
 
@@ -82,7 +83,7 @@ async def test_cancel_right_after_pickup_is_not_overwritten(tmp_path: Path) -> N
     provider = GatedProvider()
     job, generation = new_job(db, files, "j1")
 
-    await manager.submit(job, generation, provider)
+    await manager.submit(job, GenerationWork(db, files, generation, provider))
     await provider.started.wait()  # picked up; status may still read queued/preparing
     await manager.cancel("j1")
     provider.gate.set()
@@ -104,9 +105,9 @@ async def test_cancel_while_queued_skips_the_job(tmp_path: Path) -> None:
     second, second_gen = new_job(db, files, "second")
     never = GatedProvider()
 
-    await manager.submit(first, first_gen, blocker)
+    await manager.submit(first, GenerationWork(db, files, first_gen, blocker))
     await blocker.started.wait()
-    await manager.submit(second, second_gen, never)
+    await manager.submit(second, GenerationWork(db, files, second_gen, never))
     await manager.cancel("second")
     blocker.gate.set()
     await asyncio.sleep(0.05)

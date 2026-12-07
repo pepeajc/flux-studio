@@ -345,6 +345,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trainings/bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trainable Bases
+         * @description Base models `mflux-train` can fine-tune, with their verified revision.
+         */
+        get: operations["get_trainable_bases_api_v1_trainings_bases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trainings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Trainings Endpoint
+         * @description Training runs, newest first.
+         */
+        get: operations["list_trainings_endpoint_api_v1_trainings_get"];
+        put?: never;
+        /**
+         * Post Training
+         * @description Queues a LoRA training run over a dataset. Follow it with `GET /jobs/{job.id}/events`.
+         */
+        post: operations["post_training_api_v1_trainings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trainings/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Training Endpoint */
+        get: operations["get_training_endpoint_api_v1_trainings__run_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Training Endpoint
+         * @description Deletes one run with its adapter file, config and checkpoints.
+         */
+        delete: operations["delete_training_endpoint_api_v1_trainings__run_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trainings/{run_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Training Resume
+         * @description Continues a finished run from its latest checkpoint as a new run (same recipe).
+         */
+        post: operations["post_training_resume_api_v1_trainings__run_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -411,6 +496,14 @@ export interface components {
          * @enum {string}
          */
         Capability: "image_edit" | "lora_training";
+        /**
+         * CheckpointInfo
+         * @description The latest resumable checkpoint of a run (mflux `NNNNNNN_checkpoint.zip`).
+         */
+        CheckpointInfo: {
+            /** Step */
+            step: number;
+        };
         /**
          * CleanupResult
          * @description What a storage cleanup removed (files without a row, rows without a generation).
@@ -653,10 +746,18 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /**
+         * JobKind
+         * @description What a job produces: an edit (generation) or a LoRA adapter (training, phase 6).
+         * @enum {string}
+         */
+        JobKind: "generation" | "training";
         /** JobResponse */
         JobResponse: {
             /** Id */
             id: string;
+            /** @default generation */
+            kind: components["schemas"]["JobKind"];
             status: components["schemas"]["JobStatus"];
             /** Step */
             step: number | null;
@@ -678,6 +779,30 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "preparing" | "loading_model" | "running" | "saving" | "completed" | "failed" | "cancelled";
+        /**
+         * LoraAdapterInfo
+         * @description The adapter a completed run produced, tied to an exact base revision (plan §7).
+         */
+        LoraAdapterInfo: {
+            /** Id */
+            id: string;
+            /** Base Model */
+            base_model: string;
+            /** Base Revision */
+            base_revision: string;
+            mode: components["schemas"]["DatasetMode"];
+            /** Rank */
+            rank: number;
+            /** Size Bytes */
+            size_bytes: number;
+            /** License */
+            license: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * MemoryInfo
          * @description `MemoryInfo` contract (ADR 0008: types generated from the OpenAPI schema).
@@ -837,6 +962,121 @@ export interface components {
         SystemResourcesResponse: {
             platform: components["schemas"]["PlatformInfo"];
             memory: components["schemas"]["MemoryInfo"];
+        };
+        /**
+         * TrainableBaseInfo
+         * @description A base model `mflux-train` can fine-tune. `installed`: local weights present.
+         */
+        TrainableBaseInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Hf Repo */
+            hf_repo: string;
+            /** Revision */
+            revision: string;
+            /** License */
+            license: string;
+            /** Supports Edit */
+            supports_edit: boolean;
+            /** Installed */
+            installed: boolean;
+        };
+        /**
+         * TrainingCreate
+         * @description Launch a LoRA training run over an exported dataset.
+         */
+        TrainingCreate: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Base Model */
+            base_model: string;
+            /**
+             * Rank
+             * @default 16
+             */
+            rank: number;
+            /**
+             * Learning Rate
+             * @default 0.0001
+             */
+            learning_rate: number;
+            /**
+             * Num Epochs
+             * @default 100
+             */
+            num_epochs: number;
+            /**
+             * Batch Size
+             * @default 1
+             */
+            batch_size: number;
+            /**
+             * Max Resolution
+             * @default 512
+             */
+            max_resolution: number;
+            /** Seed */
+            seed?: number | null;
+            /**
+             * Save Frequency
+             * @default 50
+             */
+            save_frequency: number;
+        };
+        /** TrainingPage */
+        TrainingPage: {
+            /** Items */
+            items: components["schemas"]["TrainingResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /**
+         * TrainingResponse
+         * @description One training run with its live job state and outcome.
+         */
+        TrainingResponse: {
+            /** Id */
+            id: string;
+            job: components["schemas"]["JobResponse"];
+            /** Dataset Id */
+            dataset_id: string;
+            mode: components["schemas"]["DatasetMode"];
+            /** Base Model */
+            base_model: string;
+            /** Base Revision */
+            base_revision: string;
+            /** Rank */
+            rank: number;
+            /** Learning Rate */
+            learning_rate: number;
+            /** Num Epochs */
+            num_epochs: number;
+            /** Batch Size */
+            batch_size: number;
+            /** Max Resolution */
+            max_resolution: number;
+            /** Seed */
+            seed: number;
+            /** Save Frequency */
+            save_frequency: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            latest_checkpoint: components["schemas"]["CheckpointInfo"] | null;
+            adapter: components["schemas"]["LoraAdapterInfo"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1661,6 +1901,247 @@ export interface operations {
             };
             /** @description Dataset not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trainable_bases_api_v1_trainings_bases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainableBaseInfo"][];
+                };
+            };
+        };
+    };
+    list_trainings_endpoint_api_v1_trainings_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_training_api_v1_trainings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingResponse"];
+                };
+            };
+            /** @description Dataset not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Weights not installed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_training_endpoint_api_v1_trainings__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingResponse"];
+                };
+            };
+            /** @description Training not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_training_endpoint_api_v1_trainings__run_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionResult"];
+                };
+            };
+            /** @description Training not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Run unfinished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_training_resume_api_v1_trainings__run_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingResponse"];
+                };
+            };
+            /** @description Dataset not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Weights not installed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

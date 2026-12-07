@@ -85,6 +85,16 @@ class ProviderRegistry:
         await self.flux3.release()
         self._slot.shutdown()
 
+    async def release_resident(self) -> None:
+        """Frees the resident engine before another heavy job (training) needs the memory.
+
+        Unlike `release_all`, the MLX thread keeps working for later edits.
+        """
+        if self.mock is not None:
+            await self.mock.release()
+        await self.klein.release()
+        await self.flux3.release()
+
 
 def _estimated_bytes(provider: MfluxEditProvider) -> int:
     definition = get_model_definition(provider.id)

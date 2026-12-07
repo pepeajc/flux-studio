@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.domain.jobs import Asset, ErrorKind, Generation, Job, JobStatus
+from app.domain.jobs import Asset, ErrorKind, Generation, Job, JobKind, JobStatus
 
 MAX_PROMPT_LENGTH = 1000
 MAX_SEED = 2**32 - 1
@@ -34,6 +34,7 @@ def error_responses(codes: dict[int, str]) -> dict[int | str, dict[str, Any]]:
 
 class JobResponse(BaseModel):
     id: str
+    kind: JobKind = JobKind.GENERATION
     status: JobStatus
     step: int | None
     total_steps: int | None
@@ -46,6 +47,7 @@ class JobResponse(BaseModel):
     def from_domain(cls, job: Job) -> "JobResponse":
         return cls(
             id=job.id,
+            kind=job.kind,
             status=job.status,
             step=job.step,
             total_steps=job.total_steps,

@@ -32,4 +32,8 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **DatasetItem** | Un elemento de un dataset: imagen objetivo, caption y (en modo edición) imagen de contexto. |
 | **Export (layout de mflux)** | Copia derivada del dataset en `storage/dataset_exports/{id}/` con el formato que espera `mflux-train` (`NN.txt + NN.png|jpg` en txt2img; `NN_in.txt + NN_in.png + NN_out.png` en edición). Se reconstruye al exportar y se borra con el dataset. |
 | **LoRA / adaptador** | Pesos de ajuste ligados a una arquitectura y revisión exacta de modelo base. |
+| **Trainable base** | Modelo base que `mflux-train` puede ajustar: `flux2-klein-4b` (destilado, solo txt2img) y `flux2-klein-base-4b` (txt2img + edición). Cada uno publica su repositorio y revisión de HF verificados. |
+| **TrainingRun** | Un lanzamiento de `mflux-train`: receta (config JSON), dataset, base con revisión y el Job que sigue su progreso. Un run reanudado es un run nuevo con la misma receta. |
+| **Checkpoint** | Zip reanudable que mflux escribe cada `save_frequency` pasos (y al cancelar): adaptador + optimizador + iterador + pérdidas. El último de un run permite `resume`. |
+| **Recipe** | Los hiperparámetros del run (rank, learning rate, épocas, batch, resolución…) materializados en el `config.json` que se guarda con el run y viaja dentro de sus checkpoints. |
 | **MPS / MLX** | Backends de ejecución en Apple Silicon: PyTorch Metal Performance Shaders / framework de Apple. |

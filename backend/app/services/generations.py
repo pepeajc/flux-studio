@@ -33,6 +33,7 @@ from app.schemas.jobs import (
 )
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
+from app.services.jobs.work import GenerationWork
 from app.services.storage.files import FileStore, safe_stem
 from app.services.storage.images import inspect_image, make_thumbnail
 
@@ -119,7 +120,7 @@ async def create_generation(
     assets = await asyncio.to_thread(get_assets, db, [input_id, thumb_id])
     # Snapshot before submitting: from then on the worker mutates `job` and `generation`.
     response = GenerationResponse.from_domain(generation, job, assets)
-    await manager.submit(job, generation, provider)
+    await manager.submit(job, GenerationWork(db, files, generation, provider))
     return response
 
 
