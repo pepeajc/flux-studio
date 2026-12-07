@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 
 class HealthResponse(BaseModel):
-    """Mirror of `HealthResponse` in `frontend/src/types/api.ts`. Keep both in sync."""
+    """`HealthResponse` contract (ADR 0008: types generated from the OpenAPI schema)."""
 
     status: Literal["ok"]
     app_name: str

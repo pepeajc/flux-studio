@@ -58,6 +58,62 @@ MIGRATIONS: tuple[str, ...] = (
 
     CREATE INDEX generations_created_at ON generations (created_at DESC);
     """,
+    # 2 — datasets and training (phase 6). Tables are created together with the dataset
+    # manager; `training_runs` and `lora_adapters` are filled in by the TrainingRun work.
+    """
+    ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'generation';
+
+    CREATE TABLE datasets (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        mode        TEXT NOT NULL CHECK (mode IN ('txt2img', 'edit')),
+        notes       TEXT,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+
+    CREATE TABLE dataset_items (
+        id                    TEXT PRIMARY KEY,
+        dataset_id            TEXT NOT NULL REFERENCES datasets (id),
+        position              INTEGER NOT NULL,
+        context_asset_id      TEXT REFERENCES assets (id),
+        context_thumbnail_id  TEXT REFERENCES assets (id),
+        target_asset_id       TEXT NOT NULL REFERENCES assets (id),
+        target_thumbnail_id   TEXT NOT NULL REFERENCES assets (id),
+        caption               TEXT NOT NULL,
+        created_at            TEXT NOT NULL,
+        UNIQUE (dataset_id, position)
+    );
+
+    CREATE INDEX dataset_items_dataset ON dataset_items (dataset_id, position);
+
+    CREATE TABLE training_runs (
+        id            TEXT PRIMARY KEY,
+        job_id        TEXT UNIQUE REFERENCES jobs (id),
+        dataset_id    TEXT NOT NULL REFERENCES datasets (id),
+        mode          TEXT NOT NULL CHECK (mode IN ('txt2img', 'edit')),
+        base_model    TEXT NOT NULL,
+        base_revision TEXT NOT NULL,
+        config_json   TEXT NOT NULL,
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT NOT NULL
+    );
+
+    CREATE INDEX training_runs_dataset ON training_runs (dataset_id);
+
+    CREATE TABLE lora_adapters (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT NOT NULL UNIQUE REFERENCES training_runs (id),
+        base_model    TEXT NOT NULL,
+        base_revision TEXT NOT NULL,
+        mode          TEXT NOT NULL CHECK (mode IN ('txt2img', 'edit')),
+        rank          INTEGER NOT NULL,
+        rel_path      TEXT NOT NULL UNIQUE,
+        size_bytes    INTEGER NOT NULL,
+        license       TEXT NOT NULL,
+        created_at    TEXT NOT NULL
+    );
+    """,
 )
 
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from app.db.database import Database
+from app.domain.datasets import Dataset, DatasetItem, DatasetMode
 from app.domain.jobs import (
     Asset,
     AssetKind,
@@ -18,6 +19,7 @@ from app.domain.jobs import (
     GenerationParameters,
     Job,
     JobError,
+    JobKind,
     JobStatus,
 )
 
@@ -100,6 +102,7 @@ def _job(row: sqlite3.Row) -> Job:
     return Job(
         id=row["id"],
         status=JobStatus(row["status"]),
+        kind=JobKind(row["kind"]),
         step=row["step"],
         total_steps=row["total_steps"],
         error=error,
@@ -113,16 +116,17 @@ def save_job(db: Database, job: Job) -> None:
     """Inserts or updates the full job row."""
     with db.connect() as c:
         c.execute(
-            """INSERT INTO jobs (id, status, step, total_steps, error_kind, error_message,
+            """INSERT INTO jobs (id, kind, status, step, total_steps, error_kind, error_message,
                                  created_at, started_at, finished_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (id) DO UPDATE SET
-                 status = excluded.status, step = excluded.step,
+                 kind = excluded.kind, status = excluded.status, step = excluded.step,
                  total_steps = excluded.total_steps, error_kind = excluded.error_kind,
                  error_message = excluded.error_message, started_at = excluded.started_at,
                  finished_at = excluded.finished_at""",
             (
                 job.id,
+                job.kind.value,
                 job.status.value,
                 job.step,
                 job.total_steps,
@@ -248,8 +252,9 @@ def list_generations(db: Database, limit: int, offset: int) -> GenerationPage:
     with db.connect() as c:
         total: int = c.execute("SELECT COUNT(*) FROM generations").fetchone()[0]
         rows = c.execute(
-            """SELECT g.*, j.id AS j_id, j.status, j.step, j.total_steps, j.error_kind,
-                      j.error_message, j.created_at AS j_created_at, j.started_at, j.finished_at
+            """SELECT g.*, j.id AS j_id, j.kind AS j_kind, j.status, j.step,
+                      j.total_steps, j.error_kind, j.error_message,
+                      j.created_at AS j_created_at, j.started_at, j.finished_at
                FROM generations g JOIN jobs j ON j.id = g.job_id
                ORDER BY g.created_at DESC, g.id DESC
                LIMIT ? OFFSET ?""",
@@ -260,6 +265,7 @@ def list_generations(db: Database, limit: int, offset: int) -> GenerationPage:
         job = Job(
             id=row["j_id"],
             status=JobStatus(row["status"]),
+            kind=JobKind(row["j_kind"]),
             step=row["step"],
             total_steps=row["total_steps"],
             error=JobError(ErrorKind(row["error_kind"]), row["error_message"])
@@ -271,3 +277,187 @@ def list_generations(db: Database, limit: int, offset: int) -> GenerationPage:
         )
         items.append((_generation(row), job))
     return GenerationPage(items=items, total=total)
+
+
+# -------------------------------------------------------------- datasets
+
+
+def insert_dataset(db: Database, dataset: Dataset) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO datasets (id, name, mode, notes, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                dataset.id,
+                dataset.name,
+                dataset.mode.value,
+                dataset.notes,
+                _iso(dataset.created_at),
+                _iso(dataset.updated_at),
+            ),
+        )
+
+
+_DATASET_SELECT = """SELECT d.*,
+                            (SELECT COUNT(*) FROM dataset_items i WHERE i.dataset_id = d.id)
+                                AS item_count
+                     FROM datasets d"""
+
+
+def _dataset(row: sqlite3.Row) -> Dataset:
+    return Dataset(
+        id=row["id"],
+        name=row["name"],
+        mode=DatasetMode(row["mode"]),
+        notes=row["notes"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+        updated_at=datetime.fromisoformat(row["updated_at"]),
+        item_count=row["item_count"],
+    )
+
+
+def get_dataset(db: Database, dataset_id: str) -> Dataset | None:
+    with db.connect() as c:
+        row = c.execute(f"{_DATASET_SELECT} WHERE d.id = ?", (dataset_id,)).fetchone()
+    return _dataset(row) if row else None
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetPage:
+    items: list[Dataset]
+    total: int
+
+
+def list_datasets(db: Database, limit: int, offset: int) -> DatasetPage:
+    """Newest first."""
+    with db.connect() as c:
+        total: int = c.execute("SELECT COUNT(*) FROM datasets").fetchone()[0]
+        rows = c.execute(
+            f"{_DATASET_SELECT} ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        ).fetchall()
+    return DatasetPage(items=[_dataset(row) for row in rows], total=total)
+
+
+def bump_dataset_updated_at(db: Database, dataset_id: str) -> None:
+    with db.connect() as c:
+        c.execute("UPDATE datasets SET updated_at = ? WHERE id = ?", (_iso(utc_now()), dataset_id))
+
+
+def insert_dataset_item(db: Database, item: DatasetItem) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO dataset_items (id, dataset_id, position, context_asset_id,
+                                          context_thumbnail_id, target_asset_id,
+                                          target_thumbnail_id, caption, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                item.id,
+                item.dataset_id,
+                item.position,
+                item.context_asset_id,
+                item.context_thumbnail_id,
+                item.target_asset_id,
+                item.target_thumbnail_id,
+                item.caption,
+                _iso(item.created_at),
+            ),
+        )
+
+
+def _dataset_item(row: sqlite3.Row) -> DatasetItem:
+    return DatasetItem(
+        id=row["id"],
+        dataset_id=row["dataset_id"],
+        position=row["position"],
+        caption=row["caption"],
+        context_asset_id=row["context_asset_id"],
+        context_thumbnail_id=row["context_thumbnail_id"],
+        target_asset_id=row["target_asset_id"],
+        target_thumbnail_id=row["target_thumbnail_id"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+    )
+
+
+def get_dataset_item(db: Database, dataset_id: str, item_id: str) -> DatasetItem | None:
+    with db.connect() as c:
+        row = c.execute(
+            "SELECT * FROM dataset_items WHERE dataset_id = ? AND id = ?", (dataset_id, item_id)
+        ).fetchone()
+    return _dataset_item(row) if row else None
+
+
+def max_dataset_position(db: Database, dataset_id: str) -> int:
+    with db.connect() as c:
+        value: int | None = c.execute(
+            "SELECT MAX(position) FROM dataset_items WHERE dataset_id = ?", (dataset_id,)
+        ).fetchone()[0]
+    return value or 0
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetItemPage:
+    items: list[DatasetItem]
+    total: int
+
+
+def list_dataset_items(
+    db: Database, dataset_id: str, limit: int | None, offset: int
+) -> DatasetItemPage:
+    """Position order. `limit=None` returns everything (the export needs all of them)."""
+    sql = "SELECT * FROM dataset_items WHERE dataset_id = ? ORDER BY position"
+    params: list[object] = [dataset_id]
+    if limit is not None:
+        sql += " LIMIT ? OFFSET ?"
+        params += [limit, offset]
+    with db.connect() as c:
+        total: int = c.execute(
+            "SELECT COUNT(*) FROM dataset_items WHERE dataset_id = ?", (dataset_id,)
+        ).fetchone()[0]
+        rows = c.execute(sql, params).fetchall()
+    return DatasetItemPage(items=[_dataset_item(row) for row in rows], total=total)
+
+
+def delete_dataset_item(db: Database, item_id: str) -> None:
+    with db.connect() as c:
+        c.execute("DELETE FROM dataset_items WHERE id = ?", (item_id,))
+
+
+def dataset_item_asset_ids(db: Database, dataset_id: str) -> list[str]:
+    """Every asset referenced by the dataset's items, in a stable order."""
+    with db.connect() as c:
+        rows = c.execute(
+            """SELECT context_asset_id, context_thumbnail_id, target_asset_id,
+                      target_thumbnail_id
+               FROM dataset_items WHERE dataset_id = ?""",
+            (dataset_id,),
+        ).fetchall()
+    ids = [
+        asset_id
+        for row in rows
+        for asset_id in row
+        if asset_id  # context columns are NULL in txt2img datasets
+    ]
+    return list(dict.fromkeys(ids))
+
+
+def delete_dataset(db: Database, dataset_id: str) -> None:
+    """Deletes the dataset row; its items and assets are deleted by the caller first."""
+    with db.connect() as c:
+        c.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
+
+
+def delete_assets(db: Database, asset_ids: list[str]) -> None:
+    if not asset_ids:
+        return
+    placeholders = ",".join("?" for _ in asset_ids)
+    with db.connect() as c:
+        c.execute(f"DELETE FROM assets WHERE id IN ({placeholders})", asset_ids)
+
+
+def dataset_has_training_runs(db: Database, dataset_id: str) -> bool:
+    with db.connect() as c:
+        count: int = c.execute(
+            "SELECT COUNT(*) FROM training_runs WHERE dataset_id = ?", (dataset_id,)
+        ).fetchone()[0]
+    return count > 0

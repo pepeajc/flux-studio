@@ -23,6 +23,13 @@ class JobStatus(StrEnum):
 TERMINAL_STATUSES = frozenset({JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED})
 
 
+class JobKind(StrEnum):
+    """What a job produces: an edit (generation) or a LoRA adapter (training, phase 6)."""
+
+    GENERATION = "generation"
+    TRAINING = "training"
+
+
 class ErrorKind(StrEnum):
     """Failure kinds the UI must tell apart: each one needs a different fix."""
 
@@ -70,6 +77,7 @@ class Job:
     id: str
     status: JobStatus
     created_at: datetime
+    kind: JobKind = JobKind.GENERATION
     step: int | None = None
     total_steps: int | None = None
     error: JobError | None = None

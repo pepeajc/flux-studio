@@ -6,6 +6,7 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPanel from '@/components/ui/UiPanel.vue'
 import MemoryMeter from '@/modules/system/MemoryMeter.vue'
+import StoragePanel from '@/modules/system/StoragePanel.vue'
 import { apiBaseUrl } from '@/services/api'
 import { useSystemStore } from '@/stores/system'
 
@@ -62,6 +63,8 @@ onUnmounted(() => clearInterval(timer))
         </template>
       </AsyncState>
     </UiPanel>
+
+    <StoragePanel />
 
     <UiPanel title="Conexión con la API">
       <template #actions>

@@ -1,4 +1,5 @@
 import type {
+  CleanupResult,
   DeletionResult,
   ErrorResponse,
   GenerationResponse,
@@ -7,6 +8,7 @@ import type {
   JobResponse,
   ModelsResponse,
   ServerErrorKind,
+  StorageUsage,
   SystemResourcesResponse,
 } from '@/types/api'
 
@@ -111,4 +113,9 @@ export const api = {
     request<DeletionResult>(`/history/${encodeURIComponent(generationId)}`, { method: 'DELETE' }),
   /** Deletes every finished generation. Refused with 409 while anything is queued or running. */
   clearHistory: () => request<DeletionResult>('/history', { method: 'DELETE' }),
+
+  /** Disk usage of the storage directory, with its unreferenced content (B-04). */
+  getStorageUsage: () => request<StorageUsage>('/maintenance/storage'),
+  /** Deletes orphan files (no asset row) and unreferenced assets. Refused with 409 while jobs run. */
+  cleanupStorage: () => request<CleanupResult>('/maintenance/cleanup', { method: 'POST' }),
 }

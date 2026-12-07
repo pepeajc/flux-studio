@@ -10,6 +10,7 @@ import type {
   HealthResponse,
   JobResponse,
   ModelInfo,
+  StorageUsage,
   SystemResourcesResponse,
 } from '@/types/api'
 
@@ -33,6 +34,17 @@ export const resourcesFixture: SystemResourcesResponse = {
     python_version: '3.13.5',
   },
   memory: { total_bytes: 24 * GIB, available_bytes: 6 * GIB, used_percent: 75 },
+}
+
+export function storageUsageFixture(overrides: Partial<StorageUsage> = {}): StorageUsage {
+  return {
+    total_bytes: 512 * 1024 ** 2,
+    orphan_files: 0,
+    orphan_bytes: 0,
+    unreferenced_assets: 0,
+    unreferenced_bytes: 0,
+    ...overrides,
+  }
 }
 
 export function modelFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {

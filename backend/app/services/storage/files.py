@@ -40,7 +40,14 @@ class FileStore:
 
     def delete(self, asset: Asset) -> None:
         """Removes the asset's file. Sync. Missing files are ignored (already gone)."""
-        self.resolve(asset).unlink(missing_ok=True)
+        self.delete_path(asset.rel_path)
+
+    def delete_path(self, rel_path: str) -> None:
+        """Removes a file by its storage-relative path. Sync. Missing files are ignored."""
+        path = (self.root / rel_path).resolve()
+        if not path.is_relative_to(self.root):
+            raise ValueError(f"Path outside storage: {rel_path}")
+        path.unlink(missing_ok=True)
 
     def save(
         self,

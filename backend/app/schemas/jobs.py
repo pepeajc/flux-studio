@@ -1,6 +1,6 @@
 """Contracts for jobs, generations, history and assets.
 
-Mirrors in `frontend/src/types/api.ts`. Keep both sides in sync.
+Published in the OpenAPI schema that drives the generated TypeScript types (ADR 0008).
 """
 
 from datetime import datetime

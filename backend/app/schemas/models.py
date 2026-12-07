@@ -15,14 +15,14 @@ from app.domain.models import (
 
 
 class ModelRuntimeInfo(BaseModel):
-    """Mirror of `ModelRuntimeInfo` in `frontend/src/types/api.ts`."""
+    """`ModelRuntimeInfo` contract (ADR 0008: types generated from the OpenAPI schema)."""
 
     status: RuntimeStatus
     detail: str | None
 
 
 class ParameterSpecInfo(BaseModel):
-    """Mirror of `ParameterSpecInfo` in `frontend/src/types/api.ts` (B-02).
+    """`ParameterSpecInfo` contract (ADR 0008: types generated from the OpenAPI schema) (B-02).
 
     `adjustable=false`: the engine pins the parameter (distilled model); the UI hides the
     control and keeps whatever value the user had.
@@ -48,7 +48,7 @@ class ParameterSpecInfo(BaseModel):
 
 
 class EngineSpecInfo(BaseModel):
-    """Mirror of `EngineSpecInfo` in `frontend/src/types/api.ts`.
+    """`EngineSpecInfo` contract (ADR 0008: types generated from the OpenAPI schema).
 
     `null` = unknown/unverified. Replaces the provisional frontend limits for verified
     engines (B-01/B-02).
@@ -70,7 +70,7 @@ class EngineSpecInfo(BaseModel):
 
 
 class ModelInfo(BaseModel):
-    """Mirror of `ModelInfo` in `frontend/src/types/api.ts`.
+    """`ModelInfo` contract (ADR 0008: types generated from the OpenAPI schema).
 
     `null` means unknown/unverified, never "none".
     """
@@ -117,7 +117,7 @@ class ModelInfo(BaseModel):
 
 
 class ModelsResponse(BaseModel):
-    """Mirror of `ModelsResponse` in `frontend/src/types/api.ts`."""
+    """`ModelsResponse` contract (ADR 0008: types generated from the OpenAPI schema)."""
 
     models: list[ModelInfo]
     simulated_engine_available: bool = Field(

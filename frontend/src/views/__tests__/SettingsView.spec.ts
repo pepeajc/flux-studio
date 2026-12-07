@@ -3,12 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import SettingsView from '../SettingsView.vue'
-import { healthFixture, resourcesFixture } from '@/__tests__/fixtures'
+import { healthFixture, resourcesFixture, storageUsageFixture } from '@/__tests__/fixtures'
 import { api, ApiError } from '@/services/api'
 import { useSystemStore } from '@/stores/system'
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  // Every test mounts SettingsView, which now includes the storage panel (B-04).
+  vi.spyOn(api, 'getStorageUsage').mockResolvedValue(storageUsageFixture())
 })
 
 afterEach(() => {

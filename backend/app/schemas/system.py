@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 class PlatformInfo(BaseModel):
-    """Mirror of `PlatformInfo` in `frontend/src/types/api.ts`."""
+    """`PlatformInfo` contract (ADR 0008: types generated from the OpenAPI schema)."""
 
     os: str = Field(description="Operating system name, e.g. 'macOS'.")
     os_version: str
@@ -13,7 +13,7 @@ class PlatformInfo(BaseModel):
 
 
 class MemoryInfo(BaseModel):
-    """Mirror of `MemoryInfo` in `frontend/src/types/api.ts`.
+    """`MemoryInfo` contract (ADR 0008: types generated from the OpenAPI schema).
 
     Unified memory on Apple Silicon is shared by macOS, apps and models. `available_bytes` is
     psutil's estimate of memory that can be used without swapping (on macOS: inactive + free).
@@ -25,7 +25,7 @@ class MemoryInfo(BaseModel):
 
 
 class SystemResourcesResponse(BaseModel):
-    """Mirror of `SystemResourcesResponse` in `frontend/src/types/api.ts`."""
+    """`SystemResourcesResponse` contract (ADR 0008: types generated from the OpenAPI schema)."""
 
     platform: PlatformInfo
     memory: MemoryInfo
