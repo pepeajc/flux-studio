@@ -57,6 +57,6 @@ edición) a 512², con el destilado ya instalado y el base-4B descargado.
 ## Limitaciones
 
 - Dataset sintético: las cifras valen para memoria/tiempo, no para convergencia ni calidad.
-- Resolución 512²; 1024² de entrenamiento sin medir (el pico crece con los tokens; el gc es
-  el mitigador documentado).
+- Resolución 512². 1024² se midió después: misma huella y 3–4,5× más lento
+  (`2026-12-08-lora-train-1024.md`).
 - Una ejecución por config (±10 % orientativo).

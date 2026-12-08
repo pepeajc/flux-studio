@@ -47,11 +47,29 @@ class GatedProvider:
         return EditResult(image_png=image_bytes("PNG"), width=320, height=200)
 
 
-async def make_manager(tmp_path: Path) -> tuple[JobManager, Database, FileStore]:
+class RecordingGuard:
+    """Sleep guard double: records whether the manager is holding it."""
+
+    def __init__(self) -> None:
+        self.held = False
+        self.events: list[str] = []
+
+    def hold(self) -> None:
+        self.held = True
+        self.events.append("hold")
+
+    def release(self) -> None:
+        self.held = False
+        self.events.append("release")
+
+
+async def make_manager(
+    tmp_path: Path, sleep_guard: RecordingGuard | None = None
+) -> tuple[JobManager, Database, FileStore]:
     db = Database(tmp_path / "jobs.db")
     db.migrate()
     files = FileStore(tmp_path / "storage", db)
-    manager = JobManager(db, files)
+    manager = JobManager(db, files, sleep_guard)
     await manager.start()
     return manager, db, files
 
@@ -116,6 +134,77 @@ async def test_cancel_while_queued_skips_the_job(tmp_path: Path) -> None:
     stored = get_job(db, "second")
     assert stored is not None and stored.status is JobStatus.CANCELLED
     assert not never.started.is_set()
+
+
+async def wait_terminal(db: Database, job_id: str) -> Job:
+    for _ in range(200):
+        stored = get_job(db, job_id)
+        if stored and stored.status.is_terminal:
+            return stored
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"job {job_id} did not finish")
+
+
+@pytest.mark.anyio
+async def test_sleep_guard_is_held_while_jobs_are_live(tmp_path: Path) -> None:
+    guard = RecordingGuard()
+    manager, db, files = await make_manager(tmp_path, guard)
+    first, second = GatedProvider(), GatedProvider()
+    job1, gen1 = new_job(db, files, "j1")
+    job2, gen2 = new_job(db, files, "j2")
+
+    assert not guard.held
+    await manager.submit(job1, GenerationWork(db, files, gen1, first))
+    await manager.submit(job2, GenerationWork(db, files, gen2, second))
+    await first.started.wait()
+    assert guard.held
+
+    first.gate.set()
+    await wait_terminal(db, "j1")
+    await second.started.wait()
+    assert guard.held  # the queue still has work: no release between jobs
+
+    second.gate.set()
+    await wait_terminal(db, "j2")
+    await asyncio.sleep(0.01)
+    await manager.stop()
+
+    assert not guard.held
+    # Held from the first submit until the queue emptied: no release in between.
+    first_release = guard.events.index("release")
+    assert set(guard.events[:first_release]) == {"hold"}
+
+
+@pytest.mark.anyio
+async def test_sleep_guard_is_released_when_the_last_job_is_cancelled(tmp_path: Path) -> None:
+    guard = RecordingGuard()
+    manager, db, files = await make_manager(tmp_path, guard)
+    provider = GatedProvider()
+    job, generation = new_job(db, files, "j1")
+
+    await manager.submit(job, GenerationWork(db, files, generation, provider))
+    await provider.started.wait()
+    await manager.cancel("j1")
+    provider.gate.set()
+    await wait_terminal(db, "j1")
+    await asyncio.sleep(0.01)
+
+    assert not guard.held
+    await manager.stop()
+
+
+@pytest.mark.anyio
+async def test_stop_releases_the_sleep_guard(tmp_path: Path) -> None:
+    guard = RecordingGuard()
+    manager, db, files = await make_manager(tmp_path, guard)
+    provider = GatedProvider()
+    job, generation = new_job(db, files, "j1")
+
+    await manager.submit(job, GenerationWork(db, files, generation, provider))
+    await provider.started.wait()
+    await manager.stop()  # shutdown with a job still running
+
+    assert not guard.held
 
 
 @pytest.fixture

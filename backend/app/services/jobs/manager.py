@@ -19,6 +19,7 @@ from app.domain.jobs import ErrorKind, Job, JobError, JobStatus
 from app.services.inference.base import Cancelled, ProviderError
 from app.services.jobs.work import JobWork
 from app.services.storage.files import FileStore
+from app.services.system.sleep_guard import NullSleepGuard, SleepGuard
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +57,13 @@ class _Reporter:
 
 
 class JobManager:
-    def __init__(self, db: Database, files: FileStore) -> None:
+    def __init__(
+        self, db: Database, files: FileStore, sleep_guard: SleepGuard | None = None
+    ) -> None:
         self.db = db
         self.files = files
+        # Held while any job is live (queued or running) so the Mac does not sleep (B-22).
+        self._sleep_guard: SleepGuard = sleep_guard or NullSleepGuard()
         self._queue: asyncio.Queue[str] = asyncio.Queue()
         self._pending: dict[str, _Pending] = {}
         self._live: dict[str, Job] = {}
@@ -82,11 +87,13 @@ class JobManager:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._worker
             self._worker = None
+        self._sleep_guard.release()
 
     # -------------------------------------------------------------- public
 
     async def submit(self, job: Job, work: JobWork) -> None:
         self._live[job.id] = job
+        self._sleep_guard.hold()
         self._pending[job.id] = _Pending(job, work)
         await self._queue.put(job.id)
 
@@ -148,6 +155,8 @@ class JobManager:
         self._publish(job)
         self._live.pop(job.id, None)
         self._cancel_requested.discard(job.id)
+        if not self._live:
+            self._sleep_guard.release()
 
     async def _run(self) -> None:
         while True:

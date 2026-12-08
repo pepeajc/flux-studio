@@ -15,7 +15,8 @@ from app.domain.training import LoraAdapter, TrainingRun
 from app.schemas.jobs import MAX_SEED, JobResponse
 
 # Recipe limits. Defaults mirror the verified benchmarks (docs/research/benchmarks/
-# 2026-12-06-lora-train-fase-{a,b}.md); 1024 max_resolution is allowed but unmeasured.
+# 2026-12-06-lora-train-fase-{a,b}.md). 1024 fits too (same ~11.5 GB peak) but is 3-4.5x slower
+# (2026-12-08-lora-train-1024.md), so 512 stays the default.
 DEFAULT_RANK = 16
 MAX_RANK = 128
 DEFAULT_LEARNING_RATE = 1e-4

@@ -42,7 +42,8 @@ app/
     datasets.py    gestor de datasets + export al layout de mflux
     training.py    TrainingRun (subproceso mflux-train) · loras.py: adaptadores para el editor
     maintenance.py limpieza de storage (respeta lo referenciado por datasets)
-    system/, models/
+    system/        resources.py (RAM, chip), sleep_guard.py (caffeinate mientras hay trabajos)
+    models/
 tests/             conftest.py (make_settings, settings, client), images.py, test_*.py
 ```
 

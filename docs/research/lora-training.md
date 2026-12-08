@@ -116,9 +116,13 @@ no en el M4):
 - **txt2img y edición sobre klein-base-4B a 512²: viable sin límites** (pesos descargados,
   22 GB, revisión `a3b4f48`). Editar: pico 11,6 GB, 30,5 s/paso, sin swap — muy por debajo
   del rango de 32–36 GB que documenta mflux (que probablemente mide a mayor resolución o sin
-  la config ahorrativa completa; 1024² queda por medir `[no verificado]`). El bucle de
+  la config ahorrativa completa). El bucle de
   edición completo funciona: el adapter de edición carga y aplica en
   `mflux-generate-flux2-edit`. Un LoRA de edición real (cientos de pasos) ≈ 2–4 h.
+- **1024² también cabe** (2026-12-08,
+  [`benchmarks/2026-12-08-lora-train-1024.md`](benchmarks/2026-12-08-lora-train-1024.md)):
+  misma huella máxima (~11,5 GB) y sin swap, pero 3–4,5× más lento: edición 134 s/paso
+  (~11 h para 300 pasos), txt2img destilado 58 s/paso (~4,8 h).
 
 ## 5. Implicaciones de diseño para la Fase 6
 

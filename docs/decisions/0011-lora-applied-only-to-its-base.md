@@ -66,7 +66,8 @@ lo admite, pero multiplica la interfaz y las combinaciones a validar).
 
 - Editar con un adaptador de edición es lento: a ~5–6 s/paso son unos 5 min a 512² con 50
   pasos, frente a ~25 s de FAST. En la verificación vía API hubo además paradas de minutos
-  entre pasos (B-21) que llevaron una edición a 30,6 min. Si en el futuro se verifica que un adaptador del base funciona bien sobre el
+  entre pasos que llevaron una edición a 30,6 min; resultaron ser el reposo del Mac, no el motor
+  (B-21, cerrada; seguimiento en B-22). Si en el futuro se verifica que un adaptador del base funciona bien sobre el
   destilado, este ADR se revisa con un ADR nuevo.
 - Alternar entre ediciones con y sin LoRA recarga el motor cada vez (unos segundos con q4).
 - Los adaptadores txt2img se aplican a una edición con la misma base: es compatible por

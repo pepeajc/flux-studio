@@ -13,6 +13,7 @@ from app.db.database import Database
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
 from app.services.storage.files import FileStore
+from app.services.system.sleep_guard import make_sleep_guard
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = db
     app.state.files = files
     app.state.providers = ProviderRegistry(settings)
-    app.state.jobs = JobManager(db, files)
+    app.state.jobs = JobManager(db, files, make_sleep_guard(settings.prevent_sleep))
 
     if settings.environment == "development":
         app.add_middleware(

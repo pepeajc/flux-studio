@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     klein_base_small_text_encoder: bool = False
     klein_base_mlx_cache_limit_gb: float = 2.0
 
+    # Keep macOS awake (caffeinate -i) while jobs are queued or running (B-22).
+    prevent_sleep: bool = True
+
     @property
     def mock_provider_enabled(self) -> bool:
         if self.enable_mock_provider is None:

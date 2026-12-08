@@ -46,7 +46,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
 | Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `ProviderRegistry.resolve()` (política Auto) y `resolve_for_lora()` (ADR 0011) |
 | LoRA en el editor | `app/services/loras.py` | Listar adaptadores y resolver uno: base y revisión exactas → motor compatible + `LoraSpec` (ruta del servidor e intensidad) |
-| Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`) |
+| Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`). Mientras haya trabajos en cola o en marcha, mantiene el Mac despierto con `SleepGuard` (`services/system/sleep_guard.py`: `caffeinate -i -w <pid>`, B-22) |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
 | Datasets | `app/services/datasets.py`, `app/services/maintenance.py` | Gestor de datasets (crear, llenar, exportar al layout de mflux) y limpieza de `storage/` que respeta lo que los datasets referencian (ADR 0009) |
 | Entrenamiento | `app/services/training.py`, `app/services/training_runner.py` | Lanzar/reanudar/borrar runs, catálogo de bases entrenables y el subproceso que ejecuta mflux (protocolo JSON por stdout, SIGTERM → checkpoint) |
@@ -212,8 +212,8 @@ de klein-base-4B (todos los de edición) en `KleinBaseProvider`
   referencia; medido en el M4); ≤512 tokens; hasta 50 pasos (50 por defecto) y
   guidance 1–4 (1 por defecto); salida ≤1 MP con la referencia reescalada a ese tamaño. Auto
   no lo elige nunca. Medido: 512² y 50 pasos con adaptador en ~5 min con mflux directo
-  (`benchmarks/2026-12-06-lora-train-fase-b.md`); vía API, ~5–6 s/paso pero con paradas de
-  minutos sin explicar (B-21).
+  (`benchmarks/2026-12-06-lora-train-fase-b.md`); vía API, ~5 min 14 s (~6 s/paso). Las paradas
+  de minutos que se vieron eran el reposo del Mac (B-21; B-22 para impedirlo).
 - **Verificado vía API en el M4 (2026-12-07):** adaptador de edición de Klein Base (512², 50
   pasos: conserva la imagen y aplica la instrucción) y adaptador txt2img del destilado en FAST
   (512², 4 pasos, 32 s incluida la recarga del motor). 120/120 claves aplicadas en ambos.

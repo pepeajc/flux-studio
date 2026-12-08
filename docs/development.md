@@ -72,6 +72,7 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_KLEIN_BASE_QUANTIZE` | `4` | Cuantización al cargar Klein Base en el editor |
 | `FLUX_STUDIO_KLEIN_BASE_SMALL_TEXT_ENCODER` | `false` | Dejarlo en `false`: con el text encoder pequeño el base ignora la referencia (medido el 2026-12-07) |
 | `FLUX_STUDIO_KLEIN_BASE_MLX_CACHE_LIMIT_GB` | `2.0` | Tope de la caché de MLX de Klein Base |
+| `FLUX_STUDIO_PREVENT_SLEEP` | `true` | Mantiene el Mac despierto (`caffeinate -i`) mientras haya trabajos en cola o en marcha (B-22). Los tests lo desactivan |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -196,7 +197,8 @@ HF_HUB_DISABLE_XET=1 backend/.venv/bin/hf download black-forest-labs/FLUX.2-klei
 Aceptación medida vía API (2026-12-07, destilado, 2 imágenes 512², seed 42): entrenamiento
 completo de 10 pasos en ~4 min (~24 s/paso, algo más lento que el benchmark CLI, que medía
 14,6–17,5 s/paso), cancelación en marcha con checkpoint guardado y resume que continúa desde él.
-1024² de entrenamiento sigue sin medir (ver investigación de LoRA).
+A 1024² (benchmark CLI del 2026-12-08) cabe con la misma huella (~11,5 GB), pero es 3–4,5×
+más lento: 58 s/paso txt2img y 134 s/paso de edición. Por eso la receta sigue en 512² por defecto.
 
 ## Tests del backend
 
@@ -229,4 +231,10 @@ completo de 10 pasos en ~4 min (~24 s/paso, algo más lento que el benchmark CLI
 - **Dos procesos con modelos cargados a la vez** (por ejemplo `make dev` y un script de mflux)
   compiten por la memoria unificada: MLX se queda en `wait_for_capacity` y los pasos pasan de
   ~7 s a más de 200 s. Para medir, cierra o deja inactivo el backend.
+- **Un trabajo se para minutos y luego sigue** (sin errores, CPU del proceso al 0 %): el Mac se
+  ha dormido. Todo el sistema se congela y el trabajo sigue al despertar. Compruébalo con
+  `pmset -g log | grep -E '\t(Sleep|Wake|DarkWake) '`. El backend impide el reposo por
+  inactividad mientras haya trabajos (B-22; verás `caffeinate -i -w <pid>` en
+  `pmset -g assertions`), pero **cerrar la tapa** sin pantalla externa y corriente duerme el Mac
+  igual. Para entrenamientos de horas, déjalo enchufado y con la tapa abierta.
 - **Puerto 5173 ocupado:** Vite usa `strictPort` y falla en lugar de cambiar de puerto (CORS depende de él). Liberar el puerto: `lsof -tiTCP:5173 -sTCP:LISTEN | xargs kill`.

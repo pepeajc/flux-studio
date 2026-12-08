@@ -3,8 +3,8 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-07 (Fase 6: aplicar LoRA en el editor, ADR 0011)
-**Fase activa:** Fase 6 (LoRA Studio) — datasets, entrenamientos y aplicación de adaptadores en el editor hechos y verificados en el M4.
+**Última actualización:** 2026-12-08 (Fase 6 cerrada y confirmada por la persona usuaria)
+**Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
 
@@ -14,12 +14,20 @@ en FAST y los de Klein Base (todos los de edición) en el motor nuevo `KleinBase
 (perfil TRAINING, nunca elegido por Auto). Verificado vía API en el M4: FAST + LoRA txt2img
 (32 s) y Klein Base + LoRA de edición (conserva la imagen y aplica la instrucción).
 
-Quedan para cerrar la fase:
+**B-21 cerrada:** las paradas de minutos no eran de la app sino del **reposo del Mac** con
+batería (el proceso entero se congela y sigue al despertar). En reposo y despierto, una edición
+con Klein Base tarda ~5 min a 512² (~6 s/paso). **B-22 hecha:** mientras haya trabajos en cola o
+en marcha, el backend mantiene el Mac despierto (`caffeinate -i -w <pid>`); con la tapa cerrada
+macOS duerme igual.
 
-1. **B-21**: paradas de minutos en las ediciones con Klein Base (una tardó 30,6 min en vez de
-   ~5). Medir con el equipo en reposo.
-2. **Medir el entrenamiento a 1024²** (solo hay medidas a 512²).
-3. **Confirmación de la persona usuaria** de los criterios de aceptación.
+**Entrenamiento a 1024² medido** (`benchmarks/2026-12-08-lora-train-1024.md`): cabe con la
+misma huella que a 512² (~11,5 GB, sin swap), pero es 3–4,5× más lento (edición 134 s/paso,
+txt2img destilado 58 s/paso). La receta sigue en 512² por defecto.
+
+**Fase 6 confirmada** por la persona usuaria el 2026-12-08. Todas las fases del plan están
+hechas. Siguientes candidatos (a decidir con la persona usuaria), en `docs/BACKLOG.md`:
+B-06 (servir el frontend fuera de desarrollo, antes del MVP), probar un LoRA real con cientos de
+pasos (calidad sin medir) y verificar si un adaptador del base sirve sobre FAST (ADR 0011).
 
 ## Progreso por fase
 
@@ -31,7 +39,7 @@ Quedan para cerrar la fase:
 | 3 — Jobs y almacenamiento | ✅ Hecha | Trabajo real con progreso por SSE, resultado guardado y en el historial tras reiniciar |
 | 4 — Motor FAST | ✅ Hecha | Provider Klein real: edición completa vía API con progreso por pasos, repetible (seed determinista), memoria medida y documentada |
 | 5 — Motor QUALITY | ✅ Hecha | FLUX 3 Image Klein real vía API (Auto y Quality), cambio de motor estable, límites documentados, B-14 confirma que QUALITY gana los casos difíciles y B-15 fija la política Auto |
-| 6 — LoRA Studio | — | — |
+| 6 — LoRA Studio | ✅ Hecha | Datasets reproducibles (export al layout de mflux), entrenamiento de prueba completado con cancelación y reanudación, adaptador aplicado solo a su base exacta (ADR 0011); memoria y tiempo medidos a 512² y 1024² |
 
 ### Fase 4 — criterios
 
@@ -65,7 +73,7 @@ Quedan para cerrar la fase:
 
 - **Klein Base con el text encoder pequeño edita mal** (ignora la referencia): por eso usa el
   completo. Encontrado al verificar; FAST no está afectado.
-- **Paradas en ediciones con Klein Base (B-21)**: causa sin aclarar.
+- **El reposo del Mac congela los trabajos** (B-21): el backend ya impide el reposo por inactividad (B-22), pero con la tapa cerrada sin pantalla externa y corriente macOS duerme igual. Para entrenamientos de horas: enchufado y con la tapa abierta.
 - **Auto es lento:** prioriza QUALITY (~8,5 min a 1024²). Aceptado en B-15 «de momento»; para iterar, elegir FAST explícitamente.
 - Límites de subida (20 MB, 64–4096 px) revisados: compatibles con ambos motores. QUALITY reescala la entrada a ≤1 MP; FAST a ≤4 MP.
 
@@ -93,3 +101,7 @@ Quedan para cerrar la fase:
 | 2026-12-07 | Fase 6 — TrainingRun (backend): `POST/GET/DELETE /trainings` + `POST /trainings/{id}/resume` y `GET /trainings/bases`; `JobManager` generalizado a `JobWork` (generación y entrenamiento comparten la cola única); `TrainingWork` ejecuta `mflux-train` en un subproceso aislado (`training_runner.py`: progreso JSON por stdout parcheando el tqdm de mflux, SIGTERM → StopTrainingException → checkpoint). Receta por defecto de los benchmarks (q8+gc+low_ram+caché 2); bases entrenables con revisión de HF verificada (destilado `e7b7dc27`, base `a3b4f48`); antes de entrenar se libera el motor residente. Aceptación real vía API en el M4: txt2img destilado 10 pasos (~24 s/paso) completado, cancelado en marcha con checkpoint y reanudado desde él; adaptador (66,8 MB) registrado con base y licencia. El run reanudado escribe en el directorio del run fuente (mflux no permite sobreescribir el output_path de un checkpoint; B-20). B-19 (monitoring de mflux sin conectar). Tests: 137 backend (+12); `make check` en verde. Pendiente: UI del LoRA Studio. |
 | 2026-12-07 | Fase 6 — LoRA Studio (frontend): entrada «LoRA» en el riel con dos pantallas. **Datasets**: lista con creación en línea (modo txt2img/edición), detalle con grid de ítems (contexto→objetivo en edición), añadir imagen con pickers + caption (vista previa local con object URLs revocados), borrado en dos pasos e import/export al layout de mflux. **Entrenamientos**: formulario de lanzamiento (bases entrenables filtradas por modo, receta con los valores por defecto del backend), lista de runs con progreso **por SSE** (`services/jobStream.ts`), cancelar, reanudar y borrar en dos pasos. Dos fallos reales encontrados al verificar en el navegador: el `step` del learning rate rompía la validación nativa del formulario (bloqueaba el submit) y el seguimiento SSE ignoraba `loading_model`/`saving` (la fila no cambiaba de estado). Tests: 188 frontend (+43); `make check` en verde. Verificado en el navegador contra el backend real: crear dataset, subir imagen, entrenar 1-2 pasos con progreso en vivo, cancelar con checkpoint, reanudar y borrar. |
 | 2026-12-07 | Fase 6 — LoRA en el editor (ADR 0011, decidido con la persona usuaria: solo su base exacta, un adaptador con intensidad). Backend: `KleinBaseProvider` (q4, text encoder completo, hasta 50 pasos, guidance 1–4, ≤1 MP), `resolve_for_lora` por base y revisión (QUALITY, o FAST con un adaptador de otra base → 409), `MfluxEditProvider` recarga al cambiar de adaptador o intensidad, `POST /generations` con `lora`, `GET /loras`, migración 3 (`generations.lora_adapter_id`/`lora_scale`, sin FK). Frontend: sección LoRA con intensidad, motor fijado y bloqueado, parámetros desde los valores por defecto del motor (evita heredar 28 pasos/3,5 sin medir), insignia en el historial. Verificación real en el M4: el text encoder pequeño rompía Klein Base (también sin LoRA; aislado con mflux directo, q4 y q8); corregido. Klein Base + LoRA de edición y FAST + LoRA txt2img funcionan vía API; B-21 abierta por paradas de minutos. Tests: 162 backend (+25) / 200 frontend (+12); `make check` en verde. |
+| 2026-12-08 | B-21 investigada y cerrada: medida instrumentada (backend solo, muestreador cada 5 s de paso, swap, page-ins, GPU y huella). Edición en reposo limpia (~5 min 14 s, ~6 s/paso, GPU 99 %, sin swap-ins). La segunda se paró en el paso 44 a la vez que el muestreador: `pmset -g log` confirma reposo del sistema con batería de 22:27 a 23:53; al despertar terminó sin errores. Nueva B-22 (aserción de energía mientras haya trabajos). Sin cambios de código. |
+| 2026-12-08 | Fase 6 — benchmark de entrenamiento a 1024² (CLI, backend parado, `caffeinate -i`): edición sobre el base 134,4 s/paso (×4,4 frente a 512²) y txt2img sobre el destilado 58,1 s/paso (×3,3), ambos con huella máxima de 11,46 GB (igual que a 512²) y sin swaps del proceso. La receta se mantiene en 512² por defecto. Informe en `benchmarks/2026-12-08-lora-train-1024.md`; configs y logs en `models/benchmarks/lora-c/`. |
+| 2026-12-08 | B-22: `SleepGuard` en el backend (`caffeinate -i -w <pid>` mientras el `JobManager` tenga trabajos vivos; se suelta al vaciarse la cola o al apagar), `FLUX_STUDIO_PREVENT_SLEEP` (por defecto `true`, desactivado en los tests). Verificado en el M4: aserción presente durante una edición FAST, ausente al acabar, y caffeinate sale solo tras un `kill -9` del backend. Sin dependencias nuevas. Tests: 172 backend (+10) / 200 frontend; `make check` en verde. |
+| 2026-12-08 | Fase 6 cerrada: la persona usuaria confirma los criterios de aceptación. |
