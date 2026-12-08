@@ -19,6 +19,7 @@ Desde la raíz (ver `make help`):
 |---|---|
 | `make setup` | Instala dependencias (`npm ci` + `uv sync`) |
 | `make dev` | Backend en `127.0.0.1:8000` + frontend en `localhost:5173` |
+| `make start` | Uso diario: compila el frontend y sirve app + API en `127.0.0.1:8000` (ADR 0012) |
 | `make check` | Lint + tipos + tests de todo. **Obligatorio antes de dar algo por terminado.** |
 | `make format` | Autoformato y autofixes |
 | `make test` / `make lint` | Por separado |

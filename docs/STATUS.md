@@ -3,7 +3,7 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-08 (Fase 6 cerrada y confirmada por la persona usuaria)
+**Última actualización:** 2026-12-08 (B-06: `make start` para uso diario, ADR 0012)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
@@ -26,8 +26,11 @@ txt2img destilado 58 s/paso). La receta sigue en 512² por defecto.
 
 **Fase 6 confirmada** por la persona usuaria el 2026-12-08. Todas las fases del plan están
 hechas. Siguientes candidatos (a decidir con la persona usuaria), en `docs/BACKLOG.md`:
-B-06 (servir el frontend fuera de desarrollo, antes del MVP), probar un LoRA real con cientos de
-pasos (calidad sin medir) y verificar si un adaptador del base sirve sobre FAST (ADR 0011).
+probar un LoRA real con cientos de pasos (calidad sin medir) y verificar si un adaptador del
+base sirve sobre FAST (ADR 0011).
+
+**Uso diario: `make start`** (B-06, ADR 0012): compila el frontend y lo sirve el backend junto a
+la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 
 ## Progreso por fase
 
@@ -105,3 +108,4 @@ pasos (calidad sin medir) y verificar si un adaptador del base sirve sobre FAST 
 | 2026-12-08 | Fase 6 — benchmark de entrenamiento a 1024² (CLI, backend parado, `caffeinate -i`): edición sobre el base 134,4 s/paso (×4,4 frente a 512²) y txt2img sobre el destilado 58,1 s/paso (×3,3), ambos con huella máxima de 11,46 GB (igual que a 512²) y sin swaps del proceso. La receta se mantiene en 512² por defecto. Informe en `benchmarks/2026-12-08-lora-train-1024.md`; configs y logs en `models/benchmarks/lora-c/`. |
 | 2026-12-08 | B-22: `SleepGuard` en el backend (`caffeinate -i -w <pid>` mientras el `JobManager` tenga trabajos vivos; se suelta al vaciarse la cola o al apagar), `FLUX_STUDIO_PREVENT_SLEEP` (por defecto `true`, desactivado en los tests). Verificado en el M4: aserción presente durante una edición FAST, ausente al acabar, y caffeinate sale solo tras un `kill -9` del backend. Sin dependencias nuevas. Tests: 172 backend (+10) / 200 frontend; `make check` en verde. |
 | 2026-12-08 | Fase 6 cerrada: la persona usuaria confirma los criterios de aceptación. |
+| 2026-12-08 | B-06 (ADR 0012): `make start` compila el frontend con la API relativa y el backend lo sirve en el mismo origen (`app/frontend.py`: vuelta a `index.html`, `/api/*` 404 JSON, nada fuera de `dist`, caché `immutable` para los assets con huella) en modo `production`. Verificado en el navegador. Sin dependencias nuevas. Tests: 182 backend (+10) / 200 frontend; `make check` en verde. |

@@ -23,6 +23,7 @@ Python 3.13 (fijado en `.python-version`) · uv · FastAPI · Pydantic v2 + pyda
 app/
   __init__.py      __version__
   __main__.py      arranque con uvicorn
+  frontend.py      sirve frontend/dist en `make start` (ADR 0012)
   main.py          create_app(settings): construye servicios (sin I/O); lifespan: dirs, migraciones,
                    política de reinicio, worker
   core/            config.py (Settings), errors.py (AppError → {"error": {kind, message}})

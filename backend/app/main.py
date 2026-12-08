@@ -10,6 +10,7 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.db.database import Database
+from app.frontend import mount_frontend
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
 from app.services.storage.files import FileStore
@@ -59,6 +60,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(api_router)
+    if settings.serve_frontend:
+        mount_frontend(app, settings.frontend_dist_dir)  # after the API: its routes match first
     return app
 
 

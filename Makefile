@@ -2,7 +2,7 @@
 # `make check` es la verificación obligatoria antes de dar una tarea por terminada.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend api-types test lint format check
+.PHONY: help setup dev dev-backend dev-frontend build start api-types test lint format check
 
 FRONTEND := frontend
 BACKEND := backend
@@ -22,6 +22,13 @@ dev-backend: ## Arranca solo el backend
 
 dev-frontend: ## Arranca solo el frontend
 	cd $(FRONTEND) && npm run dev
+
+build: ## Compila el frontend para uso local (API relativa: /api/v1, mismo origen)
+	cd $(FRONTEND) && VITE_API_BASE_URL=/api/v1 npm run build
+
+start: build ## Uso diario: compila y sirve app + API en http://127.0.0.1:8000 (ADR 0012)
+	cd $(BACKEND) && FLUX_STUDIO_ENVIRONMENT=production FLUX_STUDIO_SERVE_FRONTEND=true \
+		uv run python -m app
 
 api-types: ## Regenera los tipos TS de la API desde el OpenAPI del backend (ADR 0008)
 	cd $(BACKEND) && uv run ../scripts/dump_openapi.py

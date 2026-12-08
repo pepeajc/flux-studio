@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     # Keep macOS awake (caffeinate -i) while jobs are queued or running (B-22).
     prevent_sleep: bool = True
 
+    # Everyday local use (`make start`, ADR 0012): the API process also serves the built
+    # frontend, so the app is one origin on 127.0.0.1:8000. Development uses Vite instead.
+    serve_frontend: bool = False
+    frontend_dist_dir: Path = REPO_ROOT / "frontend" / "dist"
+
     @property
     def mock_provider_enabled(self) -> bool:
         if self.enable_mock_provider is None:

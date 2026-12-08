@@ -25,4 +25,4 @@ El plan (§9) exige no exponer la API a la red local y CORS solo para el origen 
 
 ## Consecuencias
 
-- En producción local (build estático), el origen y CORS se tendrán que definir cuando se decida cómo se sirve el frontend (pendiente; posiblemente servido por FastAPI).
+- En producción local (build estático), el origen y CORS se tendrán que definir cuando se decida cómo se sirve el frontend. Resuelto en el ADR 0012: FastAPI sirve el build en el mismo origen, sin CORS.

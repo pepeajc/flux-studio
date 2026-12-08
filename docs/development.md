@@ -27,6 +27,8 @@ Abrir <http://localhost:5173> → vista **Diagnóstico** debe mostrar «Conectad
 | Raíz | Qué hace |
 |---|---|
 | `make dev` | Backend + frontend juntos (`scripts/dev.sh`, Ctrl+C para ambos) |
+| `make start` | **Uso diario**: compila el frontend (`make build`) y lo sirve el backend junto a la API en <http://127.0.0.1:8000>, en modo `production` (sin recarga, sin motor simulado, sin CORS; ADR 0012) |
+| `make build` | Solo compila el frontend con la API relativa (`/api/v1`) en `frontend/dist` |
 | `make api-types` | Vuelca el OpenAPI del backend y regenera los tipos TS (`ADR 0008`) |
 | `make check` | Tipos de la API al día + lint + formato + tipos + tests (BE y FE) — sin modificar archivos |
 | `make format` | Autofix + formato |
@@ -45,7 +47,8 @@ generados. `make check` regenera y falla si hay diferencias sin confirmar.
 
 | Servicio | URL |
 |---|---|
-| Frontend (Vite) | <http://localhost:5173> |
+| Frontend (Vite, `make dev`) | <http://localhost:5173> |
+| App completa (`make start`) | <http://127.0.0.1:8000> |
 | API | <http://127.0.0.1:8000/api/v1> |
 | OpenAPI / Swagger | <http://127.0.0.1:8000/docs> |
 
@@ -72,6 +75,8 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_KLEIN_BASE_QUANTIZE` | `4` | Cuantización al cargar Klein Base en el editor |
 | `FLUX_STUDIO_KLEIN_BASE_SMALL_TEXT_ENCODER` | `false` | Dejarlo en `false`: con el text encoder pequeño el base ignora la referencia (medido el 2026-12-07) |
 | `FLUX_STUDIO_KLEIN_BASE_MLX_CACHE_LIMIT_GB` | `2.0` | Tope de la caché de MLX de Klein Base |
+| `FLUX_STUDIO_SERVE_FRONTEND` | `false` | Sirve `frontend/dist` desde el backend (`make start` lo activa; ADR 0012). Sin build, el backend no arranca |
+| `FLUX_STUDIO_FRONTEND_DIST_DIR` | `frontend/dist` | Dónde está el build que se sirve |
 | `FLUX_STUDIO_PREVENT_SLEEP` | `true` | Mantiene el Mac despierto (`caffeinate -i`) mientras haya trabajos en cola o en marcha (B-22). Los tests lo desactivan |
 
 ### Frontend (`frontend/.env.local`)
