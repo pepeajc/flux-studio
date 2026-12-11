@@ -113,3 +113,5 @@ class Generation:
     # is deleted later, so the history still says an adapter was used.
     lora_adapter_id: str | None = None
     lora_scale: float | None = None
+    # Camera angle (angle engine, ADR 0013): one of the predefined ids, or None.
+    angle: str | None = None

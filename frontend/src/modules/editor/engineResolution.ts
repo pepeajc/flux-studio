@@ -1,9 +1,10 @@
 import type { LoraSummary, ModelInfo, ModelProfile } from '@/types/api'
 
-/** What the user asks for. `auto` is resolved by policy, never silently (plan §2). */
-export type ModelPreference = 'auto' | 'quality' | 'fast'
+/** What the user asks for. `auto` is resolved by policy, never silently (plan §2).
+ *  `angles` is the camera-angle engine (ADR 0013): only explicit, never reached by Auto. */
+export type ModelPreference = 'auto' | 'quality' | 'fast' | 'angles'
 
-export const MODEL_PREFERENCES: readonly ModelPreference[] = ['auto', 'quality', 'fast']
+export const MODEL_PREFERENCES: readonly ModelPreference[] = ['auto', 'quality', 'fast', 'angles']
 
 /** Auto tries QUALITY first because the product prioritizes quality, then FAST. */
 const AUTO_ORDER: readonly ModelProfile[] = ['quality', 'fast']

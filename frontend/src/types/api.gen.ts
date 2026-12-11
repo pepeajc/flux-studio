@@ -503,7 +503,7 @@ export interface components {
              * @default auto
              * @enum {string}
              */
-            model_preference: "auto" | "quality" | "fast";
+            model_preference: "auto" | "quality" | "fast" | "angles";
             /**
              * Parameters
              * @description JSON: {seed, steps, guidance}
@@ -515,6 +515,11 @@ export interface components {
              * @description JSON: {adapter_id, scale}. The adapter's base picks the engine.
              */
             lora?: string | null;
+            /**
+             * Angle
+             * @description Camera angle. Required with `model_preference=angles`, refused otherwise.
+             */
+            angle?: ("left45" | "right45" | "low30" | "high30") | null;
         };
         /**
          * Capability
@@ -728,12 +733,14 @@ export interface components {
              * Model Preference
              * @enum {string}
              */
-            model_preference: "auto" | "quality" | "fast";
+            model_preference: "auto" | "quality" | "fast" | "angles";
             parameters: components["schemas"]["GenerationParametersSchema"];
             /** Seed Used */
             seed_used: number | null;
             engine: components["schemas"]["EngineInfo"] | null;
             lora?: components["schemas"]["GenerationLora"] | null;
+            /** Angle */
+            angle?: ("left45" | "right45" | "low30" | "high30") | null;
             /** Duration Ms */
             duration_ms: number | null;
             /**
@@ -930,7 +937,7 @@ export interface components {
          * ModelProfile
          * @enum {string}
          */
-        ModelProfile: "quality" | "fast" | "training";
+        ModelProfile: "quality" | "fast" | "training" | "angles";
         /**
          * ModelRuntimeInfo
          * @description `ModelRuntimeInfo` contract (ADR 0008: types generated from the OpenAPI schema).

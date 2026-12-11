@@ -4,7 +4,7 @@ Published in the OpenAPI schema that drives the generated TypeScript types (ADR 
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -13,7 +13,9 @@ from app.domain.jobs import Asset, ErrorKind, Generation, Job, JobKind, JobStatu
 MAX_PROMPT_LENGTH = 1000
 MAX_SEED = 2**32 - 1
 
-ModelPreference = Literal["auto", "quality", "fast"]
+ModelPreference = Literal["auto", "quality", "fast", "angles"]
+# Predefined camera angles of the angle engine (ADR 0013; keys of qwen_angles.ANGLES).
+CameraAngle = Literal["left45", "right45", "low30", "high30"]
 
 
 class ErrorInfo(BaseModel):
@@ -113,6 +115,7 @@ class GenerationResponse(BaseModel):
     seed_used: int | None
     engine: EngineInfo | None
     lora: GenerationLora | None = None
+    angle: CameraAngle | None = None
     duration_ms: int | None
     created_at: datetime
     job: JobResponse
@@ -156,6 +159,7 @@ class GenerationResponse(BaseModel):
             )
             if generation.lora_adapter_id
             else None,
+            angle=cast(CameraAngle | None, generation.angle),
             duration_ms=generation.duration_ms,
             created_at=generation.created_at,
             job=JobResponse.from_domain(job),

@@ -173,8 +173,8 @@ def insert_generation(db: Database, generation: Generation) -> None:
         c.execute(
             """INSERT INTO generations (id, job_id, input_asset_id, input_thumbnail_id, prompt,
                                         model_preference, parameters_json, created_at,
-                                        lora_adapter_id, lora_scale)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                        lora_adapter_id, lora_scale, angle)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 generation.id,
                 generation.job_id,
@@ -186,6 +186,7 @@ def insert_generation(db: Database, generation: Generation) -> None:
                 _iso(generation.created_at),
                 generation.lora_adapter_id,
                 generation.lora_scale,
+                generation.angle,
             ),
         )
 
@@ -232,6 +233,7 @@ def _generation(row: sqlite3.Row) -> Generation:
         created_at=datetime.fromisoformat(row["created_at"]),
         lora_adapter_id=row["lora_adapter_id"],
         lora_scale=row["lora_scale"],
+        angle=row["angle"],
     )
 
 

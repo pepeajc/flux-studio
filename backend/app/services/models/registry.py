@@ -59,6 +59,19 @@ KLEIN_BASE_ENGINE_SPEC = EngineSpec(
     ),
 )
 
+QWEN_ANGLES_ENGINE_SPEC = EngineSpec(
+    # The angle IS the prompt (a fixed `<sks> …` phrase per angle); the user's text is not sent.
+    max_prompt_tokens=None,
+    # Output capped at 1 MP (services/inference/qwen_angles.py); 1024x576 is the measured size.
+    max_megapixels=1.05,
+    dimension_multiple=16,
+    parameters=(
+        # Lightning 8-step at guidance 1.0: the measured recipe (B-23), not adjustable.
+        ParameterSpec(key="steps", min=8, max=8, default=8, step=1, adjustable=False),
+        ParameterSpec(key="guidance", min=1.0, max=1.0, default=1.0, step=1.0, adjustable=False),
+    ),
+)
+
 MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
     ModelDefinition(
         id="flux3-image-klein",
@@ -119,6 +132,30 @@ MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
         ),
         engine_spec=KLEIN_BASE_ENGINE_SPEC,
     ),
+    ModelDefinition(
+        id="qwen-image-edit-2511-angles",
+        name="Qwen-Image-Edit-2511 · ángulos",
+        family="qwen-image",
+        profile=ModelProfile.ANGLES,
+        variant="q4 + Lightning 8 pasos + LoRA de ángulos (fal) a 0,9, low RAM",
+        source=(
+            "Qwen/Qwen-Image-Edit-2511 @ 6f3ccc0, lightx2v/Qwen-Image-Edit-2511-Lightning @ "
+            "107d238, fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA @ e306622 (Hugging Face)"
+        ),
+        # The three model cards declare Apache-2.0 (checked in the downloaded READMEs).
+        license="Apache-2.0",
+        # Peak MLX memory of one 1024x576 edit on the M4 24 GB (above the RAM: heavy swap).
+        estimated_memory_bytes=29_600_000_000,
+        target_capabilities=(Capability.IMAGE_EDIT,),
+        verification=Verification.VERIFIED,
+        notes=(
+            "Cambia el ángulo de cámara conservando la escena (4 ángulos predefinidos). Solo se "
+            "elige a mano; Auto nunca lo usa. M4 24 GB: ~13 min por edición con la carga "
+            "incluida, pico de 29,6 GB con swap; 6 de 8 ediciones correctas "
+            "(docs/research/benchmarks/2026-12-08-b23-angulos-luz.md)."
+        ),
+        engine_spec=QWEN_ANGLES_ENGINE_SPEC,
+    ),
 )
 
 
@@ -155,6 +192,15 @@ def get_model_runtime(
             detail=(
                 "Instala el grupo de dependencias `ml` del backend y los pesos en "
                 "models/FLUX.2-klein-base-4B (ver docs/development.md)."
+            ),
+        )
+    if model_id == "qwen-image-edit-2511-angles":
+        return ModelRuntime(
+            model_id=model_id,
+            status=RuntimeStatus.NOT_INSTALLED,
+            detail=(
+                "Instala el grupo de dependencias `ml` del backend, los pesos en "
+                "models/Qwen-Image-Edit-2511 y sus dos LoRA (ver docs/development.md)."
             ),
         )
     if model_id == "flux3-image-klein":

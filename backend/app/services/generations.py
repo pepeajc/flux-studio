@@ -49,6 +49,7 @@ class NewGeneration:
     model_preference: str
     parameters: GenerationParametersSchema
     lora: GenerationLora | None = None
+    angle: str | None = None
 
 
 def validate_prompt(prompt: str) -> str:
@@ -120,6 +121,7 @@ async def create_generation(
         created_at=now,
         lora_adapter_id=request.lora.adapter_id if request.lora else None,
         lora_scale=request.lora.scale if request.lora else None,
+        angle=request.angle,
     )
     await asyncio.to_thread(save_job, db, job)
     await asyncio.to_thread(insert_generation, db, generation)
@@ -134,7 +136,16 @@ async def _resolve_engine(
     request: NewGeneration, *, db: Database, files: FileStore, providers: ProviderRegistry
 ) -> tuple[EditProvider, LoraSpec | None]:
     """Without a LoRA, the preference decides (Auto policy). With one, the adapter's base does
-    (ADR 0011); an explicit preference it contradicts is refused, never swapped."""
+    (ADR 0011); an explicit preference it contradicts is refused, never swapped. The angle
+    engine (ADR 0013) is only reached explicitly, with an angle and without an adapter."""
+    if request.model_preference == "angles":
+        if request.lora is not None:
+            raise ConflictError("El motor de ángulos no admite adaptadores LoRA.")
+        if request.angle is None:
+            raise InvalidInputError("Elige un ángulo de cámara.")
+        return providers.resolve_angles(), None
+    if request.angle is not None:
+        raise InvalidInputError("El ángulo de cámara solo se usa con el motor de ángulos.")
     if request.lora is None:
         return providers.resolve(request.model_preference), None
     return await asyncio.to_thread(

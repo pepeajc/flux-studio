@@ -88,6 +88,7 @@ export function createApiEngine(deps: ApiEngineDeps = {}): GenerationEngine {
       form.append('prompt', request.prompt)
       form.append('model_preference', request.modelPreference)
       form.append('parameters', JSON.stringify(request.parameters))
+      if (request.angle) form.append('angle', request.angle)
       if (request.lora) {
         form.append(
           'lora',

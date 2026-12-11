@@ -56,14 +56,27 @@ class _Reporter:
         self.manager._publish(self.job)
 
 
+# How long the sleep guard outlives an empty queue (B-25). A client that submits jobs one after
+# another leaves a gap of a few hundred ms between them; if macOS's idle timer has already
+# expired, it sleeps in that gap and a new assertion does not wake it.
+SLEEP_RELEASE_GRACE_SECONDS = 120.0
+
+
 class JobManager:
     def __init__(
-        self, db: Database, files: FileStore, sleep_guard: SleepGuard | None = None
+        self,
+        db: Database,
+        files: FileStore,
+        sleep_guard: SleepGuard | None = None,
+        sleep_release_grace: float = SLEEP_RELEASE_GRACE_SECONDS,
     ) -> None:
         self.db = db
         self.files = files
-        # Held while any job is live (queued or running) so the Mac does not sleep (B-22).
+        # Held while any job is live (queued or running) so the Mac does not sleep (B-22), and
+        # for a grace period after the queue empties (B-25).
         self._sleep_guard: SleepGuard = sleep_guard or NullSleepGuard()
+        self._sleep_release_grace = sleep_release_grace
+        self._sleep_release: asyncio.TimerHandle | None = None
         self._queue: asyncio.Queue[str] = asyncio.Queue()
         self._pending: dict[str, _Pending] = {}
         self._live: dict[str, Job] = {}
@@ -87,12 +100,14 @@ class JobManager:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._worker
             self._worker = None
+        self._cancel_sleep_release()
         self._sleep_guard.release()
 
     # -------------------------------------------------------------- public
 
     async def submit(self, job: Job, work: JobWork) -> None:
         self._live[job.id] = job
+        self._cancel_sleep_release()
         self._sleep_guard.hold()
         self._pending[job.id] = _Pending(job, work)
         await self._queue.put(job.id)
@@ -155,6 +170,24 @@ class JobManager:
         self._publish(job)
         self._live.pop(job.id, None)
         self._cancel_requested.discard(job.id)
+        if not self._live:
+            self._schedule_sleep_release()
+
+    def _schedule_sleep_release(self) -> None:
+        self._cancel_sleep_release()
+        if self._sleep_release_grace <= 0:
+            self._sleep_guard.release()
+            return
+        loop = asyncio.get_running_loop()
+        self._sleep_release = loop.call_later(self._sleep_release_grace, self._release_if_idle)
+
+    def _cancel_sleep_release(self) -> None:
+        if self._sleep_release is not None:
+            self._sleep_release.cancel()
+            self._sleep_release = None
+
+    def _release_if_idle(self) -> None:
+        self._sleep_release = None
         if not self._live:
             self._sleep_guard.release()
 

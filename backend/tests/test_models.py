@@ -24,8 +24,9 @@ def test_list_models_returns_registry_with_runtime(client: TestClient) -> None:
         "flux3-image-klein",
         "flux2-klein-4b",
         "flux2-klein-base-4b",
+        "qwen-image-edit-2511-angles",
     ]
-    assert {m["profile"] for m in models} == {"quality", "fast", "training"}
+    assert {m["profile"] for m in models} == {"quality", "fast", "training", "angles"}
     assert all(m["runtime"]["status"] == "not_installed" for m in models)
 
 
@@ -125,3 +126,18 @@ def test_unverified_models_do_not_claim_unverified_facts() -> None:
             assert definition.source is None, definition.id
             assert definition.estimated_memory_bytes is None, definition.id
             assert definition.engine_spec is None, definition.id
+
+
+def test_angles_engine_is_verified_with_its_fixed_recipe(client: TestClient) -> None:
+    """ADR 0013: the measured recipe (8 Lightning steps, guidance 1.0) is published as fixed."""
+    models = client.get("/api/v1/models").json()["models"]
+    angles = next(m for m in models if m["id"] == "qwen-image-edit-2511-angles")
+
+    assert angles["profile"] == "angles"
+    assert angles["verification"] == "verified"
+    assert angles["license"] == "Apache-2.0"
+    assert angles["estimated_memory_bytes"] == 29_600_000_000
+    assert "Qwen-Image-Edit-2511" in angles["runtime"]["detail"]
+    parameters = {p["key"]: p for p in angles["engine_spec"]["parameters"]}
+    assert (parameters["steps"]["default"], parameters["steps"]["adjustable"]) == (8, False)
+    assert (parameters["guidance"]["default"], parameters["guidance"]["adjustable"]) == (1.0, False)

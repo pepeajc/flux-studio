@@ -89,6 +89,7 @@ class GenerationWork:
             parameters=generation.parameters,
             seed=seed,
             lora=self._lora,
+            angle=generation.angle,
         )
         started = asyncio.get_running_loop().time()
         result = await self._provider.edit(request, progress, is_cancelled)

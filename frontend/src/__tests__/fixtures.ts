@@ -319,6 +319,29 @@ export function kleinBaseFixture(overrides: Partial<ModelInfo> = {}): ModelInfo 
   })
 }
 
+/** Angle engine (ADR 0013): explicit only, fixed Lightning recipe. */
+export function qwenAnglesFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
+  return modelFixture({
+    id: 'qwen-image-edit-2511-angles',
+    name: 'Qwen-Image-Edit-2511 · ángulos',
+    family: 'qwen-image',
+    profile: 'angles',
+    license: 'Apache-2.0',
+    verification: 'verified',
+    engine_spec: {
+      max_prompt_tokens: null,
+      max_megapixels: 1.05,
+      dimension_multiple: 16,
+      parameters: [
+        { key: 'steps', min: 8, max: 8, default: 8, step: 1, adjustable: false },
+        { key: 'guidance', min: 1, max: 1, default: 1, step: 1, adjustable: false },
+      ],
+    },
+    runtime: { status: 'available', detail: 'Motor instalado; se carga al lanzar una edición.' },
+    ...overrides,
+  })
+}
+
 export function loraFixture(overrides: Partial<LoraSummary> = {}): LoraSummary {
   return {
     id: 'lora-1',

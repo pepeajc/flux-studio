@@ -1536,7 +1536,8 @@
             "enum": [
               "auto",
               "quality",
-              "fast"
+              "fast",
+              "angles"
             ],
             "title": "Model Preference",
             "default": "auto"
@@ -1558,6 +1559,24 @@
             ],
             "title": "Lora",
             "description": "JSON: {adapter_id, scale}. The adapter's base picks the engine."
+          },
+          "angle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left45",
+                  "right45",
+                  "low30",
+                  "high30"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angle",
+            "description": "Camera angle. Required with `model_preference=angles`, refused otherwise."
           }
         },
         "type": "object",
@@ -2061,7 +2080,8 @@
             "enum": [
               "auto",
               "quality",
-              "fast"
+              "fast",
+              "angles"
             ],
             "title": "Model Preference"
           },
@@ -2098,6 +2118,23 @@
                 "type": "null"
               }
             ]
+          },
+          "angle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left45",
+                  "right45",
+                  "low30",
+                  "high30"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angle"
           },
           "duration_ms": {
             "anyOf": [
@@ -2616,7 +2653,8 @@
         "enum": [
           "quality",
           "fast",
-          "training"
+          "training",
+          "angles"
         ],
         "title": "ModelProfile"
       },

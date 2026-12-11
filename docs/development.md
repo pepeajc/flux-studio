@@ -75,9 +75,16 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_KLEIN_BASE_QUANTIZE` | `4` | Cuantización al cargar Klein Base en el editor |
 | `FLUX_STUDIO_KLEIN_BASE_SMALL_TEXT_ENCODER` | `false` | Dejarlo en `false`: con el text encoder pequeño el base ignora la referencia (medido el 2026-12-07) |
 | `FLUX_STUDIO_KLEIN_BASE_MLX_CACHE_LIMIT_GB` | `2.0` | Tope de la caché de MLX de Klein Base |
+| `FLUX_STUDIO_QWEN_ANGLES_PROVIDER_ENABLED` | `true` | Motor de ángulos Qwen-Image-Edit-2511 (ADR 0013); solo se elige a mano |
+| `FLUX_STUDIO_QWEN_ANGLES_MODEL_DIR` | `<repo>/models/Qwen-Image-Edit-2511` | Pesos de Qwen-Image-Edit-2511 (revisión 6f3ccc0, 57,7 GB) |
+| `FLUX_STUDIO_QWEN_ANGLES_LIGHTNING_PATH` | `<repo>/models/Qwen-Image-Edit-2511-Lightning/…-8steps-V1.0-bf16.safetensors` | LoRA Lightning de 8 pasos |
+| `FLUX_STUDIO_QWEN_ANGLES_LORA_PATH` | `<repo>/models/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/mflux-keys.safetensors` | LoRA de ángulos de fal con las claves renombradas a `diffusion_model.` |
+| `FLUX_STUDIO_QWEN_ANGLES_QUANTIZE` | `4` | Cuantización al cargar (la medida) |
+| `FLUX_STUDIO_QWEN_ANGLES_LORA_SCALE` | `0.9` | Intensidad del LoRA de ángulos (la de la ficha de fal) |
+| `FLUX_STUDIO_QWEN_ANGLES_MLX_CACHE_LIMIT_GB` | `2.0` | Tope de la caché de MLX del motor de ángulos |
 | `FLUX_STUDIO_SERVE_FRONTEND` | `false` | Sirve `frontend/dist` desde el backend (`make start` lo activa; ADR 0012). Sin build, el backend no arranca |
 | `FLUX_STUDIO_FRONTEND_DIST_DIR` | `frontend/dist` | Dónde está el build que se sirve |
-| `FLUX_STUDIO_PREVENT_SLEEP` | `true` | Mantiene el Mac despierto (`caffeinate -i`) mientras haya trabajos en cola o en marcha (B-22). Los tests lo desactivan |
+| `FLUX_STUDIO_PREVENT_SLEEP` | `true` | Mantiene el Mac despierto (`caffeinate -i`) mientras haya trabajos en cola o en marcha y 2 min después de vaciarse la cola (B-22, B-25). Los tests lo desactivan |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -239,7 +246,22 @@ más lento: 58 s/paso txt2img y 134 s/paso de edición. Por eso la receta sigue 
 - **Un trabajo se para minutos y luego sigue** (sin errores, CPU del proceso al 0 %): el Mac se
   ha dormido. Todo el sistema se congela y el trabajo sigue al despertar. Compruébalo con
   `pmset -g log | grep -E '\t(Sleep|Wake|DarkWake) '`. El backend impide el reposo por
-  inactividad mientras haya trabajos (B-22; verás `caffeinate -i -w <pid>` en
+  inactividad mientras haya trabajos y 2 min después (B-22, B-25; verás `caffeinate -i -w <pid>` en
   `pmset -g assertions`), pero **cerrar la tapa** sin pantalla externa y corriente duerme el Mac
   igual. Para entrenamientos de horas, déjalo enchufado y con la tapa abierta.
+- **Entrenamientos LoRA con swap alta** (B-23, 2026-12-10): el run de Klein Base a 512² llega a 9–11 GB de
+  swap en un Mac de 24 GB y se para o se ralentiza. Antes de lanzar, cierra Chrome/VS Code y comprueba
+  `sysctl vm.swapusage`. Para parar en seguro, cancela el job (`POST /api/v1/jobs/{id}/cancel`): guarda un
+  checkpoint en el paso siguiente; reanuda con `POST /api/v1/trainings/{id}/resume`. El contador de pasos de
+  `GET /jobs/{id}` puede ir con retraso en un run reanudado: fíate del checkpoint (`latest_checkpoint`).
+- **Tandas lanzadas a mano (scripts, CLI de mflux) fuera del backend:** envuelve **toda** la
+  cadena en un solo `caffeinate -i …`. Entre dos comandos con su propio `caffeinate` queda un
+  hueco sin aserción y, si el temporizador de reposo ya venció, el Mac se duerme y no despierta
+  hasta tocar el teclado (pasó el 2026-12-09 en B-23). Para despertarlo en remoto durante un
+  *DarkWake*: `caffeinate -u -t 5`.
+- **LoRAs de Qwen-Image-Edit en mflux 0.24** (B-23): los de formato PEFT de diffusers
+  (`transformer.…lora_A/B`) no se reconocen (renombrar el prefijo a `diffusion_model.`), y las
+  capas de modulación (`img_mod.1`/`txt_mod.1`) no están en el mapeo: mflux las ignora con un
+  aviso de «unmatched keys». `scripts/b23_qwen_angles.py` resuelve las dos cosas. Con
+  `--low-ram`, el modelo no se puede reutilizar entre ediciones (libera el text encoder).
 - **Puerto 5173 ocupado:** Vite usa `strictPort` y falla en lugar de cambiar de puerto (CORS depende de él). Liberar el puerto: `lsof -tiTCP:5173 -sTCP:LISTEN | xargs kill`.

@@ -9,7 +9,7 @@ import { LORA_SCALE, MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
 import { useLorasStore } from '@/stores/loras'
 import { formatDateTime } from '@/utils/format'
 import { MODEL_PREFERENCES } from './engineResolution'
-import { preferenceLabel } from './labels'
+import { CAMERA_ANGLES, cameraAngleLabel, preferenceLabel } from './labels'
 import {
   clampParameter,
   engineLimitsHint,
@@ -69,7 +69,7 @@ const promptLength = computed(() => editor.prompt.length)
 
 <template>
   <form class="sidebar" aria-label="Edición" @submit.prevent="editor.run">
-    <div class="field">
+    <div v-if="!editor.usesAngles" class="field">
       <label for="prompt" class="label">Instrucción</label>
       <textarea
         id="prompt"
@@ -102,7 +102,29 @@ const promptLength = computed(() => editor.prompt.length)
       <p v-if="limitsHint" class="hint muted">{{ limitsHint }}</p>
     </div>
 
-    <div class="field">
+    <div v-if="editor.usesAngles" class="field">
+      <label for="camera-angle" class="label">Ángulo de cámara</label>
+      <select
+        id="camera-angle"
+        v-model="editor.cameraAngle"
+        class="select"
+        :disabled="editor.isRunning"
+      >
+        <option v-for="angle in CAMERA_ANGLES" :key="angle" :value="angle">
+          {{ cameraAngleLabel[angle] }}
+        </option>
+      </select>
+      <p class="hint muted">
+        Gira la cámara y conserva la escena. No usa instrucción: para cambiar la luz, edita después
+        el resultado con Fast o Quality.
+      </p>
+      <p class="notice">
+        Tarda unos 13 minutos por edición y usa más memoria de la que tiene el equipo (swap): cierra
+        otras aplicaciones antes.
+      </p>
+    </div>
+
+    <div v-else class="field">
       <label for="lora" class="label">LoRA</label>
       <AsyncState
         :state="loras.loras"

@@ -4,7 +4,7 @@
 
 import type { ModelPreference } from '@/modules/editor/engineResolution'
 import type { GenerationParameters } from '@/modules/editor/parameters'
-import type { JobStatus } from '@/types/api'
+import type { CameraAngle, JobStatus } from '@/types/api'
 
 export type { JobStatus }
 
@@ -24,6 +24,8 @@ export interface GenerationRequest {
   parameters: GenerationParameters
   /** LoRA adapter to apply; its base decides the engine (ADR 0011). */
   lora?: { adapterId: string; scale: number }
+  /** Camera angle; only with the `angles` preference (ADR 0013). */
+  angle?: CameraAngle
 }
 
 export interface GenerationResult {

@@ -3,10 +3,17 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-08 (B-06: `make start` para uso diario, ADR 0012)
+**Última actualización:** 2026-12-10 (B-26: motor de ángulos en la API y el editor)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
+
+**Motor de ángulos en el editor (ADR 0013, B-26 hecha).** En el editor, motor «Ángulos» → uno de 4
+ángulos predefinidos (45° izquierda/derecha, 30° desde abajo/arriba); la instrucción no se envía y la luz se cambia
+después con FAST o QUALITY. Qwen-Image-Edit-2511 + Lightning + LoRA de ángulos de fal, receta fija; Auto nunca lo
+elige. Verificado en el M4: una edición real del motor da la **misma imagen, píxel a píxel**, que el benchmark
+(782 s); el flujo del editor y el historial, en el navegador con el motor simulado. **Falta** una edición real
+lanzada desde el editor (~13 min, con swap): a hacer con la persona usuaria y el equipo libre.
 
 **Los adaptadores ya se aplican en el editor** (ADR 0011): sección «LoRA» con adaptador e
 intensidad (0–2); cada adaptador corre **solo sobre su base exacta**: los txt2img del destilado
@@ -26,8 +33,8 @@ txt2img destilado 58 s/paso). La receta sigue en 512² por defecto.
 
 **Fase 6 confirmada** por la persona usuaria el 2026-12-08. Todas las fases del plan están
 hechas. Siguientes candidatos (a decidir con la persona usuaria), en `docs/BACKLOG.md`:
-probar un LoRA real con cientos de pasos (calidad sin medir) y verificar si un adaptador del
-base sirve sobre FAST (ADR 0011).
+probar un LoRA real con cientos de pasos (B-23, calidad sin medir) y verificar si un adaptador
+del base sirve sobre FAST (B-24, ADR 0011).
 
 **Uso diario: `make start`** (B-06, ADR 0012): compila el frontend y lo sirve el backend junto a
 la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
@@ -109,3 +116,8 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-08 | B-22: `SleepGuard` en el backend (`caffeinate -i -w <pid>` mientras el `JobManager` tenga trabajos vivos; se suelta al vaciarse la cola o al apagar), `FLUX_STUDIO_PREVENT_SLEEP` (por defecto `true`, desactivado en los tests). Verificado en el M4: aserción presente durante una edición FAST, ausente al acabar, y caffeinate sale solo tras un `kill -9` del backend. Sin dependencias nuevas. Tests: 172 backend (+10) / 200 frontend; `make check` en verde. |
 | 2026-12-08 | Fase 6 cerrada: la persona usuaria confirma los criterios de aceptación. |
 | 2026-12-08 | B-06 (ADR 0012): `make start` compila el frontend con la API relativa y el backend lo sirve en el mismo origen (`app/frontend.py`: vuelta a `index.html`, `/api/*` 404 JSON, nada fuera de `dist`, caché `immutable` para los assets con huella) en modo `production`. Verificado en el navegador. Sin dependencias nuevas. Tests: 182 backend (+10) / 200 frontend; `make check` en verde. |
+| 2026-12-08 | B-23 (arranque): línea base sin LoRA de cambio de ángulo (±30°, 32 ediciones) y de luz (4 luces, 16 ediciones) en FAST y QUALITY con 2 fotos de la persona usuaria (`scripts/b23_angles.py`, informe `benchmarks/2026-12-08-b23-angulos-luz.md`). FAST 54 s y QUALITY 4 min 17 s por edición a 1024×576. Encontrado y cerrado **B-25**: `SleepGuard` soltaba la aserción entre trabajos encadenados y el Mac dormía (3 ediciones afectadas); ahora espera 2 min tras vaciarse la cola. BACKLOG ordenado (B-06/B-21/B-22 a «Hechas», B-23/B-24 nuevas). Tests: 184 backend (+2) / 200 frontend; `make check` en verde. |
+| 2026-12-09 | B-23: sin vídeo ni ráfagas para entrenar, LoRA de ángulos de la comunidad sobre Qwen-Image-Edit-2511 (Apache 2.0, 57,7 GB) con Lightning, vía mflux CLI fuera de la app (`scripts/b23_qwen_angles.py`). Dos incompatibilidades de mflux resueltas en el script (prefijo de claves y capas de modulación sin mapear: sin ellas la cámara no gira). 6 de 8 ediciones mueven la cámara conservando la jugada; pico 29,6 GB y ~13 min por edición. El Mac volvió a dormirse entre dos tandas lanzadas a mano (hueco sin aserción); documentado. |
+| 2026-12-10 | B-23 (cierre del LoRA propio): dataset de 11 pares de Qwen (`scripts/b23_build_lora.py`), entrenamiento de Klein Base a 297 pasos con paradas por swap y reanudaciones desde checkpoint. Prueba sobre fotos no usadas: ✗ `jugada-1`, ⚠️ `jugada-2`. Propuesto ADR 0013 (motor Qwen para ángulos). |
+| 2026-12-10 | ADR 0013 aceptado. `QwenAnglesProvider` (`app/services/inference/qwen_angles.py`): receta medida fija (q4, low RAM, Lightning 8 pasos, LoRA de ángulos a 0,9; el ángulo es el prompt), carga y libera en cada edición, parche del mapeo de modulación de mflux; `resolve_angles()` en el registro; `EditRequest.angle`; `_register_callbacks(keep_weights=)`; 7 variables `FLUX_STUDIO_QWEN_ANGLES_*`. Verificado en el M4: salida idéntica píxel a píxel a la del benchmark (782 s). Sin endpoint (B-26). Tests: 198 backend (+14). |
+| 2026-12-10 | B-26 (parte 2 del ADR 0013): preferencia `angles` + campo `angle` en `POST /generations` (exige ángulo, sin LoRA, la instrucción no se envía), migración 4 `generations.angle`, perfil `ANGLES` en el catálogo (Apache 2.0 en las tres fichas, revisiones de B-23, receta fija 8 pasos / 1,0), selector de 4 ángulos predefinidos y aviso de ~13 min en el editor, ángulo en el historial. Verificado en el navegador con el motor simulado; la edición real desde el editor queda pendiente. Tests: 208 backend (+10) / 205 frontend (+5); `make check` en verde. |

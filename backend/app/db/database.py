@@ -120,6 +120,10 @@ MIGRATIONS: tuple[str, ...] = (
     ALTER TABLE generations ADD COLUMN lora_adapter_id TEXT;
     ALTER TABLE generations ADD COLUMN lora_scale REAL;
     """,
+    # 4 — camera angle of an edit made with the angle engine (ADR 0013).
+    """
+    ALTER TABLE generations ADD COLUMN angle TEXT;
+    """,
 )
 
 

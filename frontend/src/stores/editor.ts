@@ -8,6 +8,7 @@ import {
   type ModelPreference,
 } from '@/modules/editor/engineResolution'
 import { loadImage, releaseImage, type LoadedImage } from '@/modules/editor/imageInput'
+import { cameraAngleLabel } from '@/modules/editor/labels'
 import {
   DEFAULT_PARAMETERS,
   effectiveSpecs,
@@ -26,7 +27,7 @@ import {
 } from '@/services/generation'
 import { useLorasStore } from '@/stores/loras'
 import { useModelsStore } from '@/stores/models'
-import type { LoraSummary } from '@/types/api'
+import type { CameraAngle, LoraSummary } from '@/types/api'
 
 export const MAX_PROMPT_LENGTH = 1000
 
@@ -57,6 +58,8 @@ export const useEditorStore = defineStore('editor', () => {
   /** Adapter chosen in the LoRA section (null = none) and how strongly it applies. */
   const loraId = ref<string | null>(null)
   const loraScale = ref<number>(LORA_SCALE.default)
+  /** Camera angle for the angle engine (ADR 0013). */
+  const cameraAngle = ref<CameraAngle>('left45')
   const job = shallowRef<JobState>({ status: 'idle' })
   let controller: AbortController | null = null
 
@@ -67,6 +70,9 @@ export const useEditorStore = defineStore('editor', () => {
     if (!loraId.value || loras.loras.status !== 'success') return null
     return loras.loras.data.find((lora) => lora.id === loraId.value) ?? null
   })
+
+  /** The angle engine takes a predefined angle instead of the instruction (ADR 0013). */
+  const usesAngles = computed(() => preference.value === 'angles' && !selectedLora.value)
 
   const resolution = computed<EngineResolution>(() => {
     const available = models.models.status === 'success' ? models.models.data : []
@@ -113,8 +119,8 @@ export const useEditorStore = defineStore('editor', () => {
   const blockReason = computed<string | null>(() => {
     if (isRunning.value) return 'Ya hay una edición en curso.'
     if (!image.value) return 'Carga una imagen para empezar.'
-    if (!prompt.value.trim()) return 'Describe qué quieres cambiar.'
-    if (prompt.value.length > MAX_PROMPT_LENGTH) {
+    if (!usesAngles.value && !prompt.value.trim()) return 'Describe qué quieres cambiar.'
+    if (!usesAngles.value && prompt.value.length > MAX_PROMPT_LENGTH) {
       return `La instrucción no puede pasar de ${MAX_PROMPT_LENGTH} caracteres.`
     }
     const registry = models.models.status
@@ -164,10 +170,15 @@ export const useEditorStore = defineStore('editor', () => {
       const result = await engine.value.run(
         {
           image: image.value.file,
-          prompt: prompt.value.trim(),
+          // The angle engine ignores the instruction (the angle is its prompt); the history
+          // still needs a readable one, so it records the chosen angle.
+          prompt: usesAngles.value
+            ? `Ángulo: ${cameraAngleLabel[cameraAngle.value]}`
+            : prompt.value.trim(),
           // With a LoRA the adapter picks the engine; the preference must not veto it.
           modelPreference: selectedLora.value ? 'auto' : preference.value,
           parameters: { ...parameters.value },
+          ...(usesAngles.value ? { angle: cameraAngle.value } : {}),
           ...(selectedLora.value
             ? { lora: { adapterId: selectedLora.value.id, scale: loraScale.value } }
             : {}),
@@ -207,6 +218,8 @@ export const useEditorStore = defineStore('editor', () => {
     loraId,
     loraScale,
     selectedLora,
+    cameraAngle,
+    usesAngles,
     job,
     isRunning,
     resolution,
