@@ -3,7 +3,7 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-10 (B-26: motor de ángulos en la API y el editor)
+**Última actualización:** 2026-12-11 (B-27: usabilidad del panel de edición)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
@@ -12,8 +12,12 @@
 ángulos predefinidos (45° izquierda/derecha, 30° desde abajo/arriba); la instrucción no se envía y la luz se cambia
 después con FAST o QUALITY. Qwen-Image-Edit-2511 + Lightning + LoRA de ángulos de fal, receta fija; Auto nunca lo
 elige. Verificado en el M4: una edición real del motor da la **misma imagen, píxel a píxel**, que el benchmark
-(782 s); el flujo del editor y el historial, en el navegador con el motor simulado. **Falta** una edición real
-lanzada desde el editor (~13 min, con swap): a hacer con la persona usuaria y el equipo libre.
+(782 s); el flujo del editor y el historial, en el navegador con el motor simulado. **Edición real desde el
+editor hecha** (2026-12-11, persona usuaria): 45° derecha (20 min 49 s) y 45° izquierda (26 min 30 s), ambas
+completadas; resultado «regular», la segunda mejor. Tardan bastante más que en el benchmark (13 min): sin medir
+la causa (posiblemente swap con más procesos abiertos).
+
+**B-27 hecha:** el panel de edición empieza por el motor; el LoRA está en «Ajustes avanzados» (solo si hay adaptadores) y, al elegirlo, fija el motor con «Quitar LoRA» en vez de dejar botones en gris. Siguiente: a decidir con la persona usuaria en `docs/BACKLOG.md` (B-28 pendiente: borrar el LoRA fallido de B-23).
 
 **Los adaptadores ya se aplican en el editor** (ADR 0011): sección «LoRA» con adaptador e
 intensidad (0–2); cada adaptador corre **solo sobre su base exacta**: los txt2img del destilado
@@ -121,3 +125,5 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-10 | B-23 (cierre del LoRA propio): dataset de 11 pares de Qwen (`scripts/b23_build_lora.py`), entrenamiento de Klein Base a 297 pasos con paradas por swap y reanudaciones desde checkpoint. Prueba sobre fotos no usadas: ✗ `jugada-1`, ⚠️ `jugada-2`. Propuesto ADR 0013 (motor Qwen para ángulos). |
 | 2026-12-10 | ADR 0013 aceptado. `QwenAnglesProvider` (`app/services/inference/qwen_angles.py`): receta medida fija (q4, low RAM, Lightning 8 pasos, LoRA de ángulos a 0,9; el ángulo es el prompt), carga y libera en cada edición, parche del mapeo de modulación de mflux; `resolve_angles()` en el registro; `EditRequest.angle`; `_register_callbacks(keep_weights=)`; 7 variables `FLUX_STUDIO_QWEN_ANGLES_*`. Verificado en el M4: salida idéntica píxel a píxel a la del benchmark (782 s). Sin endpoint (B-26). Tests: 198 backend (+14). |
 | 2026-12-10 | B-26 (parte 2 del ADR 0013): preferencia `angles` + campo `angle` en `POST /generations` (exige ángulo, sin LoRA, la instrucción no se envía), migración 4 `generations.angle`, perfil `ANGLES` en el catálogo (Apache 2.0 en las tres fichas, revisiones de B-23, receta fija 8 pasos / 1,0), selector de 4 ángulos predefinidos y aviso de ~13 min en el editor, ángulo en el historial. Verificado en el navegador con el motor simulado; la edición real desde el editor queda pendiente. Tests: 208 backend (+10) / 205 frontend (+5); `make check` en verde. |
+| 2026-12-11 | B-26 verificada por la persona usuaria: 2 ediciones reales de ángulos desde el editor (45° derecha 20 min 49 s, 45° izquierda 26 min 30 s), completadas con calidad «regular», la segunda mejor; más lentas que el benchmark (13 min), causa sin medir. Anotada B-27 (usabilidad del panel de edición). Sin cambios de código. |
+| 2026-12-11 | B-27: panel de edición reordenado (motor → ángulo, o instrucción y LoRA), LoRA movido a «Ajustes avanzados» (solo si hay adaptadores; al elegirlo sustituye los botones de motor por una línea con «Quitar LoRA») con la base en cada opción, aviso de ángulos a 13–26 min (también en la ficha del catálogo). Nueva B-28 (borrar el LoRA de B-23). Sin verificar en el navegador. Tests: 208 backend / 208 frontend (+3); `make check` en verde. |

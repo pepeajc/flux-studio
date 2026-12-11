@@ -169,11 +169,11 @@ describe('EditorView', () => {
 })
 
 describe('EditorView LoRA section', () => {
-  it('points to the trainings screen when there are no adapters', async () => {
+  it('hides the section when there are no adapters', async () => {
     const { wrapper } = await mountEditor()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Aún no hay adaptadores')
+    expect(wrapper.text()).not.toContain('Adaptador LoRA')
     expect(wrapper.find('#lora').exists()).toBe(false)
   })
 
@@ -193,12 +193,53 @@ describe('EditorView LoRA section', () => {
     await wrapper.get('#lora').setValue('lora-1')
 
     expect(editor.loraId).toBe('lora-1')
-    expect(wrapper.text()).toContain('se usará FLUX.2 Klein Base 4B')
-    expect(wrapper.text()).toContain('Entrenado sobre FLUX.2 Klein Base 4B')
-    const radios = wrapper.findAll('input[name="engine"]')
-    expect(radios.every((radio) => radio.attributes('disabled') !== undefined)).toBe(true)
+    expect(wrapper.text()).toContain('FLUX.2 Klein Base 4B: lo fija el LoRA «Acuarelas»')
+    expect(wrapper.text()).toContain('Rango 16')
+    expect(wrapper.find('input[name="engine"]').exists()).toBe(false)
 
     await wrapper.get('#lora-scale').setValue('3')
     expect(editor.loraScale).toBe(2) // clamped to the backend maximum
+  })
+
+  it('names the base of each adapter so it is not mistaken for an engine', async () => {
+    const { wrapper } = await mountEditor([loraFixture({ dataset_name: 'Ángulo (Qwen)' })])
+    await flushPromises()
+
+    const option = wrapper.findAll('#lora option')[1]!
+    expect(option.text()).toContain('Ángulo (Qwen) · sobre FLUX.2 Klein Base 4B')
+  })
+
+  it('explains the engine lock next to the selector and lets the user lift it', async () => {
+    const { wrapper, editor } = await mountEditor([loraFixture()])
+    await flushPromises()
+    await wrapper.get('#lora').setValue('lora-1')
+
+    const lock = wrapper.get('.notice.lock')
+    expect(lock.text()).toContain('lo fija el LoRA')
+    await lock
+      .findAll('button')
+      .find((b) => b.text() === 'Quitar LoRA')!
+      .trigger('click')
+
+    expect(editor.loraId).toBeNull()
+    expect(wrapper.find('.notice.lock').exists()).toBe(false)
+    expect(wrapper.find('input[name="engine"]').exists()).toBe(true)
+  })
+})
+
+describe('EditorView panel order', () => {
+  it('puts the engine first and swaps instruction and LoRA for the angle picker', async () => {
+    const { wrapper, editor } = await mountEditor([loraFixture()])
+    await flushPromises()
+    expect(wrapper.find('#lora').exists()).toBe(true)
+
+    const fields = () => wrapper.findAll('.sidebar > .field').map((f) => f.find('.label').text())
+    expect(fields().slice(0, 2)).toEqual(['Motor', 'Instrucción'])
+
+    editor.preference = 'angles'
+    await flushPromises()
+    expect(fields().slice(0, 2)).toEqual(['Motor', 'Ángulo de cámara'])
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(wrapper.find('#lora').exists()).toBe(false)
   })
 })

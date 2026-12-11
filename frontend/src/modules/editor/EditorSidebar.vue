@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
 
-import AsyncState from '@/components/ui/AsyncState.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { LORA_SCALE, MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
 import { useLorasStore } from '@/stores/loras'
 import { formatDateTime } from '@/utils/format'
 import { MODEL_PREFERENCES } from './engineResolution'
-import { CAMERA_ANGLES, cameraAngleLabel, preferenceLabel } from './labels'
+import { CAMERA_ANGLES, cameraAngleLabel, loraOptionLabel, preferenceLabel } from './labels'
 import {
   clampParameter,
   engineLimitsHint,
@@ -24,14 +22,17 @@ const loras = useLorasStore()
 
 onMounted(() => void loras.load())
 
-// With a LoRA the adapter fixes the engine, so the preference cannot be changed.
 const preferenceOptions = computed(() =>
   MODEL_PREFERENCES.map((value) => ({
     value,
     label: preferenceLabel[value],
-    disabled: editor.selectedLora !== null || editor.isRunning,
+    disabled: editor.isRunning,
   })),
 )
+
+// Adapters are optional and advanced: the section only exists when there is one to pick.
+const availableLoras = computed(() => (loras.loras.status === 'success' ? loras.loras.data : []))
+const showLora = computed(() => !editor.usesAngles && availableLoras.value.length > 0)
 
 function setLoraScale(event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
@@ -69,33 +70,27 @@ const promptLength = computed(() => editor.prompt.length)
 
 <template>
   <form class="sidebar" aria-label="Edición" @submit.prevent="editor.run">
-    <div v-if="!editor.usesAngles" class="field">
-      <label for="prompt" class="label">Instrucción</label>
-      <textarea
-        id="prompt"
-        v-model="editor.prompt"
-        rows="5"
-        :maxlength="MAX_PROMPT_LENGTH"
-        :disabled="editor.isRunning"
-        placeholder="Por ejemplo: cambia el cielo por un atardecer y deja a la persona igual"
-        @keydown.meta.enter.prevent="editor.run"
-        @keydown.ctrl.enter.prevent="editor.run"
-      />
-      <p class="hint muted tabular">
-        <span>⌘ + Intro para editar</span>
-        <span>{{ promptLength }} / {{ MAX_PROMPT_LENGTH }}</span>
-      </p>
-    </div>
-
     <div class="field">
       <span id="engine-label" class="label">Motor</span>
-      <UiSegmented
-        v-model="editor.preference"
-        :options="preferenceOptions"
-        label="Motor"
-        name="engine"
-      />
-      <p class="hint muted">{{ editor.resolution.reason }}</p>
+      <div v-if="editor.selectedLora" class="notice lock" role="status">
+        <p>
+          {{ editor.resolution.model?.name ?? editor.resolution.reason }}: lo fija el LoRA «{{
+            editor.selectedLora.dataset_name
+          }}», que solo funciona con su modelo base.
+        </p>
+        <UiButton :disabled="editor.isRunning" @click="editor.loraId = null">
+          Quitar LoRA
+        </UiButton>
+      </div>
+      <template v-else>
+        <UiSegmented
+          v-model="editor.preference"
+          :options="preferenceOptions"
+          label="Motor"
+          name="engine"
+        />
+        <p class="hint muted">{{ editor.resolution.reason }}</p>
+      </template>
       <p v-if="editor.resolution.simulated" class="notice">
         En desarrollo se usará el motor simulado: el resultado no es una edición real.
       </p>
@@ -119,71 +114,30 @@ const promptLength = computed(() => editor.prompt.length)
         el resultado con Fast o Quality.
       </p>
       <p class="notice">
-        Tarda unos 13 minutos por edición y usa más memoria de la que tiene el equipo (swap): cierra
-        otras aplicaciones antes.
+        Tarda entre 13 y 26 minutos por edición, según la memoria libre: usa más de la que tiene el
+        equipo (swap). Cierra otras aplicaciones antes.
       </p>
     </div>
 
-    <div v-else class="field">
-      <label for="lora" class="label">LoRA</label>
-      <AsyncState
-        :state="loras.loras"
-        :is-empty="(list) => list.length === 0"
-        loading-text="Cargando adaptadores…"
-        @retry="loras.load"
-      >
-        <template #default="{ data }">
-          <select id="lora" v-model="editor.loraId" class="select" :disabled="editor.isRunning">
-            <option :value="null">Ninguno</option>
-            <option v-for="lora in data" :key="lora.id" :value="lora.id">
-              {{ lora.dataset_name }} · {{ formatDateTime(lora.created_at) }}
-            </option>
-          </select>
-        </template>
-        <template #empty>
-          <p class="hint muted">
-            <span>
-              Aún no hay adaptadores. Entrena uno en
-              <RouterLink :to="{ name: 'lora-trainings' }">Entrenamientos</RouterLink>.
-            </span>
-          </p>
-        </template>
-      </AsyncState>
-      <template v-if="editor.selectedLora">
-        <p class="hint muted">
-          Entrenado sobre {{ editor.selectedLora.base_label }} · rango
-          {{ editor.selectedLora.rank }}
-        </p>
-        <label for="lora-scale" class="label row">
-          Intensidad
-          <input
-            class="number small tabular"
-            type="number"
-            :min="LORA_SCALE.min"
-            :max="LORA_SCALE.max"
-            :step="LORA_SCALE.step"
-            :value="editor.loraScale"
-            :disabled="editor.isRunning"
-            aria-label="Intensidad, valor exacto"
-            @change="setLoraScale"
-          />
-        </label>
-        <input
-          id="lora-scale"
-          type="range"
-          :min="LORA_SCALE.min"
-          :max="LORA_SCALE.max"
-          :step="LORA_SCALE.step"
-          :value="editor.loraScale"
+    <template v-else>
+      <div class="field">
+        <label for="prompt" class="label">Instrucción</label>
+        <textarea
+          id="prompt"
+          v-model="editor.prompt"
+          rows="5"
+          :maxlength="MAX_PROMPT_LENGTH"
           :disabled="editor.isRunning"
-          @input="setLoraScale"
+          placeholder="Por ejemplo: cambia el cielo por un atardecer y deja a la persona igual"
+          @keydown.meta.enter.prevent="editor.run"
+          @keydown.ctrl.enter.prevent="editor.run"
         />
-        <p class="hint muted">
-          1 aplica el adaptador tal como se entrenó y 0 lo anula. Cambiar de adaptador o de
-          intensidad recarga el motor.
+        <p class="hint muted tabular">
+          <span>⌘ + Intro para editar</span>
+          <span>{{ promptLength }} / {{ MAX_PROMPT_LENGTH }}</span>
         </p>
-      </template>
-    </div>
+      </div>
+    </template>
 
     <fieldset class="field">
       <legend class="label">Semilla</legend>
@@ -208,6 +162,53 @@ const promptLength = computed(() => editor.prompt.length)
 
     <details class="advanced">
       <summary>Ajustes avanzados</summary>
+      <div v-if="showLora" class="field">
+        <label for="lora" class="label">Adaptador LoRA (opcional)</label>
+        <p class="hint muted">
+          Ajusta el estilo o el contenido del motor con lo que aprendió en un entrenamiento. No es
+          un motor: solo funciona con su modelo base.
+        </p>
+        <select id="lora" v-model="editor.loraId" class="select" :disabled="editor.isRunning">
+          <option :value="null">Ninguno</option>
+          <option v-for="lora in availableLoras" :key="lora.id" :value="lora.id">
+            {{ loraOptionLabel(lora) }}
+          </option>
+        </select>
+        <template v-if="editor.selectedLora">
+          <p class="hint muted">
+            Rango {{ editor.selectedLora.rank }} · entrenado el
+            {{ formatDateTime(editor.selectedLora.created_at) }}
+          </p>
+          <label for="lora-scale" class="label row">
+            Intensidad
+            <input
+              class="number small tabular"
+              type="number"
+              :min="LORA_SCALE.min"
+              :max="LORA_SCALE.max"
+              :step="LORA_SCALE.step"
+              :value="editor.loraScale"
+              :disabled="editor.isRunning"
+              aria-label="Intensidad, valor exacto"
+              @change="setLoraScale"
+            />
+          </label>
+          <input
+            id="lora-scale"
+            type="range"
+            :min="LORA_SCALE.min"
+            :max="LORA_SCALE.max"
+            :step="LORA_SCALE.step"
+            :value="editor.loraScale"
+            :disabled="editor.isRunning"
+            @input="setLoraScale"
+          />
+          <p class="hint muted">
+            1 aplica el adaptador tal como se entrenó y 0 lo anula. Cambiar de adaptador o de
+            intensidad recarga el motor.
+          </p>
+        </template>
+      </div>
       <p v-if="fixedSummary" class="hint muted">
         El motor fija: {{ fixedSummary }}. Se aplican al ejecutar la edición.
       </p>
@@ -295,6 +296,12 @@ const promptLength = computed(() => editor.prompt.length)
   justify-content: space-between;
   gap: var(--space-2);
   font-size: var(--text-xs);
+}
+
+.notice.lock {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
 }
 
 .notice {
