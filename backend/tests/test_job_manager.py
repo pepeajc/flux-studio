@@ -64,12 +64,12 @@ class RecordingGuard:
 
 
 async def make_manager(
-    tmp_path: Path, sleep_guard: RecordingGuard | None = None
+    tmp_path: Path, sleep_guard: RecordingGuard | None = None, sleep_release_grace: float = 0
 ) -> tuple[JobManager, Database, FileStore]:
     db = Database(tmp_path / "jobs.db")
     db.migrate()
     files = FileStore(tmp_path / "storage", db)
-    manager = JobManager(db, files, sleep_guard)
+    manager = JobManager(db, files, sleep_guard, sleep_release_grace=sleep_release_grace)
     await manager.start()
     return manager, db, files
 
@@ -204,6 +204,50 @@ async def test_stop_releases_the_sleep_guard(tmp_path: Path) -> None:
     await provider.started.wait()
     await manager.stop()  # shutdown with a job still running
 
+    assert not guard.held
+
+
+@pytest.mark.anyio
+async def test_sleep_guard_bridges_jobs_submitted_one_after_another(tmp_path: Path) -> None:
+    """B-25: a sequential client empties the queue for a moment between jobs; the guard must
+    not be released in that gap, only once the grace period passes with no new job."""
+    guard = RecordingGuard()
+    manager, db, files = await make_manager(tmp_path, guard, sleep_release_grace=0.2)
+    first, second = GatedProvider(), GatedProvider()
+    job1, gen1 = new_job(db, files, "j1")
+    job2, gen2 = new_job(db, files, "j2")
+
+    await manager.submit(job1, GenerationWork(db, files, gen1, first))
+    first.gate.set()
+    await wait_terminal(db, "j1")
+    await asyncio.sleep(0.05)  # the queue is empty, still inside the grace period
+    assert guard.held
+
+    await manager.submit(job2, GenerationWork(db, files, gen2, second))
+    second.gate.set()
+    await wait_terminal(db, "j2")
+    assert "release" not in guard.events  # the first grace timer was cancelled
+
+    await asyncio.sleep(0.3)  # the grace period passes with nothing queued
+    assert not guard.held
+    assert guard.events.count("release") == 1
+    await manager.stop()
+
+
+@pytest.mark.anyio
+async def test_stop_releases_the_sleep_guard_during_the_grace_period(tmp_path: Path) -> None:
+    guard = RecordingGuard()
+    manager, db, files = await make_manager(tmp_path, guard, sleep_release_grace=60)
+    provider = GatedProvider()
+    job, generation = new_job(db, files, "j1")
+
+    await manager.submit(job, GenerationWork(db, files, generation, provider))
+    provider.gate.set()
+    await wait_terminal(db, "j1")
+    await asyncio.sleep(0.01)
+    assert guard.held  # grace period running
+
+    await manager.stop()
     assert not guard.held
 
 
