@@ -151,7 +151,8 @@ MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
         notes=(
             "Cambia el ángulo de cámara conservando la escena (4 ángulos predefinidos). Solo se "
             "elige a mano; Auto nunca lo usa. M4 24 GB: ~13 min por edición con la carga "
-            "incluida, pico de 29,6 GB con swap; 6 de 8 ediciones correctas "
+            "incluida y el equipo libre (21–26 min en uso normal), pico de 29,6 GB con swap; "
+            "6 de 8 ediciones correctas "
             "(docs/research/benchmarks/2026-12-08-b23-angulos-luz.md)."
         ),
         engine_spec=QWEN_ANGLES_ENGINE_SPEC,

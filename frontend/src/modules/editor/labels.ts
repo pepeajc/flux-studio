@@ -1,5 +1,6 @@
 import type { EngineErrorKind, JobStatus } from '@/services/generation'
-import type { CameraAngle } from '@/types/api'
+import type { CameraAngle, LoraSummary } from '@/types/api'
+import { formatDateTime } from '@/utils/format'
 import type { ModelPreference } from './engineResolution'
 
 export const preferenceLabel: Record<ModelPreference, string> = {
@@ -48,4 +49,12 @@ export function formatDuration(ms: number): string {
   return seconds < 10
     ? `${seconds.toLocaleString('es-ES', { maximumFractionDigits: 1 })} s`
     : `${Math.round(seconds)} s`
+}
+
+/** How an adapter reads in the editor's selector: what it learned and the only base it runs on,
+ *  so a dataset named like an engine is not mistaken for one (B-27). */
+export function loraOptionLabel(
+  lora: Pick<LoraSummary, 'dataset_name' | 'base_label' | 'created_at'>,
+): string {
+  return `${lora.dataset_name} · sobre ${lora.base_label} · ${formatDateTime(lora.created_at)}`
 }
