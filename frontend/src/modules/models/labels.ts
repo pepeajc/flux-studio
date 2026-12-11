@@ -6,12 +6,14 @@ export const profileLabel: Record<ModelProfile, string> = {
   quality: 'Quality',
   fast: 'Fast',
   training: 'Training',
+  angles: 'Ángulos',
 }
 
 export const profileDescription: Record<ModelProfile, string> = {
   quality: 'Prioriza la calidad del resultado.',
   fast: 'Más ligero, para iterar rápido.',
   training: 'Base para entrenar LoRAs.',
+  angles: 'Cambia el ángulo de cámara; solo se elige a mano.',
 }
 
 export const capabilityLabel: Record<Capability, string> = {

@@ -279,20 +279,23 @@ class MfluxEditProvider(ABC):
                 raise self._normalize(error, while_loading=True) from error
             logger.info("%s model loaded (weights at %s)", self.name, self.model_dir)
 
-    def _register_callbacks(self, model: Any, cache_limit_gb: float) -> None:
+    def _register_callbacks(
+        self, model: Any, cache_limit_gb: float, *, keep_weights: bool = True
+    ) -> None:
         """Memory policy of the benchmarks plus our progress bridge.
 
         mflux's `MemorySaver` caps the MLX buffer cache (the CLI's `--mlx-cache-limit-gb`).
-        Our model stays resident across edits, so the transformer and the text encoder must
-        survive each run (mflux only frees them for single-image CLI runs).
+        Resident engines keep the transformer and the text encoder across runs (mflux only
+        frees them for single-image CLI runs). `keep_weights=False` is the CLI's `--low-ram`:
+        both are freed after the image, so the engine must reload for the next edit.
         """
         from mflux.callbacks.instances.memory_saver import MemorySaver
 
         model.callbacks.register(
             MemorySaver(
                 model=model,
-                keep_transformer=True,
-                keep_text_encoder=True,
+                keep_transformer=keep_weights,
+                keep_text_encoder=keep_weights,
                 cache_limit_bytes=int(cache_limit_gb * 10**9),
                 num_seeds=1,
             )

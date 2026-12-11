@@ -11,6 +11,7 @@ from app.services.inference.klein import KleinProvider
 from app.services.inference.klein_base import KleinBaseProvider
 from app.services.inference.mflux_engine import MfluxEditProvider, ResidentSlot
 from app.services.inference.mock import MockProvider
+from app.services.inference.qwen_angles import QwenAnglesProvider
 from app.services.models.registry import get_model_definition
 
 MemoryProbe = Callable[[], int]
@@ -32,6 +33,8 @@ class ProviderRegistry:
     - An edit with a LoRA adapter runs on the engine of the adapter's exact base
       (`resolve_for_lora`, ADR 0011): FAST for adapters of the distilled klein-4B, Klein Base
       for those of klein-base-4B. Auto never picks Klein Base on its own.
+    - The camera-angle engine (Qwen, ADR 0013) only runs when asked for (`resolve_angles`);
+      Auto never picks it.
 
     Real engines share a `ResidentSlot`: loading one releases the other first.
     """
@@ -44,6 +47,7 @@ class ProviderRegistry:
         self.klein = KleinProvider(settings, self._slot)
         self.flux3 = Flux3KleinProvider(settings, self._slot)
         self.klein_base = KleinBaseProvider(settings, self._slot)
+        self.qwen_angles = QwenAnglesProvider(settings, self._slot)
         self._memory_probe = memory_probe
 
     @property
@@ -57,7 +61,7 @@ class ProviderRegistry:
 
     @property
     def _real(self) -> tuple[MfluxEditProvider, ...]:
-        return (self.flux3, self.klein, self.klein_base)
+        return (self.flux3, self.klein, self.klein_base, self.qwen_angles)
 
     def resolve(self, model_preference: str) -> EditProvider:
         if model_preference == "quality":
@@ -100,6 +104,17 @@ class ProviderRegistry:
             status_code=409,
         )
 
+    def resolve_angles(self) -> EditProvider:
+        """The camera-angle engine, chosen explicitly. Never swapped for another one: without
+        it the request is refused (409). The simulator stands in during development."""
+        if self.qwen_angles.is_installed:
+            return self.qwen_angles
+        if self.mock is not None:
+            return self.mock
+        raise AppError(
+            ErrorKind.NOT_INSTALLED, "El motor de ángulos no está instalado.", status_code=409
+        )
+
     def quality_fits(self) -> bool:
         """Whether Auto may pick QUALITY: installed and with room to load it."""
         if not self.flux3.is_installed:
@@ -107,7 +122,8 @@ class ProviderRegistry:
         if self.flux3.is_loaded:
             return True
         needed = _estimated_bytes(self.flux3)
-        reclaimable = sum(_estimated_bytes(p) for p in (self.klein, self.klein_base) if p.is_loaded)
+        others = (self.klein, self.klein_base, self.qwen_angles)
+        reclaimable = sum(_estimated_bytes(p) for p in others if p.is_loaded)
         return self._memory_probe() + reclaimable >= needed
 
     async def release_all(self) -> None:

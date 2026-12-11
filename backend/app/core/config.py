@@ -68,6 +68,29 @@ class Settings(BaseSettings):
     klein_base_small_text_encoder: bool = False
     klein_base_mlx_cache_limit_gb: float = 2.0
 
+    # Camera-angle engine (B-23, ADR 0013): Qwen-Image-Edit-2511 + Lightning 8 steps + the fal
+    # Multiple-Angles LoRA, the recipe measured on the M4 (docs/research/benchmarks/
+    # 2026-12-08-b23-angulos-luz.md): q4, low RAM, angle LoRA at 0.9. Only chosen explicitly.
+    qwen_angles_provider_enabled: bool = True
+    qwen_angles_model_dir: Path = REPO_ROOT / "models" / "Qwen-Image-Edit-2511"
+    qwen_angles_lightning_path: Path = (
+        REPO_ROOT
+        / "models"
+        / "Qwen-Image-Edit-2511-Lightning"
+        / "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
+    )
+    # The fal LoRA with its keys renamed `transformer.` → `diffusion_model.` (mflux 0.24 does
+    # not map the diffusers PEFT prefix; see docs/development.md).
+    qwen_angles_lora_path: Path = (
+        REPO_ROOT
+        / "models"
+        / "Qwen-Image-Edit-2511-Multiple-Angles-LoRA"
+        / "mflux-keys.safetensors"
+    )
+    qwen_angles_quantize: int | None = 4
+    qwen_angles_lora_scale: float = 0.9
+    qwen_angles_mlx_cache_limit_gb: float = 2.0
+
     # Keep macOS awake (caffeinate -i) while jobs are queued or running (B-22).
     prevent_sleep: bool = True
 

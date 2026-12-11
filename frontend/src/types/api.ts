@@ -123,3 +123,6 @@ export type LoraSummary = Schemas['LoraSummary']
 
 /** LoRA applied to an edit (`lora` field of `POST /generations` and of a generation). */
 export type GenerationLora = Schemas['GenerationLora']
+
+/** Predefined camera angle of the angle engine (`CameraAngle` in backend/app/schemas/jobs.py). */
+export type CameraAngle = NonNullable<GenerationResponse['angle']>

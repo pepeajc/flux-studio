@@ -37,7 +37,8 @@ app/
   services/
     storage/       files.py (FileStore, safe_stem), images.py (Pillow: validar, miniaturas)
     inference/     base.py (EditProvider, LoraSpec, ProviderError, Cancelled), mock.py, registry.py,
-                   mflux_engine.py, klein.py (FAST), flux3.py (QUALITY), klein_base.py (solo LoRA)
+                   mflux_engine.py, klein.py (FAST), flux3.py (QUALITY), klein_base.py (solo LoRA),
+                   qwen_angles.py (cambio de ángulo, ADR 0013)
     jobs/          manager.py (cola, worker, SSE fan-out, cancelación, reinicio)
     generations.py crear y leer ediciones
     datasets.py    gestor de datasets + export al layout de mflux

@@ -44,6 +44,8 @@ class EditRequest:
     parameters: GenerationParameters
     seed: int
     lora: LoraSpec | None = None
+    # Camera angle for the angle engine (qwen_angles.ANGLES keys). Other engines ignore it.
+    angle: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

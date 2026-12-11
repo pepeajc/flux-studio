@@ -44,10 +44,10 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | Dominio | `app/domain/{models,jobs,datasets,training}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset`, `Dataset`, `DatasetItem`, `TrainingRun`, `LoraAdapter`, `TrainableBase` y los enums `JobStatus`, `JobKind`, `ErrorKind`, `AssetKind`, `DatasetMode` |
 | Persistencia | `app/db/database.py`, `app/db/repositories.py` | SQLite (`sqlite3`), migraciones en `user_version`, funciones síncronas |
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
-| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `ProviderRegistry.resolve()` (política Auto) y `resolve_for_lora()` (ADR 0011) |
+| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,qwen_angles,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `QwenAnglesProvider` (cambio de ángulo, ADR 0013; preferencia `angles`), `ProviderRegistry.resolve()` (política Auto), `resolve_for_lora()` (ADR 0011) y `resolve_angles()` |
 | LoRA en el editor | `app/services/loras.py` | Listar adaptadores y resolver uno: base y revisión exactas → motor compatible + `LoraSpec` (ruta del servidor e intensidad) |
 | Frontend compilado | `app/frontend.py` | Solo con `FLUX_STUDIO_SERVE_FRONTEND` (`make start`, ADR 0012): sirve `frontend/dist` en el mismo origen que la API, con vuelta a `index.html` para las rutas del cliente; `/api/*` desconocido sigue siendo 404 JSON |
-| Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`). Mientras haya trabajos en cola o en marcha, mantiene el Mac despierto con `SleepGuard` (`services/system/sleep_guard.py`: `caffeinate -i -w <pid>`, B-22) |
+| Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`). Mientras haya trabajos en cola o en marcha, mantiene el Mac despierto con `SleepGuard` (`services/system/sleep_guard.py`: `caffeinate -i -w <pid>`, B-22) y no lo suelta hasta 2 min después de vaciarse la cola, para cubrir el hueco entre trabajos encadenados (B-25) |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
 | Datasets | `app/services/datasets.py`, `app/services/maintenance.py` | Gestor de datasets (crear, llenar, exportar al layout de mflux) y limpieza de `storage/` que respeta lo que los datasets referencian (ADR 0009) |
 | Entrenamiento | `app/services/training.py`, `app/services/training_runner.py` | Lanzar/reanudar/borrar runs, catálogo de bases entrenables y el subproceso que ejecuta mflux (protocolo JSON por stdout, SIGTERM → checkpoint) |
@@ -59,7 +59,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | GET | `/health` | `HealthResponse` | |
 | GET | `/system/resources` | `SystemResourcesResponse` | Síncrono (psutil) |
 | GET | `/models` | `ModelsResponse` | `simulated_engine_available`; cada modelo publica `engine_spec` (B-02) y su runtime (`available` si están las dependencias de ML y los pesos) |
-| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference`, `parameters` (JSON) y opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta), 413 y 422 `invalid_input` (adaptador inexistente o mal formado) |
+| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference` (`auto`/`quality`/`fast`/`angles`), `parameters` (JSON), opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2) y opcional `angle` (`left45`/`right45`/`low30`/`high30`). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). `angles` (ADR 0013) exige `angle`, no admite `lora` y no usa la instrucción. Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta, ángulos con LoRA), 413 y 422 `invalid_input` (adaptador inexistente o mal formado, `angles` sin ángulo, ángulo con otro motor) |
 | GET | `/jobs/{id}` | `JobResponse` | Estado vivo (memoria) o guardado |
 | GET | `/jobs/{id}/events` | SSE `job` | Estado actual, después cada cambio; cierra al llegar a un estado terminal; *keep-alive* cada 15 s |
 | POST | `/jobs/{id}/cancel` | 202 `JobResponse` | 409 si ya terminó |
@@ -135,13 +135,15 @@ almacenamiento
 Cada base entrenable registra su repositorio y revisión de HF (verificadas contra la API de HF,
 2026-12-07) y cada adaptador hereda base, revisión, modo, rank y licencia (plan §7).
 
-### Esquema SQLite (migraciones 1 a 3)
+### Esquema SQLite (migraciones 1 a 4)
 
 Migración 1: `assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
 
 Migración 2 (Fase 6): `jobs.kind` (`generation`/`training`) · `datasets` (id, name, mode, notes, created_at, updated_at) · `dataset_items` (id, dataset_id, position, context_asset_id, context_thumbnail_id, target_asset_id, target_thumbnail_id, caption, created_at) · `training_runs` (id, job_id, dataset_id, mode, base_model, base_revision, config_json, created_at, updated_at) y `lora_adapters` (id, run_id, base_model, base_revision, mode, rank, rel_path, size_bytes, license, created_at). Las imágenes de dataset son assets `input` en `storage/inputs/`; los adaptadores y checkpoints viven en `storage/lora_adapters/` y `storage/training_runs/` sin ser assets (ADR 0010).
 
 Migración 3 (Fase 6): `generations.lora_adapter_id` y `generations.lora_scale`, sin clave foránea: el historial conserva que se usó un adaptador aunque se borre su entrenamiento (ADR 0011).
+
+Migración 4: `generations.angle`, el ángulo de cámara de una edición del motor de ángulos (ADR 0013; `NULL` en el resto).
 
 ## Motores reales (mflux/MLX)
 

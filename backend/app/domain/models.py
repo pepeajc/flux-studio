@@ -11,6 +11,8 @@ class ModelProfile(StrEnum):
     QUALITY = "quality"
     FAST = "fast"
     TRAINING = "training"
+    # Camera-angle edits (ADR 0013): only chosen explicitly, never by Auto.
+    ANGLES = "angles"
 
 
 class Capability(StrEnum):

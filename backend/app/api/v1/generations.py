@@ -12,6 +12,7 @@ from app.api.deps import (
 )
 from app.core.errors import InvalidInputError
 from app.schemas.jobs import (
+    CameraAngle,
     GenerationLora,
     GenerationParametersSchema,
     GenerationResponse,
@@ -51,6 +52,12 @@ async def post_generation(
         str | None,
         Form(description="JSON: {adapter_id, scale}. The adapter's base picks the engine."),
     ] = None,
+    angle: Annotated[
+        CameraAngle | None,
+        Form(
+            description="Camera angle. Required with `model_preference=angles`, refused otherwise."
+        ),
+    ] = None,
 ) -> GenerationResponse:
     """Queues an edit. Follow it with `GET /jobs/{job.id}/events` (SSE)."""
     try:
@@ -72,6 +79,7 @@ async def post_generation(
             model_preference=model_preference,
             parameters=parsed,
             lora=parsed_lora,
+            angle=angle,
         ),
         settings=settings,
         db=db,

@@ -7,7 +7,12 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiPanel from '@/components/ui/UiPanel.vue'
 import { useRemote } from '@/composables/useRemote'
 import BeforeAfter from '@/modules/editor/BeforeAfter.vue'
-import { errorHint, formatDuration, preferenceLabel } from '@/modules/editor/labels'
+import {
+  cameraAngleLabel,
+  errorHint,
+  formatDuration,
+  preferenceLabel,
+} from '@/modules/editor/labels'
 import { formatDate, historyStatus } from '@/modules/history/labels'
 import { api, assetUrl } from '@/services/api'
 import type { EngineErrorKind } from '@/services/generation'
@@ -67,6 +72,10 @@ function hint(kind: string): string {
               </dd>
               <dt class="muted">Pedido</dt>
               <dd>{{ preferenceLabel[data.model_preference] }}</dd>
+              <template v-if="data.angle">
+                <dt class="muted">Ángulo</dt>
+                <dd>{{ cameraAngleLabel[data.angle] }}</dd>
+              </template>
               <dt class="muted">Semilla</dt>
               <dd class="tabular">
                 {{ data.seed_used ?? data.parameters.seed ?? 'Aleatoria' }}

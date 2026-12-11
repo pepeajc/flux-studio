@@ -89,6 +89,17 @@ describe('api engine', () => {
     expect(JSON.parse(form.get('parameters') as string)).toEqual(request.parameters)
     expect((form.get('image') as File).name).toBe('foto.png')
     expect(form.has('lora')).toBe(false)
+    expect(form.has('angle')).toBe(false)
+  })
+
+  it('sends the camera angle when there is one', async () => {
+    const { client, run, stream } = setup({ ...request, modelPreference: 'angles', angle: 'low30' })
+    ;(await stream()).send({ status: 'cancelled' })
+    await run.catch(() => {})
+
+    const form = client.createGeneration.mock.calls[0]![0]
+    expect(form.get('model_preference')).toBe('angles')
+    expect(form.get('angle')).toBe('low30')
   })
 
   it('sends the LoRA adapter in the backend shape', async () => {

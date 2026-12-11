@@ -12,6 +12,7 @@ import {
   kleinFixture,
   loraFixture,
   modelFixture,
+  qwenAnglesFixture,
   scriptedEngine,
 } from '@/__tests__/fixtures'
 import { api } from '@/services/api'
@@ -311,5 +312,63 @@ describe('editor store with a LoRA', () => {
 
     expect(editor.loraId).toBeNull()
     expect(editor.selectedLora).toBeNull()
+  })
+})
+
+describe('editor store with the angle engine', () => {
+  async function anglesEditor() {
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [flux3Fixture(), kleinFixture(), qwenAnglesFixture()],
+    })
+    vi.spyOn(api, 'getLoras').mockResolvedValue([loraFixture()])
+    await useModelsStore().load()
+    await useLorasStore().load()
+    const editor = useEditorStore()
+    const engine = scriptedEngine()
+    editor.engine = engine
+    await editor.setImage(imageFile())
+    editor.preference = 'angles'
+    await nextTick()
+    return { editor, engine }
+  }
+
+  it('is never what Auto picks', async () => {
+    const { editor } = await anglesEditor()
+    editor.preference = 'auto'
+    expect(editor.resolution.model?.id).toBe('flux3-image-klein')
+  })
+
+  it('needs no instruction and pins the measured recipe', async () => {
+    const { editor } = await anglesEditor()
+
+    expect(editor.usesAngles).toBe(true)
+    expect(editor.resolution.model?.id).toBe('qwen-image-edit-2511-angles')
+    expect(editor.blockReason).toBeNull()
+    expect(editor.parameters).toMatchObject({ steps: 8, guidance: 1 })
+  })
+
+  it('sends the angle and records it as the instruction, not the typed text', async () => {
+    const { editor, engine } = await anglesEditor()
+    editor.prompt = 'algo escrito antes'
+    editor.cameraAngle = 'high30'
+
+    void editor.run()
+
+    expect(engine.lastRequest?.modelPreference).toBe('angles')
+    expect(engine.lastRequest?.angle).toBe('high30')
+    expect(engine.lastRequest?.prompt).toBe('Ángulo: Desde arriba (30°)')
+    expect(engine.lastRequest?.lora).toBeUndefined()
+  })
+
+  it('sends no angle with the other engines', async () => {
+    const { editor, engine } = await anglesEditor()
+    editor.preference = 'fast'
+    editor.prompt = 'cambia el cielo'
+
+    void editor.run()
+
+    expect(engine.lastRequest?.angle).toBeUndefined()
+    expect(engine.lastRequest?.prompt).toBe('cambia el cielo')
   })
 })
