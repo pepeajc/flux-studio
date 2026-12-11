@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 
 import {
   resolveEngine,
@@ -18,6 +18,7 @@ import {
   type EditorParameterSpec,
   type GenerationParameters,
 } from '@/modules/editor/parameters'
+import { api } from '@/services/api'
 import {
   EngineError,
   getGenerationEngine,
@@ -27,7 +28,7 @@ import {
 } from '@/services/generation'
 import { useLorasStore } from '@/stores/loras'
 import { useModelsStore } from '@/stores/models'
-import type { CameraAngle, LoraSummary } from '@/types/api'
+import type { CameraAngle, GenerationResponse, LoraSummary } from '@/types/api'
 
 export const MAX_PROMPT_LENGTH = 1000
 
@@ -52,6 +53,8 @@ export const useEditorStore = defineStore('editor', () => {
 
   const image = shallowRef<LoadedImage | null>(null)
   const imageError = ref<string | null>(null)
+  /** Something the user should know after opening an edit from the history (B-13). */
+  const loadNotice = ref<string | null>(null)
   const prompt = ref('')
   const preference = ref<ModelPreference>('auto')
   const parameters = ref<GenerationParameters>({ ...DEFAULT_PARAMETERS })
@@ -138,6 +141,7 @@ export const useEditorStore = defineStore('editor', () => {
   /** Validates and loads a new input image. A new input invalidates the previous result. */
   async function setImage(file: File) {
     if (isRunning.value) return
+    loadNotice.value = null
     const loaded = await loadImage(file)
     if (!loaded.ok) {
       imageError.value = loaded.error.message
@@ -151,10 +155,71 @@ export const useEditorStore = defineStore('editor', () => {
 
   function clearImage() {
     if (isRunning.value) return
+    loadNotice.value = null
     releaseImage(image.value)
     clearResult()
     image.value = null
     imageError.value = null
+  }
+
+  /**
+   * Opens an edit from the history (B-13). `continue` takes the result as the new input, to keep
+   * editing it; `repeat` takes the original and restores the instruction, engine, angle, adapter
+   * and parameters, to try again. The seed always goes back to random, or "repeat" would only
+   * reproduce the same image. Throws `ApiError` if the image cannot be downloaded.
+   * Returns false when nothing was loaded (an edit is running, or the image was rejected).
+   */
+  async function loadFromGeneration(
+    generation: GenerationResponse,
+    mode: 'continue' | 'repeat',
+  ): Promise<boolean> {
+    if (isRunning.value) return false
+    const asset = mode === 'continue' ? generation.output : generation.input
+    if (!asset) return false
+
+    const file = await api.fetchAssetFile(asset)
+    await setImage(file)
+    if (image.value?.file !== file) return false
+
+    // Adapters load lazily; one may be needed to know whether this edit's still exists.
+    if (generation.lora && loras.loras.status !== 'success') await loras.load()
+
+    const angles = generation.angle ?? null
+    let notice: string | null = null
+    let nextParameters: GenerationParameters = { ...DEFAULT_PARAMETERS }
+    loraId.value = null
+    loraScale.value = LORA_SCALE.default
+
+    if (mode === 'continue') {
+      // The angle engine has no instruction and its recipe is fixed: what follows is usually
+      // a light change with Fast. Any other engine keeps its choice and parameters.
+      prompt.value = ''
+      preference.value = angles ? 'fast' : generation.model_preference
+      if (!angles) nextParameters = { ...generation.parameters, seed: null }
+    } else {
+      cameraAngle.value = angles ?? cameraAngle.value
+      prompt.value = angles ? '' : generation.prompt
+      preference.value = generation.model_preference
+      nextParameters = { ...generation.parameters, seed: null }
+      if (generation.lora) {
+        const adapter =
+          loras.loras.status === 'success'
+            ? loras.loras.data.find((lora) => lora.id === generation.lora?.adapter_id)
+            : undefined
+        if (adapter) {
+          loraId.value = adapter.id
+          loraScale.value = generation.lora.scale
+        } else {
+          notice = 'El LoRA de esta edición ya no existe: se ha cargado sin adaptador.'
+        }
+      }
+    }
+
+    // Let the watchers settle on the new engine first, then keep the restored values.
+    await nextTick()
+    parameters.value = pinParameters(nextParameters, resolution.value.model)
+    loadNotice.value = notice
+    return true
   }
 
   async function run() {
@@ -212,6 +277,7 @@ export const useEditorStore = defineStore('editor', () => {
     engine,
     image,
     imageError,
+    loadNotice,
     prompt,
     preference,
     parameters,
@@ -227,6 +293,7 @@ export const useEditorStore = defineStore('editor', () => {
     ignoredParameters,
     blockReason,
     setImage,
+    loadFromGeneration,
     clearImage,
     run,
     cancel,
