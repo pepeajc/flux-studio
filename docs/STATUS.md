@@ -3,7 +3,7 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-11 (B-27: usabilidad del panel de edición)
+**Última actualización:** 2026-12-11 (B-13: editar de nuevo desde el historial)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
@@ -17,7 +17,9 @@ editor hecha** (2026-12-11, persona usuaria): 45° derecha (20 min 49 s) y 45° 
 completadas; resultado «regular», la segunda mejor. Tardan bastante más que en el benchmark (13 min): sin medir
 la causa (posiblemente swap con más procesos abiertos).
 
-**B-27 hecha:** el panel de edición empieza por el motor; el LoRA está en «Ajustes avanzados» (solo si hay adaptadores) y, al elegirlo, fija el motor con «Quitar LoRA» en vez de dejar botones en gris. Siguiente: a decidir con la persona usuaria en `docs/BACKLOG.md` (B-28 pendiente: borrar el LoRA fallido de B-23).
+**B-27 hecha:** el panel de edición empieza por el motor; el LoRA está en «Ajustes avanzados» (solo si hay adaptadores) y, al elegirlo, fija el motor con «Quitar LoRA» en vez de dejar botones en gris. **B-28 hecha:** borrado el LoRA fallido de B-23. **B-13 hecha:** desde el detalle del historial, «Seguir editando el resultado» y «Repetir con otros ajustes» abren el editor con la imagen y los ajustes correspondientes. Siguiente: a decidir con la persona usuaria en `docs/BACKLOG.md` (B-24 es el candidato con más contenido).
+
+**Fase 7 (propuesta, sin empezar):** nuevos LoRA y plantillas — luz suave con pares propios de deporte (B-29), foto → ilustración (B-30, falta definir el estilo) y plantillas de encabezado con texto y escudo variables (B-31, composición, no LoRA). La persona usuaria prefiere cerrar antes lo ya planificado; no se trabaja en ello hasta que lo confirme.
 
 **Los adaptadores ya se aplican en el editor** (ADR 0011): sección «LoRA» con adaptador e
 intensidad (0–2); cada adaptador corre **solo sobre su base exacta**: los txt2img del destilado
@@ -127,3 +129,5 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-10 | B-26 (parte 2 del ADR 0013): preferencia `angles` + campo `angle` en `POST /generations` (exige ángulo, sin LoRA, la instrucción no se envía), migración 4 `generations.angle`, perfil `ANGLES` en el catálogo (Apache 2.0 en las tres fichas, revisiones de B-23, receta fija 8 pasos / 1,0), selector de 4 ángulos predefinidos y aviso de ~13 min en el editor, ángulo en el historial. Verificado en el navegador con el motor simulado; la edición real desde el editor queda pendiente. Tests: 208 backend (+10) / 205 frontend (+5); `make check` en verde. |
 | 2026-12-11 | B-26 verificada por la persona usuaria: 2 ediciones reales de ángulos desde el editor (45° derecha 20 min 49 s, 45° izquierda 26 min 30 s), completadas con calidad «regular», la segunda mejor; más lentas que el benchmark (13 min), causa sin medir. Anotada B-27 (usabilidad del panel de edición). Sin cambios de código. |
 | 2026-12-11 | B-27: panel de edición reordenado (motor → ángulo, o instrucción y LoRA), LoRA movido a «Ajustes avanzados» (solo si hay adaptadores; al elegirlo sustituye los botones de motor por una línea con «Quitar LoRA») con la base en cada opción, aviso de ángulos a 13–26 min (también en la ficha del catálogo). Nueva B-28 (borrar el LoRA de B-23). Sin verificar en el navegador. Tests: 208 backend / 208 frontend (+3); `make check` en verde. |
+| 2026-12-11 | B-28: borrado el entrenamiento del LoRA fallido de B-23 (`DELETE /trainings/57040ca9…`); el adaptador ya no sale en `/loras`. Queda una carpeta vacía en `storage/lora_adapters/`. PR #7 (B-27) abierto. |
+| 2026-12-11 | B-13: `api.fetchAssetFile` y `editor.loadFromGeneration(generation, 'continue' \| 'repeat')`; botones en el detalle del historial (deshabilitados mientras corre una edición; error si falla la descarga; aviso si el LoRA ya no existe). Sin cambios en la API ni dependencias nuevas. Sin verificar en el navegador. Tests: 208 backend / 221 frontend (+13); `make check` en verde. |

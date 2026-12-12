@@ -238,9 +238,9 @@ de klein-base-4B (todos los de edición) en `KleinBaseProvider`
 
 | Ruta | Contenido | Datos |
 |---|---|---|
-| Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga). Sección «LoRA»: adaptador (o ninguno) e intensidad 0–2; con uno elegido, el motor queda fijado al compatible (`resolveLoraEngine`), el selector se bloquea y los parámetros parten de los valores por defecto de ese motor | `GenerationEngine` → API; `/models` para resolver el motor; `/loras` al abrir el editor |
+| Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga). El motor va primero y decide lo que sigue (ángulo, o instrucción y LoRA). El adaptador LoRA vive en «Ajustes avanzados» y solo aparece si hay adaptadores: adaptador (o ninguno) e intensidad 0–2; con uno elegido, el motor queda fijado al compatible (`resolveLoraEngine`), los botones de motor se sustituyen por una línea con «Quitar LoRA» y los parámetros parten de los valores por defecto de ese motor. `loadFromGeneration` abre en el editor una edición del historial (B-13) | `GenerationEngine` → API; `/models` para resolver el motor; `/loras` al abrir el editor |
 | Historial | Miniaturas (el resultado o el original atenuado), instrucción, fecha, estado (Completada, Falló, Interrumpida, Cancelada, En curso) y si es simulado; borrar una a una (confirmación en dos pasos sobre la tarjeta) y «Borrar todas» | `/history` (se recarga en cada visita; el borrado quita la tarjeta sin recargar) |
-| Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga | `/history/{id}` |
+| Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga. «Seguir editando el resultado» (el resultado pasa a ser la entrada; tras un ángulo, motor Fast) y «Repetir con otros ajustes» (el original con su instrucción, motor, ángulo, LoRA si sigue existiendo y parámetros; la semilla vuelve a aleatoria) | `/history/{id}`; `/assets/{id}` para descargar la imagen y pasarla al editor |
 | Modelos / Ajustes | Sin cambios desde la Fase 1 | `/models`, `/system/resources`, `/health` |
 
 ## Contratos FE ↔ BE
