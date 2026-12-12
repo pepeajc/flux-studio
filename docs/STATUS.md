@@ -19,6 +19,8 @@ la causa (posiblemente swap con más procesos abiertos).
 
 **B-27 hecha:** el panel de edición empieza por el motor; el LoRA está en «Ajustes avanzados» (solo si hay adaptadores) y, al elegirlo, fija el motor con «Quitar LoRA» en vez de dejar botones en gris. **B-28 hecha:** borrado el LoRA fallido de B-23. **B-13 hecha:** desde el detalle del historial, «Seguir editando el resultado» y «Repetir con otros ajustes» abren el editor con la imagen y los ajustes correspondientes. Siguiente: a decidir con la persona usuaria en `docs/BACKLOG.md` (B-24 es el candidato con más contenido).
 
+**Fase 7 (propuesta, sin empezar):** nuevos LoRA y plantillas — luz suave con pares propios de deporte (B-29), foto → ilustración (B-30, falta definir el estilo) y plantillas de encabezado con texto y escudo variables (B-31, composición, no LoRA). La persona usuaria prefiere cerrar antes lo ya planificado; no se trabaja en ello hasta que lo confirme.
+
 **Los adaptadores ya se aplican en el editor** (ADR 0011): sección «LoRA» con adaptador e
 intensidad (0–2); cada adaptador corre **solo sobre su base exacta**: los txt2img del destilado
 en FAST y los de Klein Base (todos los de edición) en el motor nuevo `KleinBaseProvider`
