@@ -7,6 +7,7 @@ import { useLorasStore } from '../loras'
 import { useModelsStore } from '../models'
 import {
   flux3Fixture,
+  generationFixture,
   imageFile,
   kleinBaseFixture,
   kleinFixture,
@@ -15,7 +16,7 @@ import {
   qwenAnglesFixture,
   scriptedEngine,
 } from '@/__tests__/fixtures'
-import { api } from '@/services/api'
+import { api, ApiError } from '@/services/api'
 import { EngineError } from '@/services/generation'
 
 beforeEach(() => {
@@ -370,5 +371,151 @@ describe('editor store with the angle engine', () => {
 
     expect(engine.lastRequest?.angle).toBeUndefined()
     expect(engine.lastRequest?.prompt).toBe('cambia el cielo')
+  })
+})
+
+describe('editor store reopening a history edit (B-13)', () => {
+  const output = {
+    id: 'out-1',
+    mime_type: 'image/png',
+    width: 1200,
+    height: 800,
+    size_bytes: 1000,
+    filename: 'resultado.png',
+  }
+
+  async function historyEditor(loras = [loraFixture()]) {
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [flux3Fixture(), kleinFixture(), kleinBaseFixture(), qwenAnglesFixture()],
+    })
+    vi.spyOn(api, 'getLoras').mockResolvedValue(loras)
+    const fetchAsset = vi
+      .spyOn(api, 'fetchAssetFile')
+      .mockImplementation(async (asset) => imageFile(asset.filename))
+    await useModelsStore().load()
+    await useLorasStore().load()
+    const editor = useEditorStore()
+    editor.engine = scriptedEngine()
+    return { editor, fetchAsset }
+  }
+
+  it('continue: takes the result as the new input and clears the instruction', async () => {
+    const { editor, fetchAsset } = await historyEditor()
+    editor.prompt = 'algo viejo'
+    const generation = generationFixture({
+      output,
+      model_preference: 'quality',
+      parameters: { seed: 7, steps: 16, guidance: 1 },
+    })
+
+    expect(await editor.loadFromGeneration(generation, 'continue')).toBe(true)
+
+    expect(fetchAsset).toHaveBeenCalledWith(output)
+    expect(editor.image?.file.name).toBe('resultado.png')
+    expect(editor.prompt).toBe('')
+    expect(editor.preference).toBe('quality')
+    expect(editor.parameters.seed).toBeNull()
+  })
+
+  it('continue after an angle edit goes to Fast, which is what changes the light', async () => {
+    const { editor } = await historyEditor()
+    const generation = generationFixture({
+      output,
+      model_preference: 'angles',
+      angle: 'left45',
+      prompt: 'Ángulo: 45° a la izquierda',
+    })
+
+    await editor.loadFromGeneration(generation, 'continue')
+
+    expect(editor.preference).toBe('fast')
+    expect(editor.prompt).toBe('')
+    expect(editor.usesAngles).toBe(false)
+  })
+
+  it('repeat: takes the original and restores the instruction, engine and parameters', async () => {
+    const { editor, fetchAsset } = await historyEditor()
+    const generation = generationFixture({
+      output,
+      prompt: 'cielo de atardecer',
+      model_preference: 'quality',
+      parameters: { seed: 7, steps: 16, guidance: 1 },
+    })
+
+    await editor.loadFromGeneration(generation, 'repeat')
+
+    expect(fetchAsset).toHaveBeenCalledWith(generation.input)
+    expect(editor.prompt).toBe('cielo de atardecer')
+    expect(editor.preference).toBe('quality')
+    expect(editor.parameters.seed).toBeNull() // random: repeating would give the same image
+    expect(editor.loadNotice).toBeNull()
+  })
+
+  it('repeat restores the camera angle of an angle edit', async () => {
+    const { editor } = await historyEditor()
+    const generation = generationFixture({
+      output,
+      model_preference: 'angles',
+      angle: 'high30',
+      prompt: 'Ángulo: Desde arriba (30°)',
+    })
+
+    await editor.loadFromGeneration(generation, 'repeat')
+
+    expect(editor.preference).toBe('angles')
+    expect(editor.cameraAngle).toBe('high30')
+    expect(editor.usesAngles).toBe(true)
+  })
+
+  it('repeat restores the adapter and its intensity', async () => {
+    const { editor } = await historyEditor()
+    const generation = generationFixture({
+      output,
+      model_preference: 'auto',
+      lora: { adapter_id: 'lora-1', scale: 0.7 },
+    })
+
+    await editor.loadFromGeneration(generation, 'repeat')
+
+    expect(editor.loraId).toBe('lora-1')
+    expect(editor.loraScale).toBe(0.7)
+    expect(editor.loadNotice).toBeNull()
+  })
+
+  it('repeat says so when the adapter no longer exists', async () => {
+    const { editor } = await historyEditor([])
+    const generation = generationFixture({
+      output,
+      lora: { adapter_id: 'borrado', scale: 1 },
+    })
+
+    await editor.loadFromGeneration(generation, 'repeat')
+
+    expect(editor.loraId).toBeNull()
+    expect(editor.loadNotice).toContain('ya no existe')
+    expect(editor.image).not.toBeNull()
+  })
+
+  it('does nothing without a result to continue from, or while an edit runs', async () => {
+    const { editor, fetchAsset } = await historyEditor()
+
+    expect(await editor.loadFromGeneration(generationFixture(), 'continue')).toBe(false)
+    expect(fetchAsset).not.toHaveBeenCalled()
+
+    editor.job = { status: 'active', progress: { status: 'running' } }
+    expect(await editor.loadFromGeneration(generationFixture({ output }), 'repeat')).toBe(false)
+    expect(fetchAsset).not.toHaveBeenCalled()
+  })
+
+  it('lets a failed download reach the caller and keeps the current image', async () => {
+    const { editor } = await historyEditor()
+    await editor.setImage(imageFile('actual.png'))
+    vi.spyOn(api, 'fetchAssetFile').mockRejectedValue(new ApiError('network', 'sin conexión'))
+
+    await expect(
+      editor.loadFromGeneration(generationFixture({ output }), 'continue'),
+    ).rejects.toThrow('sin conexión')
+    expect(editor.image?.file.name).toBe('actual.png')
   })
 })

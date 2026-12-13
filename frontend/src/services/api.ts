@@ -1,4 +1,5 @@
 import type {
+  AssetInfo,
   CleanupResult,
   DatasetCreatePayload,
   DatasetItemResponse,
@@ -98,11 +99,31 @@ export function assetUrl(assetId: string, download = false): string {
   return `${apiBaseUrl}/assets/${encodeURIComponent(assetId)}${download ? '?download=true' : ''}`
 }
 
+/** Downloads a stored image as a `File`, to feed it back to the editor (B-13). */
+export async function fetchAssetFile(asset: AssetInfo): Promise<File> {
+  let response: Response
+  try {
+    response = await fetch(assetUrl(asset.id), { signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) })
+  } catch {
+    throw new ApiError('network', `No se pudo descargar la imagen desde ${apiBaseUrl}`)
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      'http',
+      `No se pudo leer la imagen (la API respondió ${response.status})`,
+      response.status,
+    )
+  }
+  const blob = await response.blob()
+  return new File([blob], asset.filename, { type: asset.mime_type })
+}
+
 export function jobEventsUrl(jobId: string): string {
   return `${apiBaseUrl}/jobs/${encodeURIComponent(jobId)}/events`
 }
 
 export const api = {
+  fetchAssetFile,
   getHealth: () => request<HealthResponse>('/health'),
   getSystemResources: () => request<SystemResourcesResponse>('/system/resources'),
   getModels: () => request<ModelsResponse>('/models'),

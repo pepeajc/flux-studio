@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import AsyncState from '@/components/ui/AsyncState.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiPanel from '@/components/ui/UiPanel.vue'
 import { useRemote } from '@/composables/useRemote'
 import BeforeAfter from '@/modules/editor/BeforeAfter.vue'
@@ -14,14 +15,35 @@ import {
   preferenceLabel,
 } from '@/modules/editor/labels'
 import { formatDate, historyStatus } from '@/modules/history/labels'
-import { api, assetUrl } from '@/services/api'
+import { api, assetUrl, toApiError } from '@/services/api'
 import type { EngineErrorKind } from '@/services/generation'
+import { useEditorStore } from '@/stores/editor'
+import type { GenerationResponse } from '@/types/api'
 
 const route = useRoute()
 const generationId = computed(() => String(route.params.id))
 
 const generation = useRemote(() => api.getHistoryItem(generationId.value))
 watch(generationId, () => void generation.load(), { immediate: true })
+
+const router = useRouter()
+const editor = useEditorStore()
+const opening = ref(false)
+const openError = ref<string | null>(null)
+
+/** Reopens this edit in the editor (B-13): its result to keep editing, or its original to retry. */
+async function openInEditor(data: GenerationResponse, mode: 'continue' | 'repeat') {
+  opening.value = true
+  openError.value = null
+  try {
+    if (await editor.loadFromGeneration(data, mode)) await router.push('/editor')
+    else openError.value = editor.imageError ?? 'No se pudo abrir la imagen en el editor.'
+  } catch (error) {
+    openError.value = toApiError(error).message
+  } finally {
+    opening.value = false
+  }
+}
 
 function hint(kind: string): string {
   return errorHint[kind as EngineErrorKind] ?? ''
@@ -93,6 +115,27 @@ function hint(kind: string): string {
                 {{ data.input.filename }}, {{ data.input.width }} × {{ data.input.height }} px
               </dd>
             </dl>
+
+            <div class="reopen">
+              <UiButton
+                v-if="data.output"
+                variant="primary"
+                :disabled="opening || editor.isRunning"
+                @click="openInEditor(data, 'continue')"
+              >
+                Seguir editando el resultado
+              </UiButton>
+              <UiButton
+                :disabled="opening || editor.isRunning"
+                @click="openInEditor(data, 'repeat')"
+              >
+                Repetir con otros ajustes
+              </UiButton>
+              <p v-if="editor.isRunning" class="muted hint">
+                Hay una edición en curso en el editor.
+              </p>
+              <p v-if="openError" class="error" role="alert">{{ openError }}</p>
+            </div>
 
             <a v-if="data.output" class="download" :href="assetUrl(data.output.id, true)" download>
               Descargar resultado
@@ -185,5 +228,16 @@ function hint(kind: string): string {
   .detail {
     grid-template-columns: 1fr;
   }
+}
+
+.reopen {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.hint {
+  font-size: var(--text-xs);
 }
 </style>

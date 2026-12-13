@@ -102,6 +102,7 @@ function onDrop(event: DragEvent) {
     </div>
 
     <p v-if="editor.imageError" class="error" role="alert">{{ editor.imageError }}</p>
+    <p v-if="editor.loadNotice" class="notice" role="status">{{ editor.loadNotice }}</p>
   </section>
 </template>
 
@@ -179,7 +180,8 @@ function onDrop(event: DragEvent) {
   font-weight: 600;
 }
 
-.error {
+.error,
+.notice {
   position: absolute;
   bottom: var(--space-4);
   left: 50%;
@@ -191,5 +193,11 @@ function onDrop(event: DragEvent) {
   background: var(--color-panel);
   color: var(--color-danger);
   font-size: var(--text-sm);
+}
+
+.notice {
+  border-color: var(--color-line);
+  border-left: 2px solid var(--color-warning);
+  color: var(--color-text);
 }
 </style>
