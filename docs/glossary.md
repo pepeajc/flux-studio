@@ -41,3 +41,5 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Checkpoint** | Zip reanudable que mflux escribe cada `save_frequency` pasos (y al cancelar): adaptador + optimizador + iterador + pérdidas. El último de un run permite `resume`. |
 | **Recipe** | Los hiperparámetros del run (rank, learning rate, épocas, batch, resolución…) materializados en el `config.json` que se guarda con el run y viaja dentro de sus checkpoints. |
 | **MPS / MLX** | Backends de ejecución en Apple Silicon: PyTorch Metal Performance Shaders / framework de Apple. |
+| **Pronóstico** (*matchup*) | Imagen de un enfrentamiento NBA: fondo dividido en diagonal con los colores de los dos equipos, sus logos y marco. Se compone con Pillow, sin IA, en 16:9, 1:1 o 3:5; no se guarda (B-37, ADR 0016). |
+| **Logo normalizado** | PNG del equipo recortado al contenido, sin fondo y centrado en 1024×1024. Vive fuera de Git en `storage/pronostico_logos/`; sin él, el equipo se lista pero no se puede generar. |

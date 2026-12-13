@@ -13,6 +13,7 @@ import type {
   JobResponse,
   LoraSummary,
   ModelInfo,
+  PronosticoTeamsResponse,
   StorageUsage,
   SystemResourcesResponse,
   TrainableBaseInfo,
@@ -387,4 +388,53 @@ export function loraFixture(overrides: Partial<LoraSummary> = {}): LoraSummary {
     created_at: '2026-12-07T10:00:00+00:00',
     ...overrides,
   }
+}
+
+// ---- Pronósticos (NBA matchup images).
+
+export const pronosticoTeamsFixture: PronosticoTeamsResponse = {
+  aspects: [
+    { id: '16:9', label: '16:9', width: 1920, height: 1080 },
+    { id: '1:1', label: '1:1', width: 1080, height: 1080 },
+    { id: '3:5', label: '3:5', width: 1080, height: 1800 },
+  ],
+  splits: [
+    { id: 'diagonal', label: 'Diagonal' },
+    { id: 'zigzag', label: 'Rayo' },
+    { id: 'wave', label: 'Onda' },
+  ],
+  teams: [
+    {
+      slug: 'los-angeles-lakers',
+      name: 'Los Angeles Lakers',
+      abbr: 'LAL',
+      bg: '#552583',
+      alt: '#FDB927',
+      has_logo: true,
+    },
+    {
+      slug: 'boston-celtics',
+      name: 'Boston Celtics',
+      abbr: 'BOS',
+      bg: '#007A33',
+      alt: '#BA9653',
+      has_logo: true,
+    },
+    {
+      slug: 'golden-state-warriors',
+      name: 'Golden State Warriors',
+      abbr: 'GSW',
+      bg: '#1D428A',
+      alt: '#FFC72C',
+      has_logo: true,
+    },
+    {
+      slug: 'new-orleans-pelicans',
+      name: 'New Orleans Pelicans',
+      abbr: 'NOP',
+      bg: '#0C2340',
+      alt: '#C8102E',
+      has_logo: false,
+    },
+  ],
 }

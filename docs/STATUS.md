@@ -3,10 +3,22 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-12 (B-32/B-33/B-34: nube, copia de trabajo y moderación de contenido)
+**Última actualización:** 2026-12-13 (B-37: pronósticos NBA dentro de la app)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
+
+**Pronósticos NBA (B-37, ADR 0016): pantalla `/pronosticos` operativa.** Se eligen dos equipos y
+un formato (16:9 1920×1080, 1:1 1080×1080 o 3:5 1080×1800), un corte (diagonal, rayo u onda) y,
+si se quiere, dos colores de fondo. El backend compone con Pillow (textura, logos con contorno
+blanco y sombra, marco negro/blanco) y devuelve el PNG sin persistencia; la UI lo previsualiza y
+lo descarga directo. Catálogo de 30 equipos en el backend, colores editables, y logos normalizados
+fuera de Git en `storage/pronostico_logos/` (`scripts/sync_pronostico_logos.py` desde
+`nba/assets/logos`). Contornos y sombras ya no se recortan: el logo se recorta a su contenido y se
+dilata en un lienzo ampliado; ocupa el 72 % de su hueco en 16:9 (85 % en 1:1). La vista previa del
+3:5 ya encaja en pantalla (el panel usa una fila de grid acotada). Faltan Pelicans (no hay archivo) y el
+logo de Cavaliers disponible es una «C» suelta. Pendiente de verificar en el navegador contra el
+backend real. Lo siguiente, si se pide, es el lote completo con ZIP y el texto «VS» (B-38).
 
 **Motor de ángulos en el editor (ADR 0013, B-26 hecha).** En el editor, motor «Ángulos» → uno de 4
 ángulos predefinidos (45° izquierda/derecha, 30° desde abajo/arriba); la instrucción no se envía y la luz se cambia
@@ -138,3 +150,4 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-12 | B-33 (ADR 0014): **copia de trabajo con resolución limitada**. `POST /generations` acepta `max_input_side` (64–4096); `GenerationWork` genera con Pillow un PNG reducido y orientado por EXIF antes de llamar al motor, sin ampliar y **sin tocar el original** (sigue en el historial). El editor añade «Tamaño de trabajo» (Automático según `engine_spec.max_megapixels` o presets 512–4096) y muestra el tamaño original y el efectivo. Límites de subida revisados: 50 MB y 8192 px (`FLUX_STUDIO_MAX_UPLOAD_BYTES`, `FLUX_STUDIO_MAX_IMAGE_SIDE`, nuevo `FLUX_STUDIO_MAX_WORKING_SIDE=4096`). Tests: backend 200 (copia de trabajo, API y original intacto entre los nuevos); frontend 75 en los archivos afectados. Pendiente de `make check` completo en el M4: en este equipo faltan los pesos y el grupo `ml`, y los tests de instalación/entrenamiento existentes dependen de ellos. |
 | 2026-12-12 | B-32 (integración, ADR 0015): **motor FAST en la nube**. `CloudflareProvider` implementa `EditProvider` contra Workers AI con FLUX.2 Klein 4B: preferencia explícita `cloud` (Auto nunca la usa), ficha `flux2-klein-4b-cloudflare` con `cloud=true`, 4 pasos/guidance 1,0 fijos, salida 256–1920 en múltiplos de 16 y **referencia <512 px reutilizando `resize_for_work`** (ADR 0014). Progreso `running()` sin pasos (no se inventan), cancelación por sondeo, reintento en 5xx/timeout y errores `auth` (401/403), `quota` (429) y `content` (moderación); sin LoRA ni ángulos (409). Credenciales por entorno (se oculta con `FLUX_STUDIO_CLOUDFLARE_PROVIDER_ENABLED=false`); la app lee también `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` desde `local.env`. Verificado con una llamada real desde la app: 1200×800 → 1024×688, `step=None`, motor «FLUX.2 Klein 4B (nube)». Tests: backend 232 (+19, con `httpx.MockTransport`, sin red) / frontend 226 (+6); `make lint` en verde. La UI añade «Nube», aviso de privacidad/cuota y la insignia en Modelos. |
 | 2026-12-12 | B-34 (ejecutado con 3 fotos de la NBA): Cloudflare bloqueó las ediciones por **moderación de contenido** (`content`, código 3030), incluso con prompts neutros y de forma intermitente; una toma de acción pasó una vez en el spike (4,6 s) y falló después. Sin comparación con FAST local (no disponible en este equipo). Añadido `ErrorKind.CONTENT` con mensaje accionable en la UI; informe en `docs/research/benchmarks/2026-12-12-b34-cloud-quality.md`; la calidad con fotos sin personas pasa a B-35. Tests: backend 233 / frontend 239; `make check` en verde (los 239 incluyen los 13 tests de B-13 de `main`). |
+| 2026-12-13 | B-37 (ADR 0016): **pronósticos NBA dentro de la app**. Servicio `app/services/pronosticos/` (catálogo de 30 equipos con colores editables y renderizador Pillow determinista), endpoints `GET /pronosticos/teams`, `GET /pronosticos/logos/{slug}` y `POST /pronosticos/render` (PNG 16:9, 1:1 o 3:5, sin persistencia), ajuste de contraste para parejas de color parecido, tres cortes (diagonal, rayo, onda) y **colores de fondo editables** (`left_color`/`right_color`), y logos normalizados fuera de Git en `storage/pronostico_logos/` (`scripts/sync_pronostico_logos.py`). Corregido el recorte de los contornos/sombras de los logos: se recortan al contenido y se dilatan en un lienzo ampliado; logos al 72 % en 16:9 y 85 % en 1:1. Pantalla `/pronosticos` con vista previa grande (el 3:5 encaja en pantalla; el panel ya no crece con la altura intrínseca), selectores con logo, formato, corte, dos selectores de color con «Restablecer» y descarga directa; entrada en el riel e icono. Sin dependencias nuevas ni migración. Tests: backend 18 (catálogo, tres tamaños, tres cortes, colores, determinismo y errores) / frontend 18 (store y pantalla); 251 backend / 258 frontend en total; `make check` en verde. Verificado en Chrome headless a 1440×900 (3:5 y 16:9). |

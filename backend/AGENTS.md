@@ -29,7 +29,7 @@ app/
   core/            config.py (Settings), errors.py (AppError → {"error": {kind, message}})
   api/deps.py      dependencias: SettingsDep, DatabaseDep, FileStoreDep, ProvidersDep, JobManagerDep
   api/v1/          routers finos: health, system, models, generations, jobs (SSE), history, assets,
-                   maintenance, datasets, trainings, loras
+                   maintenance, datasets, trainings, loras, pronosticos
   schemas/         contratos Pydantic (health, system, models, jobs, maintenance, datasets)
                    + error_responses()
   domain/          entidades y enums sin framework (models.py, jobs.py, datasets.py)
@@ -46,6 +46,7 @@ app/
     maintenance.py limpieza de storage (respeta lo referenciado por datasets)
     system/        resources.py (RAM, chip), sleep_guard.py (caffeinate mientras hay trabajos)
     models/
+    pronosticos/   catalog.py (equipos y colores) y renderer.py (Pillow, sin persistencia)
 tests/             conftest.py (make_settings, settings, client), images.py, test_*.py
 ```
 

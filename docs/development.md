@@ -66,6 +66,7 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_LOG_LEVEL` | `info` | `debug` \| `info` \| `warning` \| `error` |
 | `FLUX_STUDIO_CORS_ORIGINS` | `["http://localhost:5173","http://127.0.0.1:5173"]` | Lista JSON |
 | `FLUX_STUDIO_STORAGE_DIR` | `<repo>/storage` | Imágenes, miniaturas y `flux_studio.db` |
+| `FLUX_STUDIO_PRONOSTICO_LOGOS_DIR` | `<repo>/storage/pronostico_logos` | PNG normalizados de los equipos NBA (marcas registradas, fuera de Git); los copia `scripts/sync_pronostico_logos.py` |
 | `FLUX_STUDIO_MAX_UPLOAD_BYTES` | `52428800` (50 MB) | Igual que el frontend |
 | `FLUX_STUDIO_MAX_IMAGE_SIDE` / `MIN_IMAGE_SIDE` | `8192` / `64` | Igual que el frontend |
 | `FLUX_STUDIO_MAX_WORKING_SIDE` | `4096` | Tope de la copia de trabajo que recibe el motor (ADR 0014); el original se conserva |
@@ -114,6 +115,44 @@ Para probar los errores, incluye en la instrucción:
 ## Datos locales
 
 Todo lo que genera la app vive en `storage/` (ignorado por Git). Para empezar de cero, para el backend y borra la carpeta: se vuelve a crear al arrancar. Los trabajos que estaban en curso cuando se paró el backend aparecen como «Interrumpida».
+
+## Pronósticos NBA (B-37)
+
+La pantalla `/pronosticos` compone enfrentamientos con Pillow, sin motores de imagen ni llamadas a
+la nube. Los logos son marcas registradas y **no están en el repositorio**: se normalizan una vez
+en el proyecto aparte (`~/Escritorio/nba`, ver su `PLAN_GENERADOR_PRONTICOS.md`) y se copian a
+`storage/pronostico_logos/`.
+
+```bash
+# 1) normalizar los logos (una vez; cairosvg solo hace falta en este paso)
+uv run --with cairosvg --with pillow python ~/Escritorio/nba/normalize_logos.py
+
+# 2) copiarlos a storage/ (desde backend/)
+cd backend && uv run ../scripts/sync_pronostico_logos.py
+# --source /ruta/a/nba/assets/logos   si los PNG están en otro sitio
+```
+
+- Formatos: 16:9 (1920×1080), 1:1 (1080×1080) y 3:5 (1080×1800); la geometría va en coordenadas
+  relativas y los tres comparten diseño.
+- Cortes: **Diagonal** (recto), **Rayo** (tres tramos, como un relámpago) y **Onda** (curva en S
+  suave, sin cerrarse). El logo se dibuja por encima del corte.
+- Colores de fondo: la pantalla parte del color de cada equipo y permite sustituirlos con dos
+  selectores de color. Si se dejan como están, el backend ajusta el contraste cuando los dos
+  equipos se parecen; un color elegido a mano se respeta tal cual. «Restablecer colores» vuelve a
+  los del equipo.
+- Los logos se recortan a su contenido antes de escalarlos y el contorno blanco y la sombra se
+  calculan en un lienzo con margen, así que no se recortan en ningún logo. Ocupan el 72 % de su
+  hueco en 16:9, el 85 % en 1:1 y el 100 % en 3:5. El contorno añadido mide 4 px sobre la
+  referencia de 768 (10 px en 16:9 a 1920, 6 px a 1080); se suma al borde blanco propio de cada logo.
+- Vista previa: la imagen siempre encaja en el panel (también el 3:5 vertical) y se muestra
+  escalada, no a su tamaño de exportación. El panel usa una fila de grid de altura fija; si la
+  fila crece con la altura intrínseca de la imagen, la recorta.
+- Un equipo sin logo se lista con `has_logo=false` y el render responde 409 `not_installed`.
+  New Orleans Pelicans no tiene archivo; el logo disponible de Cavaliers es una «C».
+- Sin persistencia: el PNG vuelve en `POST /pronosticos/render` y no se guarda en `storage/` ni en
+  el historial. La descarga la hace el navegador desde el mismo blob de la vista previa.
+- El catálogo (30 equipos) y los colores de fondo están en
+  `backend/app/services/pronosticos/teams.json`; se pueden editar a mano.
 
 ## Tamaño de trabajo (ADR 0014)
 

@@ -15,6 +15,8 @@ import type {
   JobResponse,
   LoraSummary,
   ModelsResponse,
+  PronosticoRenderPayload,
+  PronosticoTeamsResponse,
   ServerErrorKind,
   StorageUsage,
   SystemResourcesResponse,
@@ -27,6 +29,7 @@ import type {
 export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
 const DEFAULT_TIMEOUT_MS = 5000
 const UPLOAD_TIMEOUT_MS = 60_000
+const RENDER_TIMEOUT_MS = 30_000
 
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(
   /\/+$/,
@@ -54,11 +57,11 @@ function isErrorResponse(body: unknown): body is ErrorResponse {
   return typeof error?.kind === 'string' && typeof error.message === 'string'
 }
 
-async function request<T>(
+async function send(
   path: string,
   init: RequestInit = {},
   timeoutMs = DEFAULT_TIMEOUT_MS,
-): Promise<T> {
+): Promise<Response> {
   let response: Response
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
@@ -82,11 +85,33 @@ async function request<T>(
     throw new ApiError('http', `La API respondió ${response.status}`, response.status)
   }
 
+  return response
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<T> {
+  const response = await send(path, init, timeoutMs)
   try {
     return (await response.json()) as T
   } catch {
     throw new ApiError('parse', 'La respuesta de la API no es JSON válido')
   }
+}
+
+async function requestBlob(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Blob> {
+  const response = await send(
+    path,
+    { ...init, headers: { Accept: 'image/png', ...init.headers } },
+    timeoutMs,
+  )
+  return response.blob()
 }
 
 /** Normalizes anything thrown by an API call into an ApiError. */
@@ -120,6 +145,11 @@ export async function fetchAssetFile(asset: AssetInfo): Promise<File> {
 
 export function jobEventsUrl(jobId: string): string {
   return `${apiBaseUrl}/jobs/${encodeURIComponent(jobId)}/events`
+}
+
+/** Normalized team logo, for the matchup pickers (pronósticos). */
+export function pronosticoLogoUrl(slug: string): string {
+  return `${apiBaseUrl}/pronosticos/logos/${encodeURIComponent(slug)}`
 }
 
 export const api = {
@@ -205,4 +235,18 @@ export const api = {
     request<DeletionResult>(`/trainings/${encodeURIComponent(runId)}`, { method: 'DELETE' }),
 
   getLoras: () => request<LoraSummary[]>('/loras'),
+
+  /** Teams and output formats of the matchup image generator (pronósticos). */
+  getPronosticoTeams: () => request<PronosticoTeamsResponse>('/pronosticos/teams'),
+  /** Renders one matchup as PNG. Nothing is persisted: the client keeps the bytes. */
+  renderPronostico: (payload: PronosticoRenderPayload) =>
+    requestBlob(
+      '/pronosticos/render',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      RENDER_TIMEOUT_MS,
+    ),
 }

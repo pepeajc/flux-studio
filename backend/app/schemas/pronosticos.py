@@ -1,0 +1,53 @@
+"""Contracts for the NBA matchup image generator (pronósticos)."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+# Output formats the renderer knows (keys of renderer.ASPECT_SIZES).
+PronosticoAspect = Literal["16:9", "1:1", "3:5"]
+# How the two colour fields meet (keys of renderer.SPLITS).
+PronosticoSplit = Literal["diagonal", "zigzag", "wave"]
+
+
+class PronosticoAspectInfo(BaseModel):
+    """One output format with the pixel size it produces."""
+
+    id: PronosticoAspect
+    label: str
+    width: int
+    height: int
+
+
+class PronosticoSplitInfo(BaseModel):
+    """One way of meeting the two colour fields (diagonal, zigzag, wave)."""
+
+    id: PronosticoSplit
+    label: str
+
+
+class PronosticoTeam(BaseModel):
+    slug: str
+    name: str
+    abbr: str
+    # Default background colour of the team's side, served as a hex string for the colour pickers.
+    bg: str
+    alt: str
+    # False when the normalized logo is missing from storage/pronostico_logos.
+    has_logo: bool
+
+
+class PronosticoTeamsResponse(BaseModel):
+    aspects: list[PronosticoAspectInfo]
+    splits: list[PronosticoSplitInfo]
+    teams: list[PronosticoTeam]
+
+
+class PronosticoRenderRequest(BaseModel):
+    left: str = Field(min_length=1, max_length=64)
+    right: str = Field(min_length=1, max_length=64)
+    aspect: PronosticoAspect = "16:9"
+    split: PronosticoSplit = "diagonal"
+    # `#RRGGBB` overrides; omitted means the team colour (with automatic contrast adjustment).
+    left_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    right_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")

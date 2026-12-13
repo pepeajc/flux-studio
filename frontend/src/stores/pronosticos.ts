@@ -1,0 +1,186 @@
+import { computed, nextTick, ref, watch } from 'vue'
+import { defineStore } from 'pinia'
+
+import { useRemote } from '@/composables/useRemote'
+import { api, toApiError } from '@/services/api'
+import type {
+  PronosticoAspect,
+  PronosticoRenderPayload,
+  PronosticoSplit,
+  PronosticoTeam,
+} from '@/types/api'
+
+// The default matchup: the two most recognisable teams, when their logos are installed.
+const PREFERRED_LEFT = 'los-angeles-lakers'
+const PREFERRED_RIGHT = 'boston-celtics'
+
+/**
+ * Pronósticos: pick two teams, a format, a split style and optional background colours, then
+ * render on demand.
+ *
+ * Nothing is persisted: the preview is an object URL made from the PNG the API returns, and
+ * the download reuses that same blob. Every change re-renders (with a request guard so only the
+ * latest result wins). Background colours start at the team defaults and are only sent when the
+ * user changes them, so the backend keeps adjusting low-contrast pairs by itself.
+ */
+export const usePronosticosStore = defineStore('pronosticos', () => {
+  const teamsRemote = useRemote(() => api.getPronosticoTeams())
+
+  const left = ref<string | null>(null)
+  const right = ref<string | null>(null)
+  const aspect = ref<PronosticoAspect>('16:9')
+  const split = ref<PronosticoSplit>('diagonal')
+  const leftColor = ref('#000000')
+  const rightColor = ref('#000000')
+
+  const previewUrl = ref<string | null>(null)
+  const rendering = ref(false)
+  const renderError = ref<string | null>(null)
+
+  let latestRequest = 0
+  let loading = false
+
+  const catalog = computed(() =>
+    teamsRemote.state.value.status === 'success' ? teamsRemote.state.value.data : null,
+  )
+  const aspects = computed(() => catalog.value?.aspects ?? [])
+  const splits = computed(() => catalog.value?.splits ?? [])
+  const availableTeams = computed<PronosticoTeam[]>(
+    () => catalog.value?.teams.filter((team) => team.has_logo) ?? [],
+  )
+  const selectedAspect = computed(
+    () => aspects.value.find((item) => item.id === aspect.value) ?? null,
+  )
+  const canRender = computed(() =>
+    Boolean(left.value && right.value && left.value !== right.value && selectedAspect.value),
+  )
+
+  function teamColor(slug: string | null): string | null {
+    if (slug === null) return null
+    return catalog.value?.teams.find((team) => team.slug === slug)?.bg ?? null
+  }
+
+  /** Team changes start from that team's colour again (no stale custom colour). */
+  function syncColors() {
+    const leftBg = teamColor(left.value)
+    const rightBg = teamColor(right.value)
+    if (leftBg !== null) leftColor.value = leftBg
+    if (rightBg !== null) rightColor.value = rightBg
+  }
+
+  function resetColors() {
+    syncColors()
+  }
+
+  function releasePreview() {
+    if (previewUrl.value !== null) URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = null
+  }
+
+  /** First load: keep a valid selection, or start from the preferred matchup. */
+  function pickDefaults() {
+    const available = availableTeams.value
+    if (available.length < 2) return
+
+    const isAvailable = (slug: string | null) =>
+      slug !== null && available.some((team) => team.slug === slug)
+
+    if (!isAvailable(left.value)) {
+      left.value =
+        available.find((team) => team.slug === PREFERRED_LEFT)?.slug ?? available[0]!.slug
+    }
+    if (!isAvailable(right.value) || right.value === left.value) {
+      right.value =
+        available.find((team) => team.slug === PREFERRED_RIGHT && team.slug !== left.value)?.slug ??
+        available.find((team) => team.slug !== left.value)?.slug ??
+        null
+    }
+  }
+
+  async function load() {
+    loading = true
+    try {
+      await teamsRemote.load()
+      pickDefaults()
+      // Let the watchers from `pickDefaults` settle before deciding whether a render is still
+      // needed: on a revisit the selection is unchanged, so the watchers will not fire.
+      await nextTick()
+    } finally {
+      loading = false
+    }
+    if (canRender.value && previewUrl.value === null) await render()
+  }
+
+  async function render() {
+    if (!canRender.value || left.value === null || right.value === null) {
+      releasePreview()
+      return
+    }
+
+    const payload: PronosticoRenderPayload = {
+      left: left.value,
+      right: right.value,
+      aspect: aspect.value,
+      split: split.value,
+    }
+    const leftDefault = teamColor(left.value)
+    if (leftDefault === null || leftColor.value.toLowerCase() !== leftDefault.toLowerCase()) {
+      payload.left_color = leftColor.value
+    }
+    const rightDefault = teamColor(right.value)
+    if (rightDefault === null || rightColor.value.toLowerCase() !== rightDefault.toLowerCase()) {
+      payload.right_color = rightColor.value
+    }
+
+    const request = ++latestRequest
+    rendering.value = true
+    renderError.value = null
+    try {
+      const blob = await api.renderPronostico(payload)
+      if (request !== latestRequest) return
+      releasePreview()
+      previewUrl.value = URL.createObjectURL(blob)
+    } catch (error) {
+      if (request === latestRequest) {
+        releasePreview()
+        renderError.value = toApiError(error).message
+      }
+    } finally {
+      if (request === latestRequest) rendering.value = false
+    }
+  }
+
+  function swap() {
+    const previous = left.value
+    left.value = right.value
+    right.value = previous
+  }
+
+  watch([left, right], syncColors)
+  watch([left, right, aspect, split, leftColor, rightColor], () => {
+    if (!loading) void render()
+  })
+
+  return {
+    teams: teamsRemote.state,
+    load,
+    left,
+    right,
+    aspect,
+    split,
+    leftColor,
+    rightColor,
+    aspects,
+    splits,
+    availableTeams,
+    selectedAspect,
+    canRender,
+    previewUrl,
+    rendering,
+    renderError,
+    render,
+    swap,
+    resetColors,
+    releasePreview,
+  }
+})

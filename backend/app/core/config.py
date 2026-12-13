@@ -115,6 +115,11 @@ class Settings(BaseSettings):
     cloudflare_max_reference_side: int = 511
     cloudflare_max_output_side: int = 1920
 
+    # NBA matchup images (pronósticos). The normalized logos are trademarks and live outside
+    # Git; `scripts/sync_pronostico_logos.py` copies them here. Teams without a logo are listed
+    # but cannot be rendered.
+    pronostico_logos_dir: Path = REPO_ROOT / "storage" / "pronostico_logos"
+
     # Keep macOS awake (caffeinate -i) while jobs are queued or running (B-22).
     prevent_sleep: bool = True
 

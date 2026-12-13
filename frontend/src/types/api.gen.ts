@@ -450,6 +450,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pronosticos/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Teams
+         * @description Teams and available formats; `has_logo` tells which ones can be rendered.
+         */
+        get: operations["get_teams_api_v1_pronosticos_teams_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pronosticos/logos/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Team Logo
+         * @description Normalized logo, for the team pickers. The client never passes a path.
+         */
+        get: operations["get_team_logo_api_v1_pronosticos_logos__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pronosticos/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Pronostico
+         * @description Renders one matchup on demand. Nothing is persisted: the client keeps the bytes.
+         */
+        post: operations["render_pronostico_api_v1_pronosticos_render_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1021,6 +1081,83 @@ export interface components {
             apple_silicon: boolean;
             /** Python Version */
             python_version: string;
+        };
+        /**
+         * PronosticoAspectInfo
+         * @description One output format with the pixel size it produces.
+         */
+        PronosticoAspectInfo: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "16:9" | "1:1" | "3:5";
+            /** Label */
+            label: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** PronosticoRenderRequest */
+        PronosticoRenderRequest: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /**
+             * Aspect
+             * @default 16:9
+             * @enum {string}
+             */
+            aspect: "16:9" | "1:1" | "3:5";
+            /**
+             * Split
+             * @default diagonal
+             * @enum {string}
+             */
+            split: "diagonal" | "zigzag" | "wave";
+            /** Left Color */
+            left_color?: string | null;
+            /** Right Color */
+            right_color?: string | null;
+        };
+        /**
+         * PronosticoSplitInfo
+         * @description One way of meeting the two colour fields (diagonal, zigzag, wave).
+         */
+        PronosticoSplitInfo: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "diagonal" | "zigzag" | "wave";
+            /** Label */
+            label: string;
+        };
+        /** PronosticoTeam */
+        PronosticoTeam: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Abbr */
+            abbr: string;
+            /** Bg */
+            bg: string;
+            /** Alt */
+            alt: string;
+            /** Has Logo */
+            has_logo: boolean;
+        };
+        /** PronosticoTeamsResponse */
+        PronosticoTeamsResponse: {
+            /** Aspects */
+            aspects: components["schemas"]["PronosticoAspectInfo"][];
+            /** Splits */
+            splits: components["schemas"]["PronosticoSplitInfo"][];
+            /** Teams */
+            teams: components["schemas"]["PronosticoTeam"][];
         };
         /**
          * RuntimeStatus
@@ -2268,6 +2405,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoraSummary"][];
+                };
+            };
+        };
+    };
+    get_teams_api_v1_pronosticos_teams_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PronosticoTeamsResponse"];
+                };
+            };
+        };
+    };
+    get_team_logo_api_v1_pronosticos_logos__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown team or missing logo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_pronostico_api_v1_pronosticos_render_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PronosticoRenderRequest"];
+            };
+        };
+        responses: {
+            /** @description PNG matchup image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Unknown team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing normalized logo */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Same team or unknown format */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

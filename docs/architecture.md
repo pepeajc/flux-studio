@@ -1,7 +1,7 @@
 # Arquitectura (estado actual)
 
 > Describe lo **construido**. La arquitectura objetivo está en `FLUX_STUDIO_PLAN.md` §3–§6.
-> Última revisión: 2026-12-07 (TrainingRun de la Fase 6).
+> Última revisión: 2026-12-13 (B-37: pronósticos NBA).
 
 ## Vista general
 
@@ -47,6 +47,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
 | Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,qwen_angles,cloudflare,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `QwenAnglesProvider` (cambio de ángulo, ADR 0013; preferencia `angles`), `CloudflareProvider` (FAST en la nube, B-32/ADR 0015; preferencia `cloud`), `ProviderRegistry.resolve()` (política Auto; la nube solo explícita), `resolve_for_lora()` (ADR 0011) y `resolve_angles()` |
 | LoRA en el editor | `app/services/loras.py` | Listar adaptadores y resolver uno: base y revisión exactas → motor compatible + `LoraSpec` (ruta del servidor e intensidad) |
+| Pronósticos | `app/services/pronosticos/` | Catálogo de 30 equipos (nombre, abreviatura y colores editables) y renderizador determinista con Pillow: diagonal con los colores, logos normalizados con contorno y marco. Los PNG viven fuera de Git en `storage/pronostico_logos/` |
 | Frontend compilado | `app/frontend.py` | Solo con `FLUX_STUDIO_SERVE_FRONTEND` (`make start`, ADR 0012): sirve `frontend/dist` en el mismo origen que la API, con vuelta a `index.html` para las rutas del cliente; `/api/*` desconocido sigue siendo 404 JSON |
 | Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`). Mientras haya trabajos en cola o en marcha, mantiene el Mac despierto con `SleepGuard` (`services/system/sleep_guard.py`: `caffeinate -i -w <pid>`, B-22) y no lo suelta hasta 2 min después de vaciarse la cola, para cubrir el hueco entre trabajos encadenados (B-25) |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial; guarda el original y fija el tamaño de la copia de trabajo (`max_input_side`, ADR 0014) |
@@ -86,6 +87,9 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | POST | `/trainings/{id}/resume` | 202 `TrainingResponse` | Run nuevo con la misma receta desde el último checkpoint; 409 si el run sigue en marcha; 422 sin checkpoint |
 | DELETE | `/trainings/{id}` | `DeletionResult` | Borra el run con su adaptador, config y checkpoints; 409 si sigue en marcha |
 | GET | `/loras` | `LoraSummary[]` | Adaptadores aplicables, más recientes primero: dataset, base, rango, licencia y el único motor compatible (`engine_id`, `engine_installed`) |
+| GET | `/pronosticos/teams` | `PronosticoTeamsResponse` | Equipos (con `has_logo`) y formatos disponibles con su tamaño en píxeles (B-37) |
+| GET | `/pronosticos/logos/{slug}` | binario | PNG normalizado del equipo, para los selectores; 404 si no existe o falta el archivo. Nunca recibe rutas |
+| POST | `/pronosticos/render` | PNG | `{left, right, aspect, split, left_color?, right_color?}` con `aspect` `16:9` (1920×1080), `1:1` (1080×1080) o `3:5` (1080×1800), `split` `diagonal`/`zigzag`/`wave` y colores `#RRGGBB` opcionales (sin ellos se ajusta el contraste). Sin persistencia: el PNG vuelve en la respuesta con `Content-Disposition`; 404 equipo desconocido, 409 `not_installed` sin logo, 422 mismo equipo, formato/corte inválido o color mal formado |
 
 OpenAPI en `http://127.0.0.1:8000/docs`.
 
@@ -251,12 +255,12 @@ ejecutar FAST en Cloudflare Workers AI. No usa `ResidentSlot` ni mflux:
 | Capa | Archivos | Responsabilidad |
 |---|---|---|
 | Shell | `App.vue`, `components/layout/` | Riel (resaltado también en las subpáginas), barra superior con `EngineStatus` y sondeo de `/health` |
-| Rutas | `router/index.ts` | `/editor` (`fullBleed`), `/history`, `/history/:id`, `/models`, `/settings` |
+| Rutas | `router/index.ts` | `/editor` (`fullBleed`), `/history`, `/history/:id`, `/pronosticos` (`fullBleed`), `/models`, `/settings` |
 | Editor | `modules/editor/` | `ImageStage`, `BeforeAfter`, `EditorSidebar`, `JobStatusBar` y lógica pura (`imageInput`, `engineResolution`, `workingSize`, `parameters`, `labels`) |
 | Historial | `modules/history/`, `views/History*View.vue` | Hoja de contactos con miniaturas y detalle con comparador, datos y descarga |
 | Motor | `services/generation/` | `GenerationEngine` + `EngineError{kind}`; `apiEngine`: subida, SSE (`job`), cancelación confirmada y reconexión tolerante (se rinde tras 3 errores seguidos) |
-| Estado | `stores/{system,models,editor,history,datasets,trainings,loras}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados |
-| API | `services/api.ts`, `types/api.ts` | Único acceso a la red; `ApiError{kind, status, serverKind}`; `assetUrl(id, download?)` y `jobEventsUrl(id)` |
+| Estado | `stores/{system,models,editor,history,datasets,trainings,loras,pronosticos}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados; `pronosticos` guarda la selección y el object URL del PNG |
+| API | `services/api.ts`, `types/api.ts` | Único acceso a la red; `ApiError{kind, status, serverKind}`; `assetUrl(id, download?)`, `jobEventsUrl(id)` y `pronosticoLogoUrl(slug)` |
 ### Pantallas
 
 | Ruta | Contenido | Datos |
@@ -264,6 +268,7 @@ ejecutar FAST en Cloudflare Workers AI. No usa `ResidentSlot` ni mflux:
 | Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga). El motor va primero y decide lo que sigue (ángulo, o instrucción y LoRA). El adaptador LoRA vive en «Ajustes avanzados» y solo aparece si hay adaptadores: adaptador (o ninguno) e intensidad 0–2; con uno elegido, el motor queda fijado al compatible (`resolveLoraEngine`), los botones de motor se sustituyen por una línea con «Quitar LoRA» y los parámetros parten de los valores por defecto de ese motor. Selector «Tamaño de trabajo» (Automático o 512–4096 px; ADR 0014). `loadFromGeneration` abre en el editor una edición del historial (B-13). La opción «Nube» avisa de que la imagen sale del equipo y de la cuota (ADR 0015) | `GenerationEngine` → API; `/models` para resolver el motor; `/loras` al abrir el editor |
 | Historial | Miniaturas (el resultado o el original atenuado), instrucción, fecha, estado (Completada, Falló, Interrumpida, Cancelada, En curso) y si es simulado; borrar una a una (confirmación en dos pasos sobre la tarjeta) y «Borrar todas» | `/history` (se recarga en cada visita; el borrado quita la tarjeta sin recargar) |
 | Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga. «Seguir editando el resultado» (el resultado pasa a ser la entrada; tras un ángulo, motor Fast) y «Repetir con otros ajustes» (el original con su instrucción, motor, ángulo, LoRA si sigue existiendo y parámetros; la semilla vuelve a aleatoria) | `/history/{id}`; `/assets/{id}` para descargar la imagen y pasarla al editor |
+| Pronósticos | Vista previa grande del enfrentamiento, dos selectores con logo, «Intercambiar lados», formato (16:9, 1:1, 3:5) y «Descargar PNG». La imagen se regenera al cambiar la selección (solo la última petición gana); los equipos sin logo no aparecen | `/pronosticos/teams`, `/pronosticos/render` (blob) y `/pronosticos/logos/{slug}` |
 | Modelos / Ajustes | Sin cambios desde la Fase 1 | `/models`, `/system/resources`, `/health` |
 
 ## Contratos FE ↔ BE

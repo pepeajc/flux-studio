@@ -1440,6 +1440,132 @@
           }
         }
       }
+    },
+    "/api/v1/pronosticos/teams": {
+      "get": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Get Teams",
+        "description": "Teams and available formats; `has_logo` tells which ones can be rendered.",
+        "operationId": "get_teams_api_v1_pronosticos_teams_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PronosticoTeamsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pronosticos/logos/{slug}": {
+      "get": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Get Team Logo",
+        "description": "Normalized logo, for the team pickers. The client never passes a path.",
+        "operationId": "get_team_logo_api_v1_pronosticos_logos__slug__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown team or missing logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pronosticos/render": {
+      "post": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Render Pronostico",
+        "description": "Renders one matchup on demand. Nothing is persisted: the client keeps the bytes.",
+        "operationId": "render_pronostico_api_v1_pronosticos_render_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PronosticoRenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "PNG matchup image",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "Unknown team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Missing normalized logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Same team or unknown format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2820,6 +2946,200 @@
         ],
         "title": "PlatformInfo",
         "description": "`PlatformInfo` contract (ADR 0008: types generated from the OpenAPI schema)."
+      },
+      "PronosticoAspectInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "1:1",
+              "3:5"
+            ],
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "width",
+          "height"
+        ],
+        "title": "PronosticoAspectInfo",
+        "description": "One output format with the pixel size it produces."
+      },
+      "PronosticoRenderRequest": {
+        "properties": {
+          "left": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Left"
+          },
+          "right": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Right"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "1:1",
+              "3:5"
+            ],
+            "title": "Aspect",
+            "default": "16:9"
+          },
+          "split": {
+            "type": "string",
+            "enum": [
+              "diagonal",
+              "zigzag",
+              "wave"
+            ],
+            "title": "Split",
+            "default": "diagonal"
+          },
+          "left_color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Color"
+          },
+          "right_color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "right"
+        ],
+        "title": "PronosticoRenderRequest"
+      },
+      "PronosticoSplitInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "diagonal",
+              "zigzag",
+              "wave"
+            ],
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "PronosticoSplitInfo",
+        "description": "One way of meeting the two colour fields (diagonal, zigzag, wave)."
+      },
+      "PronosticoTeam": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "abbr": {
+            "type": "string",
+            "title": "Abbr"
+          },
+          "bg": {
+            "type": "string",
+            "title": "Bg"
+          },
+          "alt": {
+            "type": "string",
+            "title": "Alt"
+          },
+          "has_logo": {
+            "type": "boolean",
+            "title": "Has Logo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "abbr",
+          "bg",
+          "alt",
+          "has_logo"
+        ],
+        "title": "PronosticoTeam"
+      },
+      "PronosticoTeamsResponse": {
+        "properties": {
+          "aspects": {
+            "items": {
+              "$ref": "#/components/schemas/PronosticoAspectInfo"
+            },
+            "type": "array",
+            "title": "Aspects"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/PronosticoSplitInfo"
+            },
+            "type": "array",
+            "title": "Splits"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/PronosticoTeam"
+            },
+            "type": "array",
+            "title": "Teams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "aspects",
+          "splits",
+          "teams"
+        ],
+        "title": "PronosticoTeamsResponse"
       },
       "RuntimeStatus": {
         "type": "string",

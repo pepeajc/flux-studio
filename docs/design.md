@@ -59,6 +59,15 @@ Layout del plan (§8): lienzo en el centro, controles a la derecha (20 rem) y es
 - Debajo: la instrucción (2 líneas como máximo), la fecha, el estado (Completada, Falló, Interrumpida, Cancelada, En curso) y «Simulado» cuando lo es.
 - **Detalle:** el comparador a la izquierda (mismo componente que en el editor) y el panel de datos a la derecha; por debajo de 960 px se apilan. La descarga va al final de los datos.
 
+## Pronósticos
+
+- Vista previa a la izquierda ocupando el alto disponible y controles a la derecha (19 rem); por debajo de 960 px se apilan.
+- Los colores de los equipos son el **contenido**, no el cromo: la interfaz sigue siendo gris y el único `primary` es «Descargar PNG».
+- Selectores de formato (16:9, 1:1, 3:5) y de corte (Diagonal, Rayo, Onda); dos selectores de color nativos para el fondo, con «Restablecer colores».
+- Los selectores muestran el logo del equipo seleccionado; los equipos sin logo no aparecen.
+- La vista previa se escala para encajar en el panel en los tres formatos (el 3:5 vertical también); no se muestra al tamaño de exportación.
+- Sin progreso inventado: mientras se compone, la imagen anterior queda atenuada con un indicador discreto en el pie.
+
 ## Textos
 
 - Español, en minúsculas salvo la primera letra, voz activa y sin relleno. Los botones dicen lo que hacen: «Comprobar ahora», «Reintentar».

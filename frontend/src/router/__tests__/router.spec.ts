@@ -17,6 +17,7 @@ describe('router', () => {
   it.each([
     ['/editor', 'Editor'],
     ['/history', 'Historial'],
+    ['/pronosticos', 'Pronósticos'],
     ['/lora/datasets', 'Datasets'],
     ['/lora/trainings', 'Entrenamientos'],
     ['/models', 'Modelos'],

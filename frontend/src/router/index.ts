@@ -30,6 +30,13 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/HistoryDetailView.vue'),
   },
   {
+    // NBA matchup images: two teams, a format and a direct download.
+    path: '/pronosticos',
+    name: 'pronosticos',
+    meta: { title: 'Pronósticos', fullBleed: true },
+    component: () => import('@/views/PronosticosView.vue'),
+  },
+  {
     // The LoRA Studio: datasets to train on and the training runs themselves.
     path: '/lora',
     redirect: '/lora/trainings',

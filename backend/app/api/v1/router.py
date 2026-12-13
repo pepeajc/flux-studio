@@ -10,6 +10,7 @@ from app.api.v1 import (
     loras,
     maintenance,
     models,
+    pronosticos,
     system,
     trainings,
 )
@@ -26,3 +27,4 @@ api_router.include_router(maintenance.router)
 api_router.include_router(datasets.router)
 api_router.include_router(trainings.router)
 api_router.include_router(loras.router)
+api_router.include_router(pronosticos.router)

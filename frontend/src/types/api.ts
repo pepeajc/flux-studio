@@ -126,3 +126,26 @@ export type GenerationLora = Schemas['GenerationLora']
 
 /** Predefined camera angle of the angle engine (`CameraAngle` in backend/app/schemas/jobs.py). */
 export type CameraAngle = NonNullable<GenerationResponse['angle']>
+
+// ---- Pronósticos: NBA matchup images — `backend/app/schemas/pronosticos.py`.
+
+/** `PronosticoTeam` in `backend/app/schemas/pronosticos.py`. */
+export type PronosticoTeam = Schemas['PronosticoTeam']
+
+/** `GET /api/v1/pronosticos/teams` — `PronosticoTeamsResponse`. */
+export type PronosticoTeamsResponse = Schemas['PronosticoTeamsResponse']
+
+/** One output format with the pixel size it produces (`PronosticoAspectInfo`). */
+export type PronosticoAspectInfo = Schemas['PronosticoAspectInfo']
+
+/** One way of meeting the two colour fields (`PronosticoSplitInfo`). */
+export type PronosticoSplitInfo = Schemas['PronosticoSplitInfo']
+
+/** Body of `POST /api/v1/pronosticos/render`. */
+export type PronosticoRenderPayload = Schemas['PronosticoRenderRequest']
+
+/** Output format id the backend publishes; do not hard-code the list in the UI. */
+export type PronosticoAspect = PronosticoRenderPayload['aspect']
+
+/** Split style id the backend publishes (`diagonal`, `zigzag`, `wave`). */
+export type PronosticoSplit = NonNullable<PronosticoRenderPayload['split']>

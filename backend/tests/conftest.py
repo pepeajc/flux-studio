@@ -13,6 +13,8 @@ def make_settings(storage_dir: Path, **overrides: object) -> Settings:
     values: dict[str, object] = {
         "environment": "test",
         "storage_dir": storage_dir,
+        # Matchup logos live outside Git; tests use their own empty folder.
+        "pronostico_logos_dir": storage_dir.parent / "pronostico_logos",
         "enable_mock_provider": True,
         "mock_delay_scale": 0.0,
         # Tests never touch the real engines: no ml imports, no weight checks.
