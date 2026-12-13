@@ -1,18 +1,24 @@
+import base64
+import io
 import json
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.core.config import Settings
 from app.db.database import Database
 from app.db.repositories import save_job
 from app.domain.jobs import Job, JobStatus
 from app.main import create_app
+from app.services.inference.cloudflare import CloudflareProvider
 from tests.conftest import make_settings
 from tests.images import image_bytes
 
@@ -27,15 +33,19 @@ def post_edit(
     filename: str = "foto.png",
     parameters: dict[str, Any] | None = None,
     model_preference: str = "auto",
+    max_input_side: int | None = None,
 ) -> Any:
+    data: dict[str, str] = {
+        "prompt": prompt,
+        "model_preference": model_preference,
+        "parameters": json.dumps(parameters or {"seed": 42, "steps": 4, "guidance": 3.5}),
+    }
+    if max_input_side is not None:
+        data["max_input_side"] = str(max_input_side)
     return client.post(
         "/api/v1/generations",
         files={"image": (filename, image or image_bytes("PNG"), "image/png")},
-        data={
-            "prompt": prompt,
-            "model_preference": model_preference,
-            "parameters": json.dumps(parameters or {"seed": 42, "steps": 4, "guidance": 3.5}),
-        },
+        data=data,
     )
 
 
@@ -126,6 +136,62 @@ def test_random_seed_is_reported(client: TestClient) -> None:
     detail = client.get(f"/api/v1/history/{created['id']}").json()
     assert isinstance(detail["seed_used"], int)
     assert detail["parameters"]["seed"] is None
+
+
+def test_cloud_preference_without_credentials_is_refused(client: TestClient) -> None:
+    response = post_edit(client, model_preference="cloud")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["kind"] == "not_installed"
+
+
+def test_cloud_edit_runs_through_the_api_without_steps(tmp_path: Path) -> None:
+    settings = make_settings(
+        tmp_path / "storage",
+        cloudflare_provider_enabled=True,
+        cloudflare_account_id="acc",
+        cloudflare_api_token="tok",
+    )
+    buffer = io.BytesIO()
+    Image.new("RGB", (1024, 512), (20, 40, 60)).save(buffer, format="JPEG")
+    payload = {"success": True, "result": {"image": base64.b64encode(buffer.getvalue()).decode()}}
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
+    with TestClient(create_app(settings)) as client:
+        app = cast(FastAPI, client.app)
+        app.state.providers.cloudflare = CloudflareProvider(settings, transport=transport)
+        created = post_edit(
+            client,
+            image=image_bytes("PNG", (1024, 512)),
+            model_preference="cloud",
+            parameters={"seed": 7, "steps": 4, "guidance": 1.0},
+        ).json()
+        job = wait_for_job(client, created["job"]["id"])
+        detail = client.get(f"/api/v1/history/{created['id']}").json()
+
+    assert job["status"] == "completed"
+    assert job["step"] is None and job["total_steps"] is None
+    assert detail["engine"]["id"] == "flux2-klein-4b-cloudflare"
+    assert (detail["output"]["width"], detail["output"]["height"]) == (1024, 512)
+
+
+def test_working_size_downscales_the_engine_input_and_keeps_the_original(
+    client: TestClient,
+) -> None:
+    created = post_edit(client, image=image_bytes("PNG", (1600, 800)), max_input_side=400).json()
+    wait_for_job(client, created["job"]["id"])
+
+    detail = client.get(f"/api/v1/history/{created['id']}").json()
+    # The stored input is the original upload; the mock copies the working copy's size.
+    assert (detail["input"]["width"], detail["input"]["height"]) == (1600, 800)
+    assert (detail["output"]["width"], detail["output"]["height"]) == (400, 200)
+
+
+def test_working_size_is_validated_against_the_hard_cap(client: TestClient) -> None:
+    response = post_edit(client, max_input_side=10_000)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["kind"] == "invalid_input"
+    assert "tamaño de trabajo" in response.json()["error"]["message"]
 
 
 # --------------------------------------------------------------- history
@@ -320,7 +386,10 @@ def test_unknown_job_is_404(client: TestClient) -> None:
 
 
 def stored_files(settings: Settings) -> list[Path]:
-    return [p for p in settings.storage_dir.rglob("*") if p.is_file() and p.suffix != ".db"]
+    """Asset files only: the SQLite database and its WAL/SHM sidecars do not count."""
+    return [
+        p for p in settings.storage_dir.rglob("*") if p.is_file() and "flux_studio.db" not in p.name
+    ]
 
 
 def test_delete_generation_removes_rows_and_files(client: TestClient, settings: Settings) -> None:

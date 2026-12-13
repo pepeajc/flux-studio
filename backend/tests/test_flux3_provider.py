@@ -91,7 +91,9 @@ def test_resident_model_drops_prompt_embeddings_after_each_edit(
     assert FakeFlux3KleinEdit.instances[0].prompt_cache == {}
 
 
-def test_wrong_step_count_is_invalid_input(tmp_path: Path) -> None:
+def test_wrong_step_count_is_invalid_input(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The ml group is optional: these tests use fake weights, not a real mflux install.
+    monkeypatch.setattr("app.services.inference.mflux_engine.ml_available", lambda: True)
     provider = Flux3KleinProvider(_settings(tmp_path))
 
     with pytest.raises(ProviderError) as error:

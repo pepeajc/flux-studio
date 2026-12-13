@@ -286,6 +286,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pillow" },
     { name = "psutil" },
     { name = "pydantic-settings" },
@@ -309,6 +310,7 @@ ml = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.165,<0.166" },
+    { name = "httpx", specifier = ">=0.29,<0.30" },
     { name = "pillow", specifier = ">=13,<14" },
     { name = "psutil", specifier = ">=7.2,<8" },
     { name = "pydantic-settings", specifier = ">=2.16,<3" },

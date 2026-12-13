@@ -26,7 +26,7 @@ describe('checkFile', () => {
     const error = checkFile(file('image/png', MAX_FILE_BYTES + 1))
 
     expect(error?.kind).toBe('size')
-    expect(error?.message).toContain('20 MB')
+    expect(error?.message).toContain(`${MAX_FILE_BYTES / 1024 ** 2} MB`)
   })
 })
 
@@ -37,7 +37,7 @@ describe('checkDimensions', () => {
   })
 
   it('rejects a side over the maximum', () => {
-    expect(checkDimensions(MAX_SIDE_PX + 1, 100)?.message).toContain('4097 × 100 px')
+    expect(checkDimensions(MAX_SIDE_PX + 1, 100)?.message).toContain(`${MAX_SIDE_PX + 1} × 100 px`)
   })
 
   it('rejects tiny images', () => {
@@ -71,7 +71,10 @@ describe('loadImage', () => {
   })
 
   it('applies the dimension limits after decoding', async () => {
-    const result = await loadImage(file('image/png'), async () => ({ width: 8000, height: 6000 }))
+    const result = await loadImage(file('image/png'), async () => ({
+      width: MAX_SIDE_PX + 1,
+      height: 6000,
+    }))
 
     expect(result).toMatchObject({ ok: false, error: { kind: 'dimensions' } })
   })

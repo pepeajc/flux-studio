@@ -48,6 +48,15 @@ async def post_generation(
     manager: JobManagerDep,
     model_preference: Annotated[ModelPreference, Form()] = "auto",
     parameters: Annotated[str, Form(description="JSON: {seed, steps, guidance}")] = "{}",
+    max_input_side: Annotated[
+        int | None,
+        Form(
+            description=(
+                "Longest side of the working copy in px. The stored original is kept and the "
+                "copy is never upscaled."
+            )
+        ),
+    ] = None,
     lora: Annotated[
         str | None,
         Form(description="JSON: {adapter_id, scale}. The adapter's base picks the engine."),
@@ -80,6 +89,7 @@ async def post_generation(
             parameters=parsed,
             lora=parsed_lora,
             angle=angle,
+            max_input_side=max_input_side,
         ),
         settings=settings,
         db=db,

@@ -34,6 +34,12 @@ DISTILLED_MARKER = "flux-2-klein-4b.safetensors"
 BASE_MARKER = "flux-2-klein-base-4b.safetensors"
 
 
+@pytest.fixture(autouse=True)
+def assume_ml_group(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The installation check needs the optional `ml` group; these tests use fake weights."""
+    monkeypatch.setattr("app.services.training.ml_available", lambda: True)
+
+
 @contextmanager
 def make_client(tmp_path: Path) -> Iterator[tuple[TestClient, Path]]:
     """App with both trainable bases installed (fake weights) and an isolated storage.

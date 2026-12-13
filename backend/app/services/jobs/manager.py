@@ -43,6 +43,14 @@ class _Reporter:
     async def loading_model(self) -> None:
         await self.manager._transition(self.job, JobStatus.LOADING_MODEL)
 
+    async def running(self) -> None:
+        """No per-step progress (cloud): RUNNING with `step`/`total_steps` left empty."""
+        first = self.job.status is not JobStatus.RUNNING
+        self.job.status = JobStatus.RUNNING
+        if first:
+            await asyncio.to_thread(save_job, self.manager.db, self.job)
+        self.manager._publish(self.job)
+
     async def saving(self) -> None:
         await self.manager._transition(self.job, JobStatus.SAVING)
 

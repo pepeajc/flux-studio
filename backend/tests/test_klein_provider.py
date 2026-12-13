@@ -131,7 +131,9 @@ def test_missing_engine_is_not_installed(tmp_path: Any) -> None:
     assert error.value.kind is ErrorKind.NOT_INSTALLED
 
 
-def test_wrong_step_count_is_invalid_input(tmp_path: Any) -> None:
+def test_wrong_step_count_is_invalid_input(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The ml group is optional: these tests use fake weights, not a real mflux install.
+    monkeypatch.setattr("app.services.inference.mflux_engine.ml_available", lambda: True)
     provider = KleinProvider(_klein_settings(tmp_path))
 
     with pytest.raises(ProviderError) as error:

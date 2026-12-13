@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi>=0.165,<0.166",
+    "httpx>=0.29,<0.30",
     "pillow>=13,<14",
     "psutil>=7.2,<8",
     "pydantic-settings>=2.16,<3",

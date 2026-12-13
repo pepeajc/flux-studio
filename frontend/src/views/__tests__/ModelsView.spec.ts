@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import ModelsView from '../ModelsView.vue'
-import { modelFixture } from '@/__tests__/fixtures'
+import { cloudFixture, modelFixture } from '@/__tests__/fixtures'
 import { api, ApiError } from '@/services/api'
 import { useModelsStore } from '@/stores/models'
 
@@ -68,6 +68,18 @@ describe('ModelsView', () => {
     vi.spyOn(api, 'getModels').mockResolvedValue({ simulated_engine_available: false, models: [] })
 
     expect((await mountAfterLoad()).text()).toContain('No hay modelos registrados')
+  })
+
+  it('marks the cloud model and does not ask for local memory', async () => {
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [cloudFixture()],
+    })
+
+    const text = (await mountAfterLoad()).text()
+
+    expect(text).toContain('Nube')
+    expect(text).toContain('No aplica: se ejecuta en la nube')
   })
 
   it('shows the error and retries', async () => {

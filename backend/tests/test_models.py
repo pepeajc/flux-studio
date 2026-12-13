@@ -23,11 +23,24 @@ def test_list_models_returns_registry_with_runtime(client: TestClient) -> None:
     assert [m["id"] for m in models] == [
         "flux3-image-klein",
         "flux2-klein-4b",
+        "flux2-klein-4b-cloudflare",
         "flux2-klein-base-4b",
         "qwen-image-edit-2511-angles",
     ]
     assert {m["profile"] for m in models} == {"quality", "fast", "training", "angles"}
     assert all(m["runtime"]["status"] == "not_installed" for m in models)
+
+
+def test_cloud_model_is_marked_as_remote(client: TestClient) -> None:
+    models = client.get("/api/v1/models").json()["models"]
+    cloud = next(m for m in models if m["id"] == "flux2-klein-4b-cloudflare")
+
+    assert cloud["cloud"] is True
+    assert cloud["profile"] == "fast"
+    assert cloud["license"] == "BFL Terms of Service"
+    assert cloud["runtime"]["status"] == "not_installed"
+    assert cloud["runtime"]["detail"] is not None
+    assert "Cloudflare" in cloud["runtime"]["detail"]
 
 
 def test_klein_definition_is_verified(client: TestClient) -> None:

@@ -6,6 +6,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.domain.jobs import ErrorKind
 from app.services.inference.base import EditProvider
+from app.services.inference.cloudflare import CloudflareProvider
 from app.services.inference.flux3 import Flux3KleinProvider
 from app.services.inference.klein import KleinProvider
 from app.services.inference.klein_base import KleinBaseProvider
@@ -48,6 +49,7 @@ class ProviderRegistry:
         self.flux3 = Flux3KleinProvider(settings, self._slot)
         self.klein_base = KleinBaseProvider(settings, self._slot)
         self.qwen_angles = QwenAnglesProvider(settings, self._slot)
+        self.cloudflare = CloudflareProvider(settings)
         self._memory_probe = memory_probe
 
     @property
@@ -57,13 +59,25 @@ class ProviderRegistry:
     @property
     def installed_model_ids(self) -> frozenset[str]:
         """Model ids this registry could run right now (for GET /models runtime status)."""
-        return frozenset(p.id for p in self._real if p.is_installed)
+        return frozenset(p.id for p in self._all if p.is_installed)
 
     @property
     def _real(self) -> tuple[MfluxEditProvider, ...]:
         return (self.flux3, self.klein, self.klein_base, self.qwen_angles)
 
+    @property
+    def _all(self) -> tuple[MfluxEditProvider | CloudflareProvider, ...]:
+        return (*self._real, self.cloudflare)
+
     def resolve(self, model_preference: str) -> EditProvider:
+        if model_preference == "cloud":
+            if self.cloudflare.is_installed:
+                return self.cloudflare
+            raise AppError(
+                ErrorKind.NOT_INSTALLED,
+                "El motor en la nube no está configurado: faltan las credenciales de Cloudflare.",
+                status_code=409,
+            )
         if model_preference == "quality":
             if self.flux3.is_installed:
                 return self.flux3
@@ -130,7 +144,7 @@ class ProviderRegistry:
         """Frees provider state on shutdown (the mock's release is a no-op)."""
         if self.mock is not None:
             await self.mock.release()
-        for provider in self._real:
+        for provider in self._all:
             await provider.release()
         self._slot.shutdown()
 
@@ -141,7 +155,7 @@ class ProviderRegistry:
         """
         if self.mock is not None:
             await self.mock.release()
-        for provider in self._real:
+        for provider in self._all:
             await provider.release()
 
 

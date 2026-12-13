@@ -36,6 +36,10 @@ class ErrorKind(StrEnum):
     NOT_INSTALLED = "not_installed"
     OUT_OF_MEMORY = "out_of_memory"
     LICENSE = "license"
+    # Cloud provider: missing/invalid credentials, its quota, or a content-filter rejection.
+    AUTH = "auth"
+    QUOTA = "quota"
+    CONTENT = "content"
     INVALID_INPUT = "invalid_input"
     INFERENCE = "inference"
     CANCELLED = "cancelled"

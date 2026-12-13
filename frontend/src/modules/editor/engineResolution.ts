@@ -1,10 +1,17 @@
 import type { LoraSummary, ModelInfo, ModelProfile } from '@/types/api'
 
 /** What the user asks for. `auto` is resolved by policy, never silently (plan §2).
- *  `angles` is the camera-angle engine (ADR 0013): only explicit, never reached by Auto. */
-export type ModelPreference = 'auto' | 'quality' | 'fast' | 'angles'
+ *  `angles` is the camera-angle engine (ADR 0013): only explicit, never reached by Auto.
+ *  `cloud` is the opt-in remote engine (ADR 0015): only explicit, never reached by Auto. */
+export type ModelPreference = 'auto' | 'quality' | 'fast' | 'angles' | 'cloud'
 
-export const MODEL_PREFERENCES: readonly ModelPreference[] = ['auto', 'quality', 'fast', 'angles']
+export const MODEL_PREFERENCES: readonly ModelPreference[] = [
+  'auto',
+  'quality',
+  'fast',
+  'angles',
+  'cloud',
+]
 
 /** Auto tries QUALITY first because the product prioritizes quality, then FAST. */
 const AUTO_ORDER: readonly ModelProfile[] = ['quality', 'fast']
@@ -23,7 +30,8 @@ function isUsable(model: ModelInfo): boolean {
 }
 
 function byProfile(models: readonly ModelInfo[], profile: ModelProfile): ModelInfo | undefined {
-  return models.find((m) => m.profile === profile)
+  // Cloud models are FAST too, but they are only reached through the explicit `cloud` choice.
+  return models.find((m) => m.profile === profile && !m.cloud)
 }
 
 /**
@@ -36,13 +44,21 @@ export function resolveEngine(
   simulatedAvailable = false,
 ): EngineResolution {
   const { model, reason } = resolveModel(preference, models)
-  return { model, reason, simulated: model === null && simulatedAvailable }
+  // An explicit cloud choice never silently falls back to the local simulator.
+  const simulated = model === null && simulatedAvailable && preference !== 'cloud'
+  return { model, reason, simulated }
 }
 
 function resolveModel(
   preference: ModelPreference,
   models: readonly ModelInfo[],
 ): Omit<EngineResolution, 'simulated'> {
+  if (preference === 'cloud') {
+    const model = models.find((m) => m.cloud)
+    if (!model) return { model: null, reason: 'No hay ningún motor en la nube registrado.' }
+    if (!isUsable(model)) return { model: null, reason: `${model.name} no está configurado.` }
+    return { model, reason: `Se usará ${model.name}: la imagen se procesa en la nube.` }
+  }
   if (preference !== 'auto') {
     const model = byProfile(models, preference)
     if (!model) return { model: null, reason: 'No hay ningún modelo registrado para este perfil.' }

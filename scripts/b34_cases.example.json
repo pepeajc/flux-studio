@@ -1,0 +1,17 @@
+[
+  {
+    "id": "retrato",
+    "image": "~/fotos/retrato.jpg",
+    "prompt": "Change her t-shirt into a yellow raincoat. Keep her face, hairstyle and expression exactly the same."
+  },
+  {
+    "id": "texto",
+    "image": "~/fotos/cartel.jpg",
+    "prompt": "Add a large wooden street sign in the foreground that clearly reads 'FLUX STUDIO' in big white painted letters. Keep everything else in the scene exactly the same."
+  },
+  {
+    "id": "producto",
+    "image": "~/fotos/producto.jpg",
+    "prompt": "Place the product on a white marble table with soft studio lighting. Keep its shape, label and colours exactly the same."
+  }
+]

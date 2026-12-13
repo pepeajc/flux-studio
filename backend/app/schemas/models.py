@@ -91,6 +91,10 @@ class ModelInfo(BaseModel):
     engine_spec: EngineSpecInfo | None = Field(
         description="Parameters and limits this engine accepts (B-02); null = provisional UI."
     )
+    cloud: bool = Field(
+        default=False,
+        description="Runs on a remote provider: choosing it sends the image off the machine.",
+    )
     runtime: ModelRuntimeInfo
 
     @classmethod
@@ -112,6 +116,7 @@ class ModelInfo(BaseModel):
                 if definition.engine_spec
                 else None
             ),
+            cloud=definition.cloud,
             runtime=ModelRuntimeInfo(status=runtime.status, detail=runtime.detail),
         )
 

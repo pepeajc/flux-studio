@@ -50,6 +50,7 @@ class NewGeneration:
     parameters: GenerationParametersSchema
     lora: GenerationLora | None = None
     angle: str | None = None
+    max_input_side: int | None = None
 
 
 def validate_prompt(prompt: str) -> str:
@@ -100,6 +101,14 @@ async def create_generation(
     if len(request.image) > settings.max_upload_bytes:
         limit_mb = settings.max_upload_bytes // 1024**2
         raise InvalidInputError(f"La imagen supera el máximo de {limit_mb} MB.", status_code=413)
+    max_input_side = request.max_input_side
+    if max_input_side is not None and not (
+        settings.min_image_side <= max_input_side <= settings.max_working_side
+    ):
+        raise InvalidInputError(
+            f"El tamaño de trabajo debe estar entre {settings.min_image_side} y "
+            f"{settings.max_working_side} px."
+        )
     # Resolve before storing anything, so a missing engine leaves no orphan files.
     provider, lora = await _resolve_engine(request, db=db, files=files, providers=providers)
 
@@ -128,7 +137,10 @@ async def create_generation(
     assets = await asyncio.to_thread(get_assets, db, [input_id, thumb_id])
     # Snapshot before submitting: from then on the worker mutates `job` and `generation`.
     response = GenerationResponse.from_domain(generation, job, assets)
-    await manager.submit(job, GenerationWork(db, files, generation, provider, lora))
+    await manager.submit(
+        job,
+        GenerationWork(db, files, generation, provider, lora, max_input_side=max_input_side),
+    )
     return response
 
 
@@ -144,6 +156,8 @@ async def _resolve_engine(
         if request.angle is None:
             raise InvalidInputError("Elige un ángulo de cámara.")
         return providers.resolve_angles(), None
+    if request.model_preference == "cloud" and request.lora is not None:
+        raise ConflictError("El motor en la nube no admite adaptadores LoRA.")
     if request.angle is not None:
         raise InvalidInputError("El ángulo de cámara solo se usa con el motor de ángulos.")
     if request.lora is None:

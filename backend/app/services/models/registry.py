@@ -34,6 +34,19 @@ KLEIN_ENGINE_SPEC = EngineSpec(
     ),
 )
 
+CLOUDFLARE_KLEIN_ENGINE_SPEC = EngineSpec(
+    # Cloudflare does not publish a prompt-token cap; the editor still limits the instruction.
+    max_prompt_tokens=None,
+    # 1920x1920 is the host's output limit (changelog 2026-01-15).
+    max_megapixels=(1920 * 1920) / 1_000_000,
+    dimension_multiple=16,
+    parameters=(
+        # Same distilled checkpoint as FAST: 4 fixed steps at guidance 1.0.
+        ParameterSpec(key="steps", min=4, max=4, default=4, step=1, adjustable=False),
+        ParameterSpec(key="guidance", min=1.0, max=1.0, default=1.0, step=1.0, adjustable=False),
+    ),
+)
+
 FLUX3_ENGINE_SPEC = EngineSpec(
     # mflux encodes up to 4096 tokens (no official limit published).
     max_prompt_tokens=4096,
@@ -113,6 +126,29 @@ MODEL_DEFINITIONS: tuple[ModelDefinition, ...] = (
         engine_spec=KLEIN_ENGINE_SPEC,
     ),
     ModelDefinition(
+        id="flux2-klein-4b-cloudflare",
+        name="FLUX.2 Klein 4B (nube)",
+        family="flux2",
+        profile=ModelProfile.FAST,
+        variant="destilado (4 pasos, guidance 1.0) · Cloudflare Workers AI",
+        source="@cf/black-forest-labs/flux-2-klein-4b (Cloudflare Workers AI)",
+        license="BFL Terms of Service",
+        # It runs on Cloudflare, not in this machine's memory.
+        estimated_memory_bytes=None,
+        target_capabilities=(Capability.IMAGE_EDIT,),
+        verification=Verification.VERIFIED,
+        notes=(
+            "Mismo modelo que FAST, ejecutado en Cloudflare Workers AI; solo se elige a mano "
+            "(`cloud`), nunca Auto. Referencias de menos de 512 px (el provider reduce la copia "
+            "de trabajo) y salida de 256 a 1920 px con 4 pasos fijos. Cuota gratuita de 10.000 "
+            "neuronas/día; las imágenes salen del equipo (Cloudflare declara zero data retention). "
+            "No admite LoRA ni el motor de ángulos. Requiere FLUX_STUDIO_CLOUDFLARE_* "
+            "(docs/development.md). Verificado con una llamada real el 2026-12-12."
+        ),
+        engine_spec=CLOUDFLARE_KLEIN_ENGINE_SPEC,
+        cloud=True,
+    ),
+    ModelDefinition(
         id="flux2-klein-base-4b",
         name="FLUX.2 Klein Base 4B",
         family="flux2",
@@ -172,6 +208,12 @@ def get_model_runtime(
     model_id: str, installed_model_ids: frozenset[str] = frozenset()
 ) -> ModelRuntime:
     if model_id in installed_model_ids:
+        if model_id == "flux2-klein-4b-cloudflare":
+            return ModelRuntime(
+                model_id=model_id,
+                status=RuntimeStatus.AVAILABLE,
+                detail="Configurado; la edición se ejecuta en Cloudflare Workers AI.",
+            )
         return ModelRuntime(
             model_id=model_id,
             status=RuntimeStatus.AVAILABLE,
@@ -211,6 +253,16 @@ def get_model_runtime(
             detail=(
                 "Instala el grupo de dependencias `ml` del backend y los pesos en "
                 "models/flux-3-image-klein-mflux-q4 (ver docs/development.md)."
+            ),
+        )
+    if model_id == "flux2-klein-4b-cloudflare":
+        return ModelRuntime(
+            model_id=model_id,
+            status=RuntimeStatus.NOT_INSTALLED,
+            detail=(
+                "Configura la cuenta y el token de Cloudflare "
+                "(FLUX_STUDIO_CLOUDFLARE_ACCOUNT_ID / ..._API_TOKEN, o CLOUDFLARE_* en "
+                "local.env; ver docs/development.md)."
             ),
         )
     return ModelRuntime(

@@ -352,6 +352,9 @@ class RecordingProgress:
     async def loading_model(self) -> None:
         self.loading.append(True)
 
+    async def running(self) -> None:
+        """Cloud-style progress: the test only needs the call to exist."""
+
     async def step(self, step: int, total_steps: int) -> None:
         self.steps.append((step, total_steps))
         if self.on_step is not None:

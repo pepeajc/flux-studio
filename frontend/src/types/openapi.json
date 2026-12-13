@@ -1537,7 +1537,8 @@
               "auto",
               "quality",
               "fast",
-              "angles"
+              "angles",
+              "cloud"
             ],
             "title": "Model Preference",
             "default": "auto"
@@ -1547,6 +1548,18 @@
             "title": "Parameters",
             "description": "JSON: {seed, steps, guidance}",
             "default": "{}"
+          },
+          "max_input_side": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Side",
+            "description": "Longest side of the working copy in px. The stored original is kept and the copy is never upscaled."
           },
           "lora": {
             "anyOf": [
@@ -1962,6 +1975,9 @@
           "not_installed",
           "out_of_memory",
           "license",
+          "auth",
+          "quota",
+          "content",
           "invalid_input",
           "inference",
           "cancelled",
@@ -2081,7 +2097,8 @@
               "auto",
               "quality",
               "fast",
-              "angles"
+              "angles",
+              "cloud"
             ],
             "title": "Model Preference"
           },
@@ -2624,6 +2641,12 @@
               }
             ],
             "description": "Parameters and limits this engine accepts (B-02); null = provisional UI."
+          },
+          "cloud": {
+            "type": "boolean",
+            "title": "Cloud",
+            "description": "Runs on a remote provider: choosing it sends the image off the machine.",
+            "default": false
           },
           "runtime": {
             "$ref": "#/components/schemas/ModelRuntimeInfo"

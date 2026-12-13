@@ -10,7 +10,8 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **TRAINING** | Modelo base para entrenar LoRAs; separado de los de inferencia. Hoy es FLUX.2 Klein Base 4B, que en el editor solo se usa para aplicar los adaptadores entrenados sobre él (ADR 0011). |
 | **ANGLES** | Perfil del motor de cambio de ángulo de cámara: Qwen-Image-Edit-2511 con Lightning y el LoRA de ángulos de fal (ADR 0013). Solo se elige a mano (nunca Auto), con uno de 4 **ángulos predefinidos** (45° a izquierda o derecha, 30° desde abajo o desde arriba); no usa la instrucción ni admite LoRA propios. ~13 min por edición en el M4. |
 | **Auto** | Preferencia de motor que resuelve el backend: prioriza QUALITY, cae a FAST de forma explicada, nunca en silencio. |
-| **Model preference** | Lo que pide el usuario: `auto`, `quality` o `fast`. Distinto del modelo realmente usado. |
+| **Model preference** | Lo que pide el usuario: `auto`, `quality`, `fast`, `angles` o `cloud`. Distinto del modelo realmente usado. |
+| **Nube** | Preferencia explícita que ejecuta FAST en Cloudflare Workers AI (ADR 0015). Nunca la elige Auto; la imagen sale del equipo y no admite LoRA ni ángulos. |
 | **Provider** | Implementación concreta de un motor (carga, inferencia, liberación) detrás de una interfaz común. |
 | **Model Registry** | Catálogo de `ModelDefinition` con capacidades, requisitos y licencia. |
 | **ModelDefinition / ModelRuntime** | Descripción estática de un modelo / su estado en ejecución (cargado, backend, dtype, memoria). |
@@ -25,6 +26,7 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **Interrumpida** (`interrupted`) | Edición que estaba en curso cuando se paró el backend. No se relanza sola (ADR 0006). |
 | **Miniatura** | WebP de 384 px como máximo, generado para la entrada y el resultado; se usa en el Historial. |
 | **Instrucción** (*prompt*) | Texto que describe el cambio que se quiere en la imagen. |
+| **Tamaño de trabajo** | Lado mayor máximo de la copia reducida que recibe el motor (ADR 0014). El original se guarda intacto y la copia nunca se amplía; «Automático» usa los megapíxeles del motor. |
 | **Semilla** (*seed*) | Número que fija la aleatoriedad: con la misma semilla, instrucción y motor se repite el resultado. |
 | **Job** | Trabajo asíncrono con estado y progreso (`queued` → … → `completed`/`failed`/`cancelled`). |
 | **Generation** | Resultado de una edición: entrada, salida, prompt, modelo usado, parámetros, duración. |
