@@ -3,7 +3,7 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-11 (B-13: editar de nuevo desde el historial)
+**Última actualización:** 2026-12-12 (B-24: transferencia de un LoRA del base a FAST)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
@@ -17,7 +17,7 @@ editor hecha** (2026-12-11, persona usuaria): 45° derecha (20 min 49 s) y 45° 
 completadas; resultado «regular», la segunda mejor. Tardan bastante más que en el benchmark (13 min): sin medir
 la causa (posiblemente swap con más procesos abiertos).
 
-**B-27 hecha:** el panel de edición empieza por el motor; el LoRA está en «Ajustes avanzados» (solo si hay adaptadores) y, al elegirlo, fija el motor con «Quitar LoRA» en vez de dejar botones en gris. **B-28 hecha:** borrado el LoRA fallido de B-23. **B-13 hecha:** desde el detalle del historial, «Seguir editando el resultado» y «Repetir con otros ajustes» abren el editor con la imagen y los ajustes correspondientes. Siguiente: a decidir con la persona usuaria en `docs/BACKLOG.md` (B-24 es el candidato con más contenido).
+**B-27 hecha:** el panel de edición empieza por el motor; el LoRA está en «Ajustes avanzados» (solo si hay adaptadores) y, al elegirlo, fija el motor con «Quitar LoRA» en vez de dejar botones en gris. **B-28 hecha:** borrado el LoRA fallido de B-23. **B-13 hecha:** desde el detalle del historial, «Seguir editando el resultado» y «Repetir con otros ajustes» abren el editor con la imagen y los ajustes correspondientes. **B-24 hecha (2026-12-12):** un LoRA de acuarela entrenado sobre Klein Base se aplica a FAST pero no reproduce su estilo (el control sobre su base sí); ADR 0011 se mantiene. Informe en `benchmarks/2026-12-12-b24-transferencia.md`. Siguiente: a decidir con la persona usuaria; lo planificado que queda es la Fase 7 (B-29–B-31).
 
 **Fase 7 (propuesta, sin empezar):** nuevos LoRA y plantillas — luz suave con pares propios de deporte (B-29), foto → ilustración (B-30, falta definir el estilo) y plantillas de encabezado con texto y escudo variables (B-31, composición, no LoRA). La persona usuaria prefiere cerrar antes lo ya planificado; no se trabaja en ello hasta que lo confirme.
 
@@ -131,3 +131,4 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-11 | B-27: panel de edición reordenado (motor → ángulo, o instrucción y LoRA), LoRA movido a «Ajustes avanzados» (solo si hay adaptadores; al elegirlo sustituye los botones de motor por una línea con «Quitar LoRA») con la base en cada opción, aviso de ángulos a 13–26 min (también en la ficha del catálogo). Nueva B-28 (borrar el LoRA de B-23). Sin verificar en el navegador. Tests: 208 backend / 208 frontend (+3); `make check` en verde. |
 | 2026-12-11 | B-28: borrado el entrenamiento del LoRA fallido de B-23 (`DELETE /trainings/57040ca9…`); el adaptador ya no sale en `/loras`. Queda una carpeta vacía en `storage/lora_adapters/`. PR #7 (B-27) abierto. |
 | 2026-12-11 | B-13: `api.fetchAssetFile` y `editor.loadFromGeneration(generation, 'continue' \| 'repeat')`; botones en el detalle del historial (deshabilitados mientras corre una edición; error si falla la descarga; aviso si el LoRA ya no existe). Sin cambios en la API ni dependencias nuevas. Sin verificar en el navegador. Tests: 208 backend / 221 frontend (+13); `make check` en verde. |
+| 2026-12-12 | B-24: 27 ilustraciones de acuarela (QUALITY, `scripts/b24_style.py`) con fotos de la persona usuaria, dataset y LoRA txt2img sobre Klein Base (270 pasos, desde la app), probado sobre FAST con mflux CLI y con control sobre su base. Transferencia parcial y poco fiable; ADR 0011 intacto. Un fallo del lote: una foto de 5076 px superaba el límite de subida (4096). Sin cambios de código en la app. |
