@@ -221,6 +221,24 @@ describe('EditorView LoRA section', () => {
     expect(editor.loraScale).toBe(2) // clamped to the backend maximum
   })
 
+  it('explains the lock without a stray colon when the compatible engine is not installed', async () => {
+    vi.spyOn(api, 'getLoras').mockResolvedValue([loraFixture()])
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [kleinFixture()],
+    })
+    await useModelsStore().load()
+    const editor = useEditorStore()
+    editor.engine = scriptedEngine()
+    const wrapper = mount(EditorView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    await wrapper.get('#lora').setValue('lora-1')
+
+    const text = wrapper.get('.notice.lock').text()
+    expect(text).toContain('Lo fija el LoRA «Acuarelas»')
+    expect(text).not.toContain('.:')
+  })
+
   it('names the base of each adapter so it is not mistaken for an engine', async () => {
     const { wrapper } = await mountEditor([loraFixture({ dataset_name: 'Ángulo (Qwen)' })])
     await flushPromises()
@@ -235,7 +253,7 @@ describe('EditorView LoRA section', () => {
     await wrapper.get('#lora').setValue('lora-1')
 
     const lock = wrapper.get('.notice.lock')
-    expect(lock.text()).toContain('lo fija el LoRA')
+    expect(lock.text()).toMatch(/[Ll]o fija el LoRA/)
     await lock
       .findAll('button')
       .find((b) => b.text() === 'Quitar LoRA')!
