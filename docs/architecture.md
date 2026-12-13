@@ -17,8 +17,9 @@ Navegador ── http://localhost:5173 ──► Vite dev server (frontend/)
                                              ├─ GenerationWork → EditProvider
                                              │    ├─ MockProvider (desarrollo)
                                              │    ├─ KleinProvider (motor FAST, mflux/MLX)
-                                             │    └─ Flux3KleinProvider (motor QUALITY, mflux/MLX)
-                                             │     (un solo modelo residente y un solo hilo de MLX)
+                                             │    ├─ Flux3KleinProvider (motor QUALITY, mflux/MLX)
+                                             │    ├─ CloudflareProvider (FAST en la nube, B-32)
+                                             │    └─ (un solo modelo local residente y un solo hilo de MLX)
                                              └─ TrainingWork → subproceso `mflux-train` (Fase 6)
                                                 (progreso JSON por stdout; SIGTERM = checkpoint)
                                            storage/ (gitignored)
@@ -44,11 +45,11 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | Dominio | `app/domain/{models,jobs,datasets,training}.py` | `ModelDefinition`, `Job`, `Generation`, `Asset`, `Dataset`, `DatasetItem`, `TrainingRun`, `LoraAdapter`, `TrainableBase` y los enums `JobStatus`, `JobKind`, `ErrorKind`, `AssetKind`, `DatasetMode` |
 | Persistencia | `app/db/database.py`, `app/db/repositories.py` | SQLite (`sqlite3`), migraciones en `user_version`, funciones síncronas |
 | Almacenamiento | `app/services/storage/{files,images}.py` | `FileStore` (rutas generadas y contenidas), validación con Pillow y miniaturas WebP |
-| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,qwen_angles,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `QwenAnglesProvider` (cambio de ángulo, ADR 0013; preferencia `angles`), `ProviderRegistry.resolve()` (política Auto), `resolve_for_lora()` (ADR 0011) y `resolve_angles()` |
+| Inferencia | `app/services/inference/{base,mock,mflux_engine,klein,flux3,klein_base,qwen_angles,cloudflare,registry}.py` | Protocolo `EditProvider` (+ `release()`), `MockProvider` (desarrollo), base común `MfluxEditProvider` + `ResidentSlot`, `KleinProvider` (FAST), `Flux3KleinProvider` (QUALITY), `KleinBaseProvider` (solo con LoRA), `QwenAnglesProvider` (cambio de ángulo, ADR 0013; preferencia `angles`), `CloudflareProvider` (FAST en la nube, B-32/ADR 0015; preferencia `cloud`), `ProviderRegistry.resolve()` (política Auto; la nube solo explícita), `resolve_for_lora()` (ADR 0011) y `resolve_angles()` |
 | LoRA en el editor | `app/services/loras.py` | Listar adaptadores y resolver uno: base y revisión exactas → motor compatible + `LoraSpec` (ruta del servidor e intensidad) |
 | Frontend compilado | `app/frontend.py` | Solo con `FLUX_STUDIO_SERVE_FRONTEND` (`make start`, ADR 0012): sirve `frontend/dist` en el mismo origen que la API, con vuelta a `index.html` para las rutas del cliente; `/api/*` desconocido sigue siendo 404 JSON |
 | Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`). Mientras haya trabajos en cola o en marcha, mantiene el Mac despierto con `SleepGuard` (`services/system/sleep_guard.py`: `caffeinate -i -w <pid>`, B-22) y no lo suelta hasta 2 min después de vaciarse la cola, para cubrir el hueco entre trabajos encadenados (B-25) |
-| Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial |
+| Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial; guarda el original y fija el tamaño de la copia de trabajo (`max_input_side`, ADR 0014) |
 | Datasets | `app/services/datasets.py`, `app/services/maintenance.py` | Gestor de datasets (crear, llenar, exportar al layout de mflux) y limpieza de `storage/` que respeta lo que los datasets referencian (ADR 0009) |
 | Entrenamiento | `app/services/training.py`, `app/services/training_runner.py` | Lanzar/reanudar/borrar runs, catálogo de bases entrenables y el subproceso que ejecuta mflux (protocolo JSON por stdout, SIGTERM → checkpoint) |
 
@@ -59,7 +60,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | GET | `/health` | `HealthResponse` | |
 | GET | `/system/resources` | `SystemResourcesResponse` | Síncrono (psutil) |
 | GET | `/models` | `ModelsResponse` | `simulated_engine_available`; cada modelo publica `engine_spec` (B-02) y su runtime (`available` si están las dependencias de ML y los pesos) |
-| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference` (`auto`/`quality`/`fast`/`angles`), `parameters` (JSON), opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2) y opcional `angle` (`left45`/`right45`/`low30`/`high30`). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). `angles` (ADR 0013) exige `angle`, no admite `lora` y no usa la instrucción. Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta, ángulos con LoRA), 413 y 422 `invalid_input` (adaptador inexistente o mal formado, `angles` sin ángulo, ángulo con otro motor) |
+| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference` (`auto`/`quality`/`fast`/`angles`/`cloud`), `parameters` (JSON), opcional `max_input_side` (lado mayor de la copia de trabajo, 64–4096; ADR 0014), opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2) y opcional `angle` (`left45`/`right45`/`low30`/`high30`). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). `angles` (ADR 0013) exige `angle`, no admite `lora` y no usa la instrucción; `cloud` (ADR 0015) solo se elige explícitamente y no admite `lora`. Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta, ángulos con LoRA, nube con LoRA), 413 y 422 `invalid_input` (adaptador inexistente o mal formado, `angles` sin ángulo, ángulo con otro motor, `max_input_side` fuera de rango) |
 | GET | `/jobs/{id}` | `JobResponse` | Estado vivo (memoria) o guardado |
 | GET | `/jobs/{id}/events` | SSE `job` | Estado actual, después cada cambio; cierra al llegar a un estado terminal; *keep-alive* cada 15 s |
 | POST | `/jobs/{id}/cancel` | 202 `JobResponse` | 409 si ya terminó |
@@ -92,11 +93,13 @@ OpenAPI en `http://127.0.0.1:8000/docs`.
 
 ```text
 POST /generations
-  validar instrucción y tamaño → resolver el provider (409 si no hay; con `lora`, el de la base del
-  adaptador tras comprobar su revisión) → Pillow: formato real y lados
-  → guardar la entrada y su miniatura → Job(queued) + Generation en SQLite → foto de la respuesta → cola
+  validar instrucción, tamaño de subida y `max_input_side` → resolver el provider (409 si no hay;
+  con `lora`, el de la base del adaptador tras comprobar su revisión) → Pillow: formato real y lados
+  → guardar la entrada ORIGINAL y su miniatura → Job(queued) + Generation en SQLite → foto de la
+  respuesta → cola
 worker
-  preparing → (se guarda el motor) → loading_model → running (paso n/N, solo en memoria y SSE)
+  preparing → (se guarda el motor) → loading_model → copia de trabajo reducida y orientada
+  (ADR 0014; nunca amplía) → running (paso n/N, solo en memoria y SSE)
   → saving (resultado PNG y miniatura WebP) → completed
   ├─ cancel: si sigue en la cola → cancelled al momento; si ya empezó → marca → Cancelled en el siguiente punto de control
   ├─ ProviderError(kind) → failed con ese kind
@@ -223,13 +226,33 @@ de klein-base-4B (todos los de edición) en `KleinBaseProvider`
 - El archivo del adaptador se resuelve desde el registro (`storage/lora_adapters/…`), nunca
   desde el cliente. Si falta al ejecutar, la edición falla con `not_installed`.
 
+## Motor en la nube (B-32, ADR 0015)
+
+`CloudflareProvider` (`app/services/inference/cloudflare.py`) implementa `EditProvider` para
+ejecutar FAST en Cloudflare Workers AI. No usa `ResidentSlot` ni mflux:
+
+- **Solo explícito:** `resolve("cloud")`; Auto nunca lo elige. Sin credenciales → 409
+  `not_installed`, sin caer al simulador.
+- **Petición:** multipart a `@cf/black-forest-labs/flux-2-klein-4b` con `prompt`, `width`,
+  `height`, `seed`, `guidance` e `input_image_0`. 4 pasos fijos y guidance 1,0; `steps` no se
+  envía.
+- **Referencia y salida:** reutiliza `resize_for_work` (ADR 0014) para dejar la referencia en
+  <512 px; la salida conserva el tamaño de trabajo (256–1920, múltiplos de 16).
+- **Progreso:** `running()` sin pasos; la UI no dibuja barra.
+- **Errores:** 401/403 → `auth`, 429 → `quota`, 400 → `invalid_input`, 5xx/timeout → `inference`
+  (con un reintento); cancelación por sondeo.
+- **Sin LoRA ni ángulos** (409). Credenciales en `FLUX_STUDIO_CLOUDFLARE_*` o sin prefijo; nunca
+  se registran. Licencia BFL ToS; Cloudflare declara *zero data retention*.
+- **Verificado** con una llamada real desde la app (1200×800 → 1024×688), sin pasos inventados;
+  tests con `httpx.MockTransport`.
+
 ## Frontend
 
 | Capa | Archivos | Responsabilidad |
 |---|---|---|
 | Shell | `App.vue`, `components/layout/` | Riel (resaltado también en las subpáginas), barra superior con `EngineStatus` y sondeo de `/health` |
 | Rutas | `router/index.ts` | `/editor` (`fullBleed`), `/history`, `/history/:id`, `/models`, `/settings` |
-| Editor | `modules/editor/` | `ImageStage`, `BeforeAfter`, `EditorSidebar`, `JobStatusBar` y lógica pura (`imageInput`, `engineResolution`, `parameters`, `labels`) |
+| Editor | `modules/editor/` | `ImageStage`, `BeforeAfter`, `EditorSidebar`, `JobStatusBar` y lógica pura (`imageInput`, `engineResolution`, `workingSize`, `parameters`, `labels`) |
 | Historial | `modules/history/`, `views/History*View.vue` | Hoja de contactos con miniaturas y detalle con comparador, datos y descarga |
 | Motor | `services/generation/` | `GenerationEngine` + `EngineError{kind}`; `apiEngine`: subida, SSE (`job`), cancelación confirmada y reconexión tolerante (se rinde tras 3 errores seguidos) |
 | Estado | `stores/{system,models,editor,history,datasets,trainings,loras}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados |
@@ -238,7 +261,7 @@ de klein-base-4B (todos los de edición) en `KleinBaseProvider`
 
 | Ruta | Contenido | Datos |
 |---|---|---|
-| Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga). El motor va primero y decide lo que sigue (ángulo, o instrucción y LoRA). El adaptador LoRA vive en «Ajustes avanzados» y solo aparece si hay adaptadores: adaptador (o ninguno) e intensidad 0–2; con uno elegido, el motor queda fijado al compatible (`resolveLoraEngine`), los botones de motor se sustituyen por una línea con «Quitar LoRA» y los parámetros parten de los valores por defecto de ese motor. `loadFromGeneration` abre en el editor una edición del historial (B-13) | `GenerationEngine` → API; `/models` para resolver el motor; `/loras` al abrir el editor |
+| Editor | Lienzo, panel lateral y barra de estado (progreso por pasos solo mientras se edita, cancelar, errores con solución, «Ver en Historial», descarga). El motor va primero y decide lo que sigue (ángulo, o instrucción y LoRA). El adaptador LoRA vive en «Ajustes avanzados» y solo aparece si hay adaptadores: adaptador (o ninguno) e intensidad 0–2; con uno elegido, el motor queda fijado al compatible (`resolveLoraEngine`), los botones de motor se sustituyen por una línea con «Quitar LoRA» y los parámetros parten de los valores por defecto de ese motor. Selector «Tamaño de trabajo» (Automático o 512–4096 px; ADR 0014). `loadFromGeneration` abre en el editor una edición del historial (B-13). La opción «Nube» avisa de que la imagen sale del equipo y de la cuota (ADR 0015) | `GenerationEngine` → API; `/models` para resolver el motor; `/loras` al abrir el editor |
 | Historial | Miniaturas (el resultado o el original atenuado), instrucción, fecha, estado (Completada, Falló, Interrumpida, Cancelada, En curso) y si es simulado; borrar una a una (confirmación en dos pasos sobre la tarjeta) y «Borrar todas» | `/history` (se recarga en cada visita; el borrado quita la tarjeta sin recargar) |
 | Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga. «Seguir editando el resultado» (el resultado pasa a ser la entrada; tras un ángulo, motor Fast) y «Repetir con otros ajustes» (el original con su instrucción, motor, ángulo, LoRA si sigue existiendo y parámetros; la semilla vuelve a aleatoria) | `/history/{id}`; `/assets/{id}` para descargar la imagen y pasarla al editor |
 | Modelos / Ajustes | Sin cambios desde la Fase 1 | `/models`, `/system/resources`, `/health` |

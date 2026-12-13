@@ -20,6 +20,10 @@ def make_settings(storage_dir: Path, **overrides: object) -> Settings:
         "flux3_provider_enabled": False,
         "klein_base_provider_enabled": False,
         "qwen_angles_provider_enabled": False,
+        # Never call Cloudflare from the test suite.
+        "cloudflare_provider_enabled": False,
+        "cloudflare_account_id": "",
+        "cloudflare_api_token": "",
         # Never spawn caffeinate from the test suite.
         "prevent_sleep": False,
         **overrides,

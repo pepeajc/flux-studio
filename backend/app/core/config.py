@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repository root: backend/app/core/config.py → parents[3]
@@ -16,9 +17,10 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="FLUX_STUDIO_",
-        env_file=".env",
+        env_file=("../local.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     app_name: str = "Flux Studio"
@@ -32,11 +34,14 @@ class Settings(BaseSettings):
     # Runtime data (images, thumbnails, SQLite). Ignored by Git.
     storage_dir: Path = REPO_ROOT / "storage"
 
-    # Upload limits. PROVISIONAL: mirror frontend/src/modules/editor/imageInput.ts until real
-    # models are benchmarked (phases 4-5).
-    max_upload_bytes: int = 20 * 1024**2
-    max_image_side: int = 4096
+    # Upload limits (mirror frontend/src/modules/editor/imageInput.ts). A photo larger than the
+    # engine's working size is accepted and downscaled into a working copy (never upscaled).
+    max_upload_bytes: int = 50 * 1024**2
+    max_image_side: int = 8192
     min_image_side: int = 64
+    # Hard cap for the working copy an engine receives. The editor picks a lower size by default
+    # (ADR 0014); this only rejects absurd values and protects time and memory.
+    max_working_side: int = 4096
 
     # Development-only simulated engine. None = enabled only when environment == "development".
     enable_mock_provider: bool | None = None
@@ -91,6 +96,25 @@ class Settings(BaseSettings):
     qwen_angles_lora_scale: float = 0.9
     qwen_angles_mlx_cache_limit_gb: float = 2.0
 
+    # Cloud editing (B-32, ADR 0015): FLUX.2 Klein 4B on Cloudflare Workers AI. It is only used
+    # with the explicit `cloud` preference (Auto never leaves the machine); with credentials it
+    # is offered in the catalog, and `FLUX_STUDIO_CLOUDFLARE_PROVIDER_ENABLED=false` hides it.
+    cloudflare_provider_enabled: bool = True
+    cloudflare_account_id: str = Field(
+        default="",
+        validation_alias=AliasChoices("FLUX_STUDIO_CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_ACCOUNT_ID"),
+    )
+    cloudflare_api_token: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("FLUX_STUDIO_CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_TOKEN"),
+    )
+    cloudflare_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
+    cloudflare_timeout_seconds: float = 120.0
+    # Cloudflare rejects references of 512x512 or more; the provider reuses the working-copy
+    # helper (ADR 0014) to shrink the reference, while the output keeps the chosen size.
+    cloudflare_max_reference_side: int = 511
+    cloudflare_max_output_side: int = 1920
+
     # Keep macOS awake (caffeinate -i) while jobs are queued or running (B-22).
     prevent_sleep: bool = True
 
@@ -104,6 +128,15 @@ class Settings(BaseSettings):
         if self.enable_mock_provider is None:
             return self.environment == "development"
         return self.enable_mock_provider
+
+    @property
+    def cloudflare_configured(self) -> bool:
+        """Opt-in cloud editing is usable: enabled and with both credentials."""
+        return (
+            self.cloudflare_provider_enabled
+            and bool(self.cloudflare_account_id.strip())
+            and bool(self.cloudflare_api_token.get_secret_value().strip())
+        )
 
     @property
     def database_path(self) -> Path:

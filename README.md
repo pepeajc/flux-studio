@@ -1,12 +1,12 @@
 # Flux Studio
 
-Aplicación local para editar imágenes con modelos FLUX mediante instrucciones de texto y, más adelante, entrenar adaptadores LoRA. Pensada para Apple Silicon (referencia: M4, 24 GB).
+Aplicación local para editar imágenes con modelos FLUX mediante instrucciones de texto y, más adelante, entrenar adaptadores LoRA. Pensada para Apple Silicon (referencia: M4, 24 GB) para los motores locales; en otros equipos, el motor FAST puede ejecutarse en la nube (Cloudflare Workers AI) como opción explícita (ADR 0015).
 
-**Estado:** Fase 3 completada (trabajos, almacenamiento e historial). Ver [docs/STATUS.md](docs/STATUS.md).
+**Estado:** todas las fases del plan completadas; ver [docs/STATUS.md](docs/STATUS.md).
 
 ## Arranque rápido
 
-Requisitos: Node 22.18+, uv, Git y macOS en Apple Silicon. uv descarga Python 3.13 si hace falta.
+Requisitos: Node 22.18+, uv y Git. macOS en Apple Silicon para los motores locales; en otros equipos, el motor FAST en la nube (credenciales de Cloudflare, ver [docs/development.md](docs/development.md)). uv descarga Python 3.13 si hace falta.
 
 ```bash
 make setup   # instala dependencias

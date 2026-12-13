@@ -503,13 +503,18 @@ export interface components {
              * @default auto
              * @enum {string}
              */
-            model_preference: "auto" | "quality" | "fast" | "angles";
+            model_preference: "auto" | "quality" | "fast" | "angles" | "cloud";
             /**
              * Parameters
              * @description JSON: {seed, steps, guidance}
              * @default {}
              */
             parameters: string;
+            /**
+             * Max Input Side
+             * @description Longest side of the working copy in px. The stored original is kept and the copy is never upscaled.
+             */
+            max_input_side?: number | null;
             /**
              * Lora
              * @description JSON: {adapter_id, scale}. The adapter's base picks the engine.
@@ -673,7 +678,7 @@ export interface components {
          * @description Failure kinds the UI must tell apart: each one needs a different fix.
          * @enum {string}
          */
-        ErrorKind: "not_installed" | "out_of_memory" | "license" | "invalid_input" | "inference" | "cancelled" | "interrupted" | "not_found" | "conflict";
+        ErrorKind: "not_installed" | "out_of_memory" | "license" | "auth" | "quota" | "content" | "invalid_input" | "inference" | "cancelled" | "interrupted" | "not_found" | "conflict";
         /**
          * ErrorResponse
          * @description Body of every domain error (see app/core/errors.py).
@@ -733,7 +738,7 @@ export interface components {
              * Model Preference
              * @enum {string}
              */
-            model_preference: "auto" | "quality" | "fast" | "angles";
+            model_preference: "auto" | "quality" | "fast" | "angles" | "cloud";
             parameters: components["schemas"]["GenerationParametersSchema"];
             /** Seed Used */
             seed_used: number | null;
@@ -931,6 +936,12 @@ export interface components {
             notes: string;
             /** @description Parameters and limits this engine accepts (B-02); null = provisional UI. */
             engine_spec: components["schemas"]["EngineSpecInfo"] | null;
+            /**
+             * Cloud
+             * @description Runs on a remote provider: choosing it sends the image off the machine.
+             * @default false
+             */
+            cloud: boolean;
             runtime: components["schemas"]["ModelRuntimeInfo"];
         };
         /**

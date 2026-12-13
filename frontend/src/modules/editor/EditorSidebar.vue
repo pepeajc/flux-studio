@@ -16,6 +16,7 @@ import {
   randomSeed,
   type EditorParameterSpec,
 } from './parameters'
+import { WORKING_SIDE_PRESETS } from './workingSize'
 
 const editor = useEditorStore()
 const loras = useLorasStore()
@@ -65,6 +66,11 @@ function setNumber(spec: EditorParameterSpec, event: Event) {
   )
 }
 
+function setWorkingSide(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  editor.workingSideMode = value === 'auto' ? 'auto' : Number(value)
+}
+
 const promptLength = computed(() => editor.prompt.length)
 </script>
 
@@ -94,7 +100,39 @@ const promptLength = computed(() => editor.prompt.length)
       <p v-if="editor.resolution.simulated" class="notice">
         En desarrollo se usará el motor simulado: el resultado no es una edición real.
       </p>
+      <p v-if="editor.preference === 'cloud' && !editor.selectedLora" class="notice">
+        La edición se ejecuta en Cloudflare Workers AI: la imagen sale de este equipo. La cuota
+        gratuita es de 10.000 neuronas al día (~57 ediciones a 1024²); la referencia se reduce a
+        menos de 512 px y la salida mantiene el tamaño de trabajo.
+      </p>
       <p v-if="limitsHint" class="hint muted">{{ limitsHint }}</p>
+    </div>
+
+    <div class="field">
+      <label for="working-side" class="label">Tamaño de trabajo</label>
+      <select
+        id="working-side"
+        class="select"
+        :value="editor.workingSideMode"
+        :disabled="editor.isRunning"
+        @change="setWorkingSide"
+      >
+        <option value="auto">
+          Automático{{
+            editor.workingSideSuggestion ? ` (${editor.workingSideSuggestion} px)` : ''
+          }}
+        </option>
+        <option v-for="side in WORKING_SIDE_PRESETS" :key="side" :value="side">
+          {{ side }} px
+        </option>
+      </select>
+      <p v-if="editor.image" class="hint muted tabular">
+        <span>Original {{ editor.image.width }} × {{ editor.image.height }} px</span>
+        <span v-if="editor.workingSide">Se procesa a {{ editor.workingSide }} px</span>
+      </p>
+      <p class="hint muted">
+        La edición usa una copia reducida para tardar menos; el original se conserva sin cambios.
+      </p>
     </div>
 
     <div v-if="editor.usesAngles" class="field">

@@ -20,6 +20,11 @@ import {
 } from '@/modules/editor/parameters'
 import { api } from '@/services/api'
 import {
+  effectiveWorkingSide,
+  suggestedWorkingSide,
+  type WorkingSideMode,
+} from '@/modules/editor/workingSize'
+import {
   EngineError,
   getGenerationEngine,
   type GenerationEngine,
@@ -58,6 +63,8 @@ export const useEditorStore = defineStore('editor', () => {
   const prompt = ref('')
   const preference = ref<ModelPreference>('auto')
   const parameters = ref<GenerationParameters>({ ...DEFAULT_PARAMETERS })
+  /** Longest side of the working copy sent to the engine (ADR 0014). */
+  const workingSideMode = ref<WorkingSideMode>('auto')
   /** Adapter chosen in the LoRA section (null = none) and how strongly it applies. */
   const loraId = ref<string | null>(null)
   const loraScale = ref<number>(LORA_SCALE.default)
@@ -83,6 +90,25 @@ export const useEditorStore = defineStore('editor', () => {
       ? resolveLoraEngine(selectedLora.value, available, models.simulatedEngineAvailable)
       : resolveEngine(preference.value, available, models.simulatedEngineAvailable)
   })
+
+  /** What Auto would use for this image and engine, shown next to the size selector. */
+  const workingSideSuggestion = computed<number | null>(() =>
+    image.value
+      ? suggestedWorkingSide(image.value.width, image.value.height, resolution.value.model)
+      : null,
+  )
+
+  /** Cap sent with the edit; the backend never upscales and enforces its own hard cap. */
+  const workingSide = computed<number | null>(() =>
+    image.value
+      ? effectiveWorkingSide(
+          workingSideMode.value,
+          image.value.width,
+          image.value.height,
+          resolution.value.model,
+        )
+      : null,
+  )
 
   // Choosing an adapter chooses its engine: start from that engine's defaults (the measured
   // setting), not from values meant for another engine that happen to fit its range.
@@ -243,6 +269,7 @@ export const useEditorStore = defineStore('editor', () => {
           // With a LoRA the adapter picks the engine; the preference must not veto it.
           modelPreference: selectedLora.value ? 'auto' : preference.value,
           parameters: { ...parameters.value },
+          maxInputSide: workingSide.value ?? undefined,
           ...(usesAngles.value ? { angle: cameraAngle.value } : {}),
           ...(selectedLora.value
             ? { lora: { adapterId: selectedLora.value.id, scale: loraScale.value } }
@@ -281,6 +308,9 @@ export const useEditorStore = defineStore('editor', () => {
     prompt,
     preference,
     parameters,
+    workingSideMode,
+    workingSideSuggestion,
+    workingSide,
     loraId,
     loraScale,
     selectedLora,

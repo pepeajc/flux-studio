@@ -116,6 +116,20 @@ describe('editor store', () => {
     expect(engine.lastRequest?.modelPreference).toBe('auto')
   })
 
+  it('sends the working-copy size, auto by default and explicit on request', async () => {
+    const { editor, engine } = await readyEditor()
+
+    // The fixture model has no engine spec, so Auto keeps the 800×600 input as is.
+    expect(editor.workingSide).toBe(800)
+
+    editor.workingSideMode = 512
+    const running = editor.run()
+    expect(engine.lastRequest?.maxInputSide).toBe(512)
+
+    engine.succeed()
+    await running
+  })
+
   it('sends a trimmed prompt and a copy of the parameters', async () => {
     const { editor, engine } = await readyEditor()
     editor.prompt = '  cambia el cielo  '

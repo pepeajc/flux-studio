@@ -21,8 +21,9 @@ const facts = computed(() => [
   { term: 'Licencia', value: props.model.license },
   {
     term: 'Memoria estimada',
-    value:
-      props.model.estimated_memory_bytes === null
+    value: props.model.cloud
+      ? 'No aplica: se ejecuta en la nube'
+      : props.model.estimated_memory_bytes === null
         ? null
         : formatBytes(props.model.estimated_memory_bytes),
   },
@@ -40,6 +41,7 @@ const facts = computed(() => [
         </p>
       </div>
       <div class="badges">
+        <UiBadge v-if="model.cloud" tone="accent">Nube</UiBadge>
         <UiBadge v-if="unverified" tone="warning">Sin verificar</UiBadge>
         <UiBadge :tone="status.tone" dot>{{ status.label }}</UiBadge>
       </div>

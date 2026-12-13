@@ -67,3 +67,20 @@ def make_thumbnail(data: bytes) -> tuple[bytes, int, int]:
     buffer = io.BytesIO()
     thumb.save(buffer, format="WEBP", quality=82)
     return buffer.getvalue(), thumb.width, thumb.height
+
+
+def resize_for_work(data: bytes, max_side: int) -> tuple[bytes, int, int]:
+    """Downscaled, orientation-correct copy for an engine; never upscales (ADR 0014).
+
+    The stored input is left untouched: the provider works from this smaller PNG. It also
+    normalizes EXIF orientation (mflux saves the reference without transposing it) and drops
+    alpha, so every engine receives the same shape. When the image already fits, it is still
+    re-encoded to PNG, which is cheap next to inference and keeps the contract simple.
+    """
+    with Image.open(io.BytesIO(data)) as source:
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        if max(image.size) > max_side:
+            image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue(), image.width, image.height

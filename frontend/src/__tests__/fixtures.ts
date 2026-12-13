@@ -66,6 +66,7 @@ export function modelFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
     verification: 'unverified',
     notes: 'Motor QUALITY.',
     engine_spec: null,
+    cloud: false,
     runtime: { status: 'not_installed', detail: 'Todavía no hay un motor implementado.' },
     ...overrides,
   }
@@ -80,6 +81,33 @@ export const kleinEngineSpecFixture: ModelInfo['engine_spec'] = {
     { key: 'steps', min: 4, max: 4, default: 4, step: 1, adjustable: false },
     { key: 'guidance', min: 1, max: 1, default: 1, step: 1, adjustable: false },
   ],
+}
+
+export function cloudFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {
+  return modelFixture({
+    id: 'flux2-klein-4b-cloudflare',
+    name: 'FLUX.2 Klein 4B (nube)',
+    family: 'flux2',
+    profile: 'fast',
+    variant: 'destilado (4 pasos, guidance 1.0) · Cloudflare Workers AI',
+    source: '@cf/black-forest-labs/flux-2-klein-4b (Cloudflare Workers AI)',
+    license: 'BFL Terms of Service',
+    estimated_memory_bytes: null,
+    verification: 'verified',
+    engine_spec: {
+      max_prompt_tokens: null,
+      max_megapixels: 3.6864,
+      dimension_multiple: 16,
+      parameters: [
+        { key: 'steps', min: 4, max: 4, default: 4, step: 1, adjustable: false },
+        { key: 'guidance', min: 1, max: 1, default: 1, step: 1, adjustable: false },
+      ],
+    },
+    notes: 'Mismo modelo que FAST, en Cloudflare.',
+    cloud: true,
+    runtime: { status: 'available', detail: 'Configurado.' },
+    ...overrides,
+  })
 }
 
 export function kleinFixture(overrides: Partial<ModelInfo> = {}): ModelInfo {

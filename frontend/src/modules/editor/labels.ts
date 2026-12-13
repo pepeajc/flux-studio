@@ -8,6 +8,7 @@ export const preferenceLabel: Record<ModelPreference, string> = {
   quality: 'Quality',
   fast: 'Fast',
   angles: 'Ángulos',
+  cloud: 'Nube',
 }
 
 /** Predefined angles of the angle engine, in the order the selector shows them. */
@@ -36,6 +37,10 @@ export const errorHint: Record<EngineErrorKind, string> = {
   not_installed: 'Instala el modelo desde Modelos o elige otro motor.',
   out_of_memory: 'Cierra otras aplicaciones, usa una imagen más pequeña o prueba con Fast.',
   license: 'Revisa en Modelos el acceso y la licencia de los pesos.',
+  auth: 'Revisa las credenciales de Cloudflare en el backend (token y cuenta).',
+  quota: 'La cuota gratuita de Cloudflare se agota por día; se reinicia a las 00:00 UTC.',
+  content:
+    'Cloudflare bloqueó la imagen por sus filtros de contenido; prueba otra foto o instrucción.',
   invalid_input: 'Revisa la imagen y la instrucción.',
   inference: 'Vuelve a intentarlo; si se repite, prueba con otro motor.',
   cancelled: '',

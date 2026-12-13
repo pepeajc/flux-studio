@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { resolveEngine, resolveLoraEngine } from '../engineResolution'
 import {
+  cloudFixture,
   flux3Fixture,
   kleinBaseFixture,
   kleinFixture,
@@ -71,6 +72,28 @@ describe('resolveEngine', () => {
   it('handles an empty registry', () => {
     expect(resolveEngine('fast', []).model).toBeNull()
     expect(resolveEngine('auto', []).model).toBeNull()
+  })
+
+  it('Nube uses only the cloud model, even when a local Fast is available', () => {
+    const { model, reason } = resolveEngine('cloud', [kleinFixture(), cloudFixture()])
+
+    expect(model?.id).toBe('flux2-klein-4b-cloudflare')
+    expect(reason).toContain('se procesa en la nube')
+  })
+
+  it('Nube does not fall back to another engine', () => {
+    const { model, reason } = resolveEngine('cloud', [kleinFixture()])
+
+    expect(model).toBeNull()
+    expect(reason).toBe('No hay ningún motor en la nube registrado.')
+  })
+
+  it('an explicit Fast choice never uses the cloud model', () => {
+    expect(resolveEngine('fast', [cloudFixture()]).model).toBeNull()
+  })
+
+  it('Nube never reports the simulated fallback', () => {
+    expect(resolveEngine('cloud', [], true).simulated).toBe(false)
   })
 })
 

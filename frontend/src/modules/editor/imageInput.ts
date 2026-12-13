@@ -1,13 +1,14 @@
-// Input image validation. The backend will validate again in phase 3 (never trust the client);
-// this gives immediate, specific feedback before anything is sent.
+// Input image validation. The backend will validate again (never trust the client); this gives
+// immediate, specific feedback before anything is sent.
 //
-// PROVISIONAL limits: chosen to keep the M4's 24 GB of unified memory safe until real models
-// are benchmarked (docs/research). Revisit with measured numbers in phases 4–5.
+// The upload limits mirror the backend defaults. The editor sends a `max_input_side` and the
+// backend downscales a working copy for the engine, so a large photo is accepted and processed at
+// a manageable size (ADR 0014).
 
 export const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/avif'] as const
 export const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.avif'
-export const MAX_FILE_BYTES = 20 * 1024 ** 2
-export const MAX_SIDE_PX = 4096
+export const MAX_FILE_BYTES = 50 * 1024 ** 2
+export const MAX_SIDE_PX = 8192
 export const MIN_SIDE_PX = 64
 
 export interface LoadedImage {

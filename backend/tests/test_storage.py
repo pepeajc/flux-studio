@@ -1,14 +1,21 @@
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from app.core.errors import InvalidInputError
 from app.db.database import MIGRATIONS, Database
 from app.db.repositories import get_asset, get_job, mark_interrupted_jobs, save_job
 from app.domain.jobs import Asset, AssetKind, ErrorKind, Job, JobStatus
 from app.services.storage.files import FileStore, safe_stem
-from app.services.storage.images import THUMBNAIL_MAX_SIDE, inspect_image, make_thumbnail
+from app.services.storage.images import (
+    THUMBNAIL_MAX_SIDE,
+    inspect_image,
+    make_thumbnail,
+    resize_for_work,
+)
 from tests.images import image_bytes
 
 LIMITS = {"min_side": 64, "max_side": 4096}
@@ -61,6 +68,32 @@ def test_thumbnail_is_small_webp_keeping_aspect() -> None:
 
     assert data[8:12] == b"WEBP"
     assert (width, height) == (THUMBNAIL_MAX_SIDE, THUMBNAIL_MAX_SIDE // 2)
+
+
+def test_working_copy_downscales_keeping_aspect_as_png() -> None:
+    data, width, height = resize_for_work(image_bytes("PNG", (1600, 800)), 400)
+
+    assert data[1:4] == b"PNG"
+    assert (width, height) == (400, 200)
+
+
+def test_working_copy_never_upscales() -> None:
+    data, width, height = resize_for_work(image_bytes("PNG", (320, 200)), 2000)
+
+    assert data[1:4] == b"PNG"
+    assert (width, height) == (320, 200)
+
+
+def test_working_copy_honors_exif_orientation() -> None:
+    image = Image.new("RGB", (400, 200), (10, 20, 30))
+    exif = image.getexif()
+    exif[274] = 6  # displayed rotated 90° clockwise: the working copy must transpose it
+    source = BytesIO()
+    image.save(source, format="JPEG", exif=exif)
+
+    _, width, height = resize_for_work(source.getvalue(), 1000)
+
+    assert (width, height) == (200, 400)
 
 
 # -------------------------------------------------------------- database

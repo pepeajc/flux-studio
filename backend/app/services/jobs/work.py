@@ -23,7 +23,7 @@ from app.services.inference.base import (
     ProviderError,
 )
 from app.services.storage.files import FileStore, safe_stem
-from app.services.storage.images import make_thumbnail
+from app.services.storage.images import make_thumbnail, resize_for_work
 
 MAX_SEED = 2**32 - 1
 UNEXPECTED_GENERATION_ERROR = "La edición falló por un error inesperado."
@@ -58,12 +58,14 @@ class GenerationWork:
         generation: Generation,
         provider: EditProvider,
         lora: LoraSpec | None = None,
+        max_input_side: int | None = None,
     ) -> None:
         self._db = db
         self._files = files
         self._generation = generation
         self._provider = provider
         self._lora = lora
+        self._max_input_side = max_input_side
 
     async def run(self, progress: WorkProgress, is_cancelled: CancelCheck, job: Job) -> None:
         generation = self._generation
@@ -79,6 +81,11 @@ class GenerationWork:
         image = await asyncio.to_thread(self._files.resolve(input_asset).read_bytes)
         if is_cancelled():
             raise Cancelled
+
+        # The original asset stays as uploaded; the engine gets a smaller working copy so a huge
+        # photo does not turn into minutes of inference (ADR 0014).
+        if self._max_input_side is not None:
+            image, _, _ = await asyncio.to_thread(resize_for_work, image, self._max_input_side)
 
         seed = generation.parameters.seed
         if seed is None:

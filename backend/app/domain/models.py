@@ -55,6 +55,8 @@ class ModelDefinition:
     notes: str
     # What this engine actually accepts (B-02). None = provisional generic UI parameters.
     engine_spec: "EngineSpec | None" = None
+    # Runs on a remote provider: choosing it sends the image off the machine (ADR 0015).
+    cloud: bool = False
 
 
 @dataclass(frozen=True, slots=True)

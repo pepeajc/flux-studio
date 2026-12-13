@@ -90,6 +90,16 @@ describe('api engine', () => {
     expect((form.get('image') as File).name).toBe('foto.png')
     expect(form.has('lora')).toBe(false)
     expect(form.has('angle')).toBe(false)
+    expect(form.has('max_input_side')).toBe(false)
+  })
+
+  it('sends the working-copy size when set', async () => {
+    const { client, run, stream } = setup({ ...request, maxInputSide: 1024 })
+    ;(await stream()).send({ status: 'cancelled' })
+    await run.catch(() => {})
+
+    const form = client.createGeneration.mock.calls[0]![0]
+    expect(form.get('max_input_side')).toBe('1024')
   })
 
   it('sends the camera angle when there is one', async () => {

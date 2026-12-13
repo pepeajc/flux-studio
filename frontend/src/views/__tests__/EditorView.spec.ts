@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import EditorView from '../EditorView.vue'
 import {
+  cloudFixture,
   imageFile,
   kleinBaseFixture,
   kleinFixture,
@@ -81,6 +82,25 @@ describe('EditorView', () => {
     const { wrapper } = await mountEditor()
 
     expect(wrapper.text()).toContain('el resultado no es una edición real')
+  })
+
+  it('warns that the cloud engine sends the image away and caps the reference', async () => {
+    vi.spyOn(api, 'getLoras').mockResolvedValue([])
+    vi.spyOn(api, 'getModels').mockResolvedValue({
+      simulated_engine_available: false,
+      models: [cloudFixture()],
+    })
+    await useModelsStore().load()
+    const editor = useEditorStore()
+    editor.engine = scriptedEngine()
+    const wrapper = mount(EditorView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    editor.preference = 'cloud'
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('la imagen sale de este equipo')
+    expect(wrapper.text()).toContain('menos de 512 px')
   })
 
   it('runs an edit with real step progress and can cancel it', async () => {
@@ -234,12 +254,20 @@ describe('EditorView panel order', () => {
     expect(wrapper.find('#lora').exists()).toBe(true)
 
     const fields = () => wrapper.findAll('.sidebar > .field').map((f) => f.find('.label').text())
-    expect(fields().slice(0, 2)).toEqual(['Motor', 'Instrucción'])
+    expect(fields().slice(0, 3)).toEqual(['Motor', 'Tamaño de trabajo', 'Instrucción'])
 
     editor.preference = 'angles'
     await flushPromises()
-    expect(fields().slice(0, 2)).toEqual(['Motor', 'Ángulo de cámara'])
+    expect(fields().slice(0, 3)).toEqual(['Motor', 'Tamaño de trabajo', 'Ángulo de cámara'])
     expect(wrapper.find('textarea').exists()).toBe(false)
     expect(wrapper.find('#lora').exists()).toBe(false)
+  })
+
+  it('lets the user cap the working copy', async () => {
+    const { wrapper, editor } = await mountEditor()
+
+    await wrapper.get('#working-side').setValue('1024')
+
+    expect(editor.workingSideMode).toBe(1024)
   })
 })

@@ -4,7 +4,7 @@
 
 | Herramienta | Versión verificada | Notas |
 |---|---|---|
-| macOS | 27.2.1 en Apple M4, 24 GB | Hardware de referencia |
+| macOS | 27.2.1 en Apple M4, 24 GB | Hardware de referencia para los motores locales; sin Apple Silicon, el motor FAST puede correr en la nube (ADR 0015) |
 | Node | 22.22 (`engines`: `^22.18 \|\| >=24.12`) | |
 | npm | 10.9 funciona con el lockfile existente | Ver problema conocido sobre npm 10 |
 | Python | 3.13 (fijado en `backend/.python-version`) | uv lo selecciona solo |
@@ -66,8 +66,9 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_LOG_LEVEL` | `info` | `debug` \| `info` \| `warning` \| `error` |
 | `FLUX_STUDIO_CORS_ORIGINS` | `["http://localhost:5173","http://127.0.0.1:5173"]` | Lista JSON |
 | `FLUX_STUDIO_STORAGE_DIR` | `<repo>/storage` | Imágenes, miniaturas y `flux_studio.db` |
-| `FLUX_STUDIO_MAX_UPLOAD_BYTES` | `20971520` (20 MB) | Provisional; igual que el frontend |
-| `FLUX_STUDIO_MAX_IMAGE_SIDE` / `MIN_IMAGE_SIDE` | `4096` / `64` | Provisional; igual que el frontend |
+| `FLUX_STUDIO_MAX_UPLOAD_BYTES` | `52428800` (50 MB) | Igual que el frontend |
+| `FLUX_STUDIO_MAX_IMAGE_SIDE` / `MIN_IMAGE_SIDE` | `8192` / `64` | Igual que el frontend |
+| `FLUX_STUDIO_MAX_WORKING_SIDE` | `4096` | Tope de la copia de trabajo que recibe el motor (ADR 0014); el original se conserva |
 | `FLUX_STUDIO_ENABLE_MOCK_PROVIDER` | vacío (= activo solo en `development`) | Motor simulado |
 | `FLUX_STUDIO_MOCK_DELAY_SCALE` | `1.0` | Multiplica los tiempos del simulador (`0` = instantáneo) |
 | `FLUX_STUDIO_TRAINING_BASE_MODEL_DIR` | `<repo>/models/FLUX.2-klein-base-4B` | Pesos del base entrenable para LoRAs de edición (Fase 6) |
@@ -82,6 +83,13 @@ Cada app tiene su `.env.example` ([ADR 0002](decisions/0002-local-networking-and
 | `FLUX_STUDIO_QWEN_ANGLES_QUANTIZE` | `4` | Cuantización al cargar (la medida) |
 | `FLUX_STUDIO_QWEN_ANGLES_LORA_SCALE` | `0.9` | Intensidad del LoRA de ángulos (la de la ficha de fal) |
 | `FLUX_STUDIO_QWEN_ANGLES_MLX_CACHE_LIMIT_GB` | `2.0` | Tope de la caché de MLX del motor de ángulos |
+| `FLUX_STUDIO_CLOUDFLARE_PROVIDER_ENABLED` | `true` | Con credenciales, ofrece el motor en la nube (ADR 0015); se puede desactivar para ocultarlo |
+| `FLUX_STUDIO_CLOUDFLARE_ACCOUNT_ID` | vacío | Account ID de Cloudflare; también acepta `CLOUDFLARE_ACCOUNT_ID` |
+| `FLUX_STUDIO_CLOUDFLARE_API_TOKEN` | vacío | Token con Workers AI Read+Edit; también acepta `CLOUDFLARE_API_TOKEN` |
+| `FLUX_STUDIO_CLOUDFLARE_MODEL` | `@cf/black-forest-labs/flux-2-klein-4b` | Solo el 4B está cableado al catálogo |
+| `FLUX_STUDIO_CLOUDFLARE_TIMEOUT_SECONDS` | `120` | Timeout de la petición |
+| `FLUX_STUDIO_CLOUDFLARE_MAX_REFERENCE_SIDE` | `511` | Lado máximo de la referencia (Cloudflare exige <512) |
+| `FLUX_STUDIO_CLOUDFLARE_MAX_OUTPUT_SIDE` | `1920` | Lado máximo de salida |
 | `FLUX_STUDIO_SERVE_FRONTEND` | `false` | Sirve `frontend/dist` desde el backend (`make start` lo activa; ADR 0012). Sin build, el backend no arranca |
 | `FLUX_STUDIO_FRONTEND_DIST_DIR` | `frontend/dist` | Dónde está el build que se sirve |
 | `FLUX_STUDIO_PREVENT_SLEEP` | `true` | Mantiene el Mac despierto (`caffeinate -i`) mientras haya trabajos en cola o en marcha y 2 min después de vaciarse la cola (B-22, B-25). Los tests lo desactivan |
@@ -106,6 +114,20 @@ Para probar los errores, incluye en la instrucción:
 ## Datos locales
 
 Todo lo que genera la app vive en `storage/` (ignorado por Git). Para empezar de cero, para el backend y borra la carpeta: se vuelve a crear al arrancar. Los trabajos que estaban en curso cuando se paró el backend aparecen como «Interrumpida».
+
+## Tamaño de trabajo (ADR 0014)
+
+Antes de llamar al motor, `GenerationWork` hace una copia reducida de la imagen
+(`resize_for_work`): corrige la orientación EXIF, la convierte a PNG/RGB y la reduce al lado mayor
+pedido. **El original se guarda intacto** y sigue en el historial.
+
+- El editor ofrece **Automático** (ajusta a los megapíxeles del motor resuelto y no amplía) y
+  presets de 512 a 4096 px. Muestra el tamaño original y el de la copia.
+- `POST /generations` acepta `max_input_side` (64–`FLUX_STUDIO_MAX_WORKING_SIDE`). Sin ese campo
+  no se reescala (clientes propios); el editor siempre manda un valor.
+- Se aceptan fotos de hasta 8192 px y 50 MB. La copia de trabajo nunca supera 4096 px desde la UI.
+- Los proveedores remotos aplican además su propio límite (por ejemplo, Cloudflare exige
+  referencias de menos de 512 px).
 
 ## Motor de ML (Fase 4)
 
@@ -179,6 +201,36 @@ Variables (`FLUX_STUDIO_`): `FLUX3_PROVIDER_ENABLED` (true), `FLUX3_MODEL_DIR` (
   Kontext queda documentado en `docs/research/benchmarks/2026-12-05-quality.md`.
 La spec de parámetros por motor viaja en `GET /models` (`engine_spec`) y el frontend la consume:
 oculta los controles fijos y ajusta los valores al motor resuelto.
+
+## Motor en la nube (B-32, ADR 0015)
+
+En equipos sin Apple Silicon, FAST puede ejecutarse en **Cloudflare Workers AI** con el mismo
+FLUX.2 Klein 4B. Solo se usa si se elige **Nube** (`model_preference=cloud`); Auto nunca envía
+imágenes fuera del equipo. Con credenciales aparece en el catálogo; se oculta con
+`FLUX_STUDIO_CLOUDFLARE_PROVIDER_ENABLED=false`.
+
+```bash
+# Cuenta gratuita de Cloudflare + token con Workers AI Read+Edit
+# (Workers AI → Use REST API → Create a Workers AI API Token).
+export CLOUDFLARE_ACCOUNT_ID=...
+export CLOUDFLARE_API_TOKEN=...
+# También valen FLUX_STUDIO_CLOUDFLARE_ACCOUNT_ID / ..._API_TOKEN, o un `local.env` en la raíz.
+# Para ocultar el motor: export FLUX_STUDIO_CLOUDFLARE_PROVIDER_ENABLED=false
+```
+
+- La app lee `backend/.env` y `local.env` de la raíz; lo exportado tiene prioridad. Los valores
+  nunca aparecen en logs ni en la API.
+- **Referencia:** la copia de trabajo (ADR 0014) se reduce además a **<512 px** con el mismo
+  helper; la **salida** conserva el tamaño elegido (256–1920, múltiplos de 16).
+- Receta fija: 4 pasos y `guidance` 1,0; `seed` se envía. Cuota gratuita de 10.000 neuronas/día
+  (~57 ediciones a 1024², ~230 a 512²); al agotarse, 429 → error `quota`.
+- No admite LoRA ni el motor de ángulos (409). No hay pesos locales ni memoria que liberar.
+- **Moderación de contenido:** Cloudflare puede rechazar la salida (`content`) al editar personas
+  reales, incluso con cambios neutros y de forma intermitente (B-34). No se intenta eludir; para
+  retratos o primeros planos usa los motores locales.
+- Cloudflare declara *zero data retention*; aun así, la imagen sale del equipo. Licencia BFL
+  Terms of Service (no Apache 2.0). Solo el 4B está cableado al catálogo.
+- Progreso: estado `running` sin pasos (la UI no inventa una barra).
 
 ## Entrenamiento LoRA en el backend (Fase 6)
 

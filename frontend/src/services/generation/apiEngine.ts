@@ -17,6 +17,9 @@ const SERVER_KINDS: Partial<Record<ServerErrorKind, EngineErrorKind>> = {
   not_installed: 'not_installed',
   out_of_memory: 'out_of_memory',
   license: 'license',
+  auth: 'auth',
+  quota: 'quota',
+  content: 'content',
   invalid_input: 'invalid_input',
   inference: 'inference',
   cancelled: 'cancelled',
@@ -88,6 +91,7 @@ export function createApiEngine(deps: ApiEngineDeps = {}): GenerationEngine {
       form.append('prompt', request.prompt)
       form.append('model_preference', request.modelPreference)
       form.append('parameters', JSON.stringify(request.parameters))
+      if (request.maxInputSide) form.append('max_input_side', String(request.maxInputSide))
       if (request.angle) form.append('angle', request.angle)
       if (request.lora) {
         form.append(

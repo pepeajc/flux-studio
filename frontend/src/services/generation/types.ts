@@ -22,6 +22,8 @@ export interface GenerationRequest {
   prompt: string
   modelPreference: ModelPreference
   parameters: GenerationParameters
+  /** Longest side of the working copy; the backend stores the original untouched (ADR 0014). */
+  maxInputSide?: number
   /** LoRA adapter to apply; its base decides the engine (ADR 0011). */
   lora?: { adapterId: string; scale: number }
   /** Camera angle; only with the `angles` preference (ADR 0013). */
@@ -48,6 +50,9 @@ export type EngineErrorKind =
   | 'not_installed'
   | 'out_of_memory'
   | 'license'
+  | 'auth'
+  | 'quota'
+  | 'content'
   | 'invalid_input'
   | 'inference'
   | 'cancelled'

@@ -58,6 +58,10 @@ class EditResult:
 class ProgressReporter(Protocol):
     async def loading_model(self) -> None: ...
 
+    async def running(self) -> None:
+        """The engine is working but cannot report steps (cloud providers)."""
+        ...
+
     async def step(self, step: int, total_steps: int) -> None: ...
 
 
