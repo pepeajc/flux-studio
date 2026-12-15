@@ -43,3 +43,6 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **MPS / MLX** | Backends de ejecución en Apple Silicon: PyTorch Metal Performance Shaders / framework de Apple. |
 | **Pronóstico** (*matchup*) | Imagen de un enfrentamiento NBA: fondo dividido en diagonal con los colores de los dos equipos, sus logos y marco. Se compone con Pillow, sin IA, en 16:9, 1:1 o 3:5; no se guarda (B-37, ADR 0016). |
 | **Logo normalizado** | PNG del equipo recortado al contenido, sin fondo y centrado en 1024×1024. Vive fuera de Git en `storage/pronostico_logos/`; sin él, el equipo se lista pero no se puede generar. |
+| **Mapa de degradado** | Efecto de color que recolorea una foto según su brillantez con una paleta de paradas (sombras → luces) y la mezcla con el original según una intensidad. Se calcula con Pillow, sin IA y sin guardar nada (B-29, ADR 0017). |
+| **Paleta (de efecto)** | Conjunto ordenado de colores del mapa de degradado: una de las seis predefinidas o tres colores propios (sombras, medios y luces). |
+| **Foco (de luz)** | Resplandor blanco suave en modo Superponer que se coloca sobre una foto con efecto. Por defecto va en la cara del personaje principal, detectada con Apple Vision, y se puede mover con un clic (B-29, ADR 0018). |
