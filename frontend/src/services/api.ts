@@ -15,6 +15,9 @@ import type {
   JobResponse,
   LoraSummary,
   ModelsResponse,
+  EffectFocusSuggestion,
+  EffectPalettesResponse,
+  EffectRenderPayload,
   PronosticoRenderPayload,
   PronosticoTeamsResponse,
   ServerErrorKind,
@@ -249,4 +252,33 @@ export const api = {
       },
       RENDER_TIMEOUT_MS,
     ),
+
+  /** Ready-made palettes of the gradient-map colour effect (Efectos). */
+  getEffectPalettes: () => request<EffectPalettesResponse>('/effects/palettes'),
+  /** Applies the effect to a photo and returns the PNG. Nothing is persisted. */
+  renderEffect: (payload: EffectRenderPayload) => {
+    const form = new FormData()
+    form.append('image', payload.image)
+    form.append('intensity', String(payload.intensity))
+    if (payload.colors) {
+      form.append('shadows', payload.colors.shadows)
+      form.append('midtones', payload.colors.midtones)
+      form.append('highlights', payload.colors.highlights)
+    } else if (payload.palette) {
+      form.append('palette', payload.palette)
+    }
+    if (payload.focus) {
+      form.append('focus_x', String(payload.focus.x))
+      form.append('focus_y', String(payload.focus.y))
+      form.append('focus_size', String(payload.focus.size))
+      form.append('focus_strength', String(payload.focus.strength))
+    }
+    return requestBlob('/effects/render', { method: 'POST', body: form }, RENDER_TIMEOUT_MS)
+  },
+  /** Default spotlight position: the main character's face, else the centre of the action. */
+  suggestEffectFocus: (image: Blob) => {
+    const form = new FormData()
+    form.append('image', image)
+    return request<EffectFocusSuggestion>('/effects/focus', { method: 'POST', body: form })
+  },
 }

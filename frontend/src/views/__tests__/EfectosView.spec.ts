@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+import EfectosView from '../EfectosView.vue'
+import { useEffectsStore } from '@/stores/effects'
+import { effectPalettesFixture } from '@/__tests__/fixtures'
+import { api } from '@/services/api'
+
+function pngBlob(): Blob {
+  return new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+}
+
+vi.mock('@/modules/editor/imageInput', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/modules/editor/imageInput')>()
+  return {
+    ...original,
+    loadImage: (file: File) =>
+      original.loadImage(file, () => Promise.resolve({ width: 1240, height: 698 })),
+  }
+})
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+  vi.spyOn(api, 'renderEffect').mockResolvedValue(pngBlob())
+  vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
+    x: 0.4,
+    y: 0.2,
+    source: 'face',
+    faces: 2,
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+async function mountView() {
+  const wrapper = mount(EfectosView)
+  await flushPromises()
+  return wrapper
+}
+
+async function chooseFile() {
+  const store = useEffectsStore()
+  await store.setFile(new File([new Uint8Array(512)], 'jugada.jpg', { type: 'image/jpeg' }))
+  await flushPromises()
+  return store
+}
+
+describe('EfectosView', () => {
+  it('lists the palettes plus the custom one, the first selected', async () => {
+    const wrapper = await mountView()
+    const radios = wrapper.findAll('[role="radio"]')
+
+    expect(radios.map((radio) => radio.text())).toEqual(['Ámbar', 'Índigo', 'Personalizada'])
+    expect(radios[0]!.attributes('aria-checked')).toBe('true')
+    expect(wrapper.text()).toContain('Elige una foto')
+    expect(wrapper.text()).not.toContain('Tus tres colores')
+  })
+
+  it('disables the download until there is a result', async () => {
+    const wrapper = await mountView()
+    const download = () =>
+      wrapper.findAll('button').find((button) => button.text() === 'Descargar PNG')!
+
+    expect(download().attributes('disabled')).toBeDefined()
+
+    await chooseFile()
+
+    expect(download().attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('img[alt="Foto con el efecto"]').attributes('src')).toMatch(/^blob:/)
+    expect(wrapper.text()).toContain('1240 × 698 px')
+  })
+
+  it('shows the three colour pickers when the custom palette is chosen', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.findAll('[role="radio"]')[2]!.trigger('click')
+
+    expect(wrapper.text()).toContain('Tus tres colores')
+    expect(wrapper.findAll('input[type="color"]')).toHaveLength(3)
+  })
+
+  it('switches between the result and the original', async () => {
+    const wrapper = await mountView()
+    await chooseFile()
+
+    const original = wrapper
+      .findAll('input[type="radio"]')
+      .find((i) => (i.element as HTMLInputElement).value === 'original')
+    await original!.setValue(true)
+
+    expect(wrapper.find('img[alt="Foto original"]').exists()).toBe(true)
+  })
+
+  it('shows the validation message of a rejected file', async () => {
+    const wrapper = await mountView()
+    const store = useEffectsStore()
+
+    await store.setFile(new File(['x'], 'nota.txt', { type: 'text/plain' }))
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toMatch(/Formato no admitido/)
+  })
+
+  it('hides the spotlight controls until the spotlight is switched on', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('#efecto-focus-size').exists()).toBe(false)
+
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+
+    expect(wrapper.find('#efecto-focus-size').exists()).toBe(true)
+    expect(wrapper.find('#efecto-focus-strength').exists()).toBe(true)
+  })
+
+  it('explains that the spotlight sits on the main face and lets you go back to it', async () => {
+    const wrapper = await mountView()
+    await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Colocado en la cara principal')
+    const store = useEffectsStore()
+    store.moveFocus(0.9, 0.9)
+    const reset = wrapper.findAll('button').find((b) => b.text() === 'Volver a la cara principal')!
+    expect(reset.attributes('disabled')).toBeUndefined()
+
+    await reset.trigger('click')
+
+    expect([store.focusX, store.focusY]).toEqual([0.4, 0.2])
+  })
+
+  it('says when no face was found', async () => {
+    vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
+      x: 0.5,
+      y: 0.4,
+      source: 'saliency',
+      faces: 0,
+    })
+    const wrapper = await mountView()
+    await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No se detectó ninguna cara')
+  })
+})

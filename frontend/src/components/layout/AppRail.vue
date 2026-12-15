@@ -7,6 +7,7 @@ const items: { to: string; label: string; icon: IconName }[] = [
   { to: '/editor', label: 'Editor', icon: 'editor' },
   { to: '/history', label: 'Historial', icon: 'history' },
   { to: '/pronosticos', label: 'Pronósticos', icon: 'pronosticos' },
+  { to: '/efectos', label: 'Efectos', icon: 'efectos' },
   { to: '/lora', label: 'LoRA', icon: 'lora' },
   { to: '/models', label: 'Modelos', icon: 'models' },
   { to: '/settings', label: 'Ajustes', icon: 'settings' },

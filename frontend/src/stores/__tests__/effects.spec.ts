@@ -1,0 +1,259 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+
+import { CUSTOM_PALETTE, useEffectsStore } from '../effects'
+import { effectPalettesFixture } from '@/__tests__/fixtures'
+import { api, ApiError } from '@/services/api'
+
+function pngBlob(): Blob {
+  return new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+}
+
+function photo(name = 'jugada.jpg'): File {
+  return new File([new Uint8Array(2048)], name, { type: 'image/jpeg' })
+}
+
+// jsdom cannot decode images: report a valid size instead.
+vi.mock('@/modules/editor/imageInput', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/modules/editor/imageInput')>()
+  return {
+    ...original,
+    loadImage: (file: File) =>
+      original.loadImage(file, () => Promise.resolve({ width: 1240, height: 698 })),
+  }
+})
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const faceSuggestion = { x: 0.4, y: 0.2, source: 'face', faces: 2 } as const
+
+async function loadedStore() {
+  vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+  const render = vi.spyOn(api, 'renderEffect').mockResolvedValue(pngBlob())
+  const suggest = vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue(faceSuggestion)
+  const store = useEffectsStore()
+  await store.load()
+  return { store, render, suggest }
+}
+
+describe('effects store', () => {
+  it('starts on the first palette with its intensity and renders nothing without a photo', async () => {
+    const { store, render } = await loadedStore()
+    await vi.advanceTimersByTimeAsync(300)
+
+    expect(store.paletteId).toBe('ambar')
+    expect(store.intensity).toBe(0.66)
+    expect(render).not.toHaveBeenCalled()
+    expect(store.previewUrl).toBeNull()
+  })
+
+  it('renders as soon as a photo is chosen', async () => {
+    const { store, render } = await loadedStore()
+    const file = photo()
+
+    await store.setFile(file)
+
+    expect(render).toHaveBeenCalledWith({ image: file, intensity: 0.66, palette: 'ambar' })
+    expect(store.previewUrl).toMatch(/^blob:/)
+    expect(store.rendering).toBe(false)
+  })
+
+  it('re-renders after a pause when the palette changes, adopting its intensity', async () => {
+    const { store, render } = await loadedStore()
+    await store.setFile(photo())
+    render.mockClear()
+
+    store.select('indigo')
+    await nextTick()
+    expect(render).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(render.mock.calls[0]![0]).toMatchObject({ palette: 'indigo', intensity: 0.5 })
+  })
+
+  it('sends the three colours, starting from the current palette, when it is custom', async () => {
+    const { store, render } = await loadedStore()
+    await store.setFile(photo())
+    render.mockClear()
+
+    store.select(CUSTOM_PALETTE)
+    expect(store.customColors).toEqual({
+      shadows: '#123303',
+      midtones: '#da6e04',
+      highlights: '#fffdfc',
+    })
+    store.customColors.midtones = '#ff0000'
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(render).toHaveBeenCalledTimes(1)
+    const payload = render.mock.calls[0]![0]
+    expect(payload.colors).toEqual({
+      shadows: '#123303',
+      midtones: '#ff0000',
+      highlights: '#fffdfc',
+    })
+    expect(payload.palette).toBeUndefined()
+  })
+
+  it('collapses a burst of slider changes into one render', async () => {
+    const { store, render } = await loadedStore()
+    await store.setFile(photo())
+    render.mockClear()
+
+    for (const value of [0.2, 0.3, 0.4, 0.5]) {
+      store.intensity = value
+      await nextTick()
+    }
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(render.mock.calls[0]![0].intensity).toBe(0.5)
+  })
+
+  it('rejects a file that is not an image without calling the API', async () => {
+    const { store, render } = await loadedStore()
+
+    await store.setFile(new File(['x'], 'nota.txt', { type: 'text/plain' }))
+
+    expect(store.loadError).toMatch(/Formato no admitido/)
+    expect(store.image).toBeNull()
+    expect(render).not.toHaveBeenCalled()
+  })
+
+  it('shows the API error and drops the stale preview when a render fails', async () => {
+    const { store, render } = await loadedStore()
+    await store.setFile(photo())
+    render.mockRejectedValueOnce(new ApiError('http', 'La imagen no se pudo procesar.', 422))
+
+    await store.render()
+
+    expect(store.renderError).toBe('La imagen no se pudo procesar.')
+    expect(store.previewUrl).toBeNull()
+    expect(store.rendering).toBe(false)
+  })
+
+  it('only keeps the latest result when renders overlap', async () => {
+    const { store, render } = await loadedStore()
+    await store.setFile(photo())
+    let resolveFirst: (blob: Blob) => void = () => {}
+    render.mockImplementationOnce(() => new Promise<Blob>((resolve) => (resolveFirst = resolve)))
+    render.mockResolvedValueOnce(pngBlob())
+    const createUrl = vi.spyOn(URL, 'createObjectURL')
+    createUrl.mockClear()
+
+    const first = store.render()
+    await store.render()
+    resolveFirst(pngBlob())
+    await first
+
+    expect(createUrl).toHaveBeenCalledTimes(1)
+  })
+
+  describe('spotlight', () => {
+    it('is off by default and takes its size and strength from the backend defaults', async () => {
+      const { store, render } = await loadedStore()
+      await store.setFile(photo())
+
+      expect(store.focusEnabled).toBe(false)
+      expect(store.focusSize).toBe(0.236)
+      expect(store.focusStrength).toBe(0.67)
+      expect(render.mock.calls[0]![0].focus).toBeUndefined()
+    })
+
+    it('moves to the detected face when a photo is chosen', async () => {
+      const { store, suggest } = await loadedStore()
+      const file = photo()
+
+      await store.setFile(file)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(suggest).toHaveBeenCalledWith(file)
+      expect(store.suggestion).toEqual(faceSuggestion)
+      expect([store.focusX, store.focusY]).toEqual([0.4, 0.2])
+    })
+
+    it('sends the spotlight once enabled and re-renders when it moves', async () => {
+      const { store, render } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+      render.mockClear()
+
+      store.focusEnabled = true
+      await vi.advanceTimersByTimeAsync(200)
+      expect(render).toHaveBeenCalledTimes(1)
+      expect(render.mock.calls[0]![0].focus).toEqual({
+        x: 0.4,
+        y: 0.2,
+        size: 0.236,
+        strength: 0.67,
+      })
+
+      store.moveFocus(0.7, 0.6)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(render).toHaveBeenCalledTimes(2)
+      expect(render.mock.calls[1]![0].focus).toMatchObject({ x: 0.7, y: 0.6 })
+    })
+
+    it('does not re-render when the spotlight changes while it is off', async () => {
+      const { store, render } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+      render.mockClear()
+
+      store.moveFocus(0.1, 0.9)
+      store.focusSize = 0.4
+      await vi.advanceTimersByTimeAsync(300)
+
+      expect(render).not.toHaveBeenCalled()
+    })
+
+    it('keeps the point inside the photo and goes back to the detected face', async () => {
+      const { store } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+
+      store.moveFocus(1.4, -0.3)
+      expect([store.focusX, store.focusY]).toEqual([1, 0])
+
+      store.resetFocus()
+      expect([store.focusX, store.focusY]).toEqual([0.4, 0.2])
+    })
+
+    it('keeps working when the detection fails', async () => {
+      const { store, suggest } = await loadedStore()
+      suggest.mockRejectedValueOnce(new ApiError('network', 'Sin conexión'))
+
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(store.suggestion).toBeNull()
+      expect(store.loadError).toBeNull()
+      expect(store.previewUrl).toMatch(/^blob:/)
+    })
+
+    it('ignores a detection that arrives after another photo was chosen', async () => {
+      const { store, suggest } = await loadedStore()
+      let resolveFirst: (value: typeof faceSuggestion) => void = () => {}
+      suggest.mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      suggest.mockResolvedValueOnce({ x: 0.8, y: 0.3, source: 'saliency', faces: 0 })
+
+      await store.setFile(photo('a.jpg'))
+      await store.setFile(photo('b.jpg'))
+      await vi.advanceTimersByTimeAsync(0)
+      resolveFirst(faceSuggestion)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect([store.focusX, store.focusY]).toEqual([0.8, 0.3])
+    })
+  })
+})
