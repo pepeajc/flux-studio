@@ -10,6 +10,7 @@ dependencies = [
     "pillow>=13,<14",
     "psutil>=7.2,<8",
     "pydantic-settings>=2.16,<3",
+    "pyobjc-framework-vision>=13.1 ; sys_platform == 'darwin'",
     "python-multipart>=0.0.34",
     "uvicorn[standard]>=0.55,<0.56",
 ]
@@ -52,8 +53,8 @@ python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
 
-# ML libraries ship no type stubs; the provider imports them lazily behind typed wrappers.
+# ML libraries and PyObjC ship no type stubs; they are imported lazily behind typed wrappers.
 [[tool.mypy.overrides]]
-module = ["mflux.*", "mlx.*"]
+module = ["mflux.*", "mlx.*", "Vision", "Vision.*"]
 ignore_missing_imports = true
 follow_imports = "skip"

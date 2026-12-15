@@ -510,6 +510,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/effects/palettes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Palettes
+         * @description Ready-made palettes for the gradient-map effect.
+         */
+        get: operations["get_palettes_api_v1_effects_palettes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/effects/focus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Focus
+         * @description Default spotlight position: the main character's face, else the centre of the action.
+         */
+        post: operations["suggest_focus_api_v1_effects_focus_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/effects/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Effect
+         * @description Applies the gradient map, and optionally a spotlight, to a photo. Nothing is stored.
+         */
+        post: operations["render_effect_api_v1_effects_render_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -585,6 +645,60 @@ export interface components {
              * @description Camera angle. Required with `model_preference=angles`, refused otherwise.
              */
             angle?: ("left45" | "right45" | "low30" | "high30") | null;
+        };
+        /** Body_render_effect_api_v1_effects_render_post */
+        Body_render_effect_api_v1_effects_render_post: {
+            /**
+             * Image
+             * Format: binary
+             * @description PNG, JPEG, WebP or AVIF
+             */
+            image: string;
+            /**
+             * Palette
+             * @description Id from GET /effects/palettes
+             */
+            palette?: string | null;
+            /**
+             * Shadows
+             * @description #RRGGBB, with the other two
+             */
+            shadows?: string | null;
+            /** Midtones */
+            midtones?: string | null;
+            /** Highlights */
+            highlights?: string | null;
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+            /**
+             * Focus X
+             * @description Spotlight centre, 0..1 of the width; needs `focus_y`
+             */
+            focus_x?: number | null;
+            /** Focus Y */
+            focus_y?: number | null;
+            /**
+             * Focus Size
+             * @default 0.236
+             */
+            focus_size: number;
+            /**
+             * Focus Strength
+             * @default 0.67
+             */
+            focus_strength: number;
+        };
+        /** Body_suggest_focus_api_v1_effects_focus_post */
+        Body_suggest_focus_api_v1_effects_focus_post: {
+            /**
+             * Image
+             * Format: binary
+             * @description PNG, JPEG, WebP or AVIF
+             */
+            image: string;
         };
         /**
          * Capability
@@ -700,6 +814,57 @@ export interface components {
         DeletionResult: {
             /** Deleted */
             deleted: number;
+        };
+        /**
+         * EffectFocusSuggestion
+         * @description Where the spotlight should go by default, as 0..1 of the photo's width and height.
+         */
+        EffectFocusSuggestion: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "face" | "saliency" | "center";
+            /** Faces */
+            faces: number;
+        };
+        /**
+         * EffectPalette
+         * @description A ready-made palette: gradient stops from shadows to highlights and its usual intensity.
+         */
+        EffectPalette: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Stops */
+            stops: components["schemas"]["EffectStop"][];
+            /** Intensity */
+            intensity: number;
+        };
+        /** EffectPalettesResponse */
+        EffectPalettesResponse: {
+            /** Palettes */
+            palettes: components["schemas"]["EffectPalette"][];
+            /** Custom Midpoint */
+            custom_midpoint: number;
+            /** Default Intensity */
+            default_intensity: number;
+            /** Default Focus Size */
+            default_focus_size: number;
+            /** Default Focus Strength */
+            default_focus_strength: number;
+        };
+        /** EffectStop */
+        EffectStop: {
+            /** Position */
+            position: number;
+            /** Color */
+            color: string;
         };
         /** EngineInfo */
         EngineInfo: {
@@ -2508,6 +2673,119 @@ export interface operations {
                 };
             };
             /** @description Same team or unknown format */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_palettes_api_v1_effects_palettes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectPalettesResponse"];
+                };
+            };
+        };
+    };
+    suggest_focus_api_v1_effects_focus_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_suggest_focus_api_v1_effects_focus_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectFocusSuggestion"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid image */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    render_effect_api_v1_effects_render_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_render_effect_api_v1_effects_render_post"];
+            };
+        };
+        responses: {
+            /** @description PNG with the effect */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Unknown palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid image, colours or intensity */
             422: {
                 headers: {
                     [name: string]: unknown;
