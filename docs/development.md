@@ -116,6 +116,14 @@ Para probar los errores, incluye en la instrucción:
 
 Todo lo que genera la app vive en `storage/` (ignorado por Git). Para empezar de cero, para el backend y borra la carpeta: se vuelve a crear al arrancar. Los trabajos que estaban en curso cuando se paró el backend aparecen como «Interrumpida».
 
+## Efectos de color (B-29)
+
+La pantalla `/efectos` aplica un mapa de degradado con Pillow (ADR 0017): no usa motores de imagen,
+red ni variables de entorno nuevas, y no guarda nada en `storage/`. Las paletas predefinidas están en
+`backend/app/services/effects/gradient_map.py`. El **foco** busca la cara principal con Apple Vision (`pyobjc-framework-Vision`, solo macOS, ADR 0018): sin ella arranca en un punto fijo y se mueve a mano. Para comparar el efecto con retoques hechos a mano,
+copia los pares a `models/benchmarks/b29/pairs/` (`pN-original.jpg` y `pN-retouched.jpg`; ignorado por
+Git) y mide el error medio con el servicio.
+
 ## Pronósticos NBA (B-37)
 
 La pantalla `/pronosticos` compone enfrentamientos con Pillow, sin motores de imagen ni llamadas a

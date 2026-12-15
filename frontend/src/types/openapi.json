@@ -1566,6 +1566,138 @@
           }
         }
       }
+    },
+    "/api/v1/effects/palettes": {
+      "get": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Get Palettes",
+        "description": "Ready-made palettes for the gradient-map effect.",
+        "operationId": "get_palettes_api_v1_effects_palettes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectPalettesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/effects/focus": {
+      "post": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Suggest Focus",
+        "description": "Default spotlight position: the main character's face, else the centre of the action.",
+        "operationId": "suggest_focus_api_v1_effects_focus_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_suggest_focus_api_v1_effects_focus_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectFocusSuggestion"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/effects/render": {
+      "post": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Render Effect",
+        "description": "Applies the gradient map, and optionally a spotlight, to a photo. Nothing is stored.",
+        "operationId": "render_effect_api_v1_effects_render_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_render_effect_api_v1_effects_render_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "PNG with the effect",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "Unknown palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid image, colours or intensity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1724,6 +1856,132 @@
           "prompt"
         ],
         "title": "Body_post_generation_api_v1_generations_post"
+      },
+      "Body_render_effect_api_v1_effects_render_post": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Image",
+            "description": "PNG, JPEG, WebP or AVIF"
+          },
+          "palette": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Palette",
+            "description": "Id from GET /effects/palettes"
+          },
+          "shadows": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadows",
+            "description": "#RRGGBB, with the other two"
+          },
+          "midtones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Midtones"
+          },
+          "highlights": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlights"
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          },
+          "focus_x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus X",
+            "description": "Spotlight centre, 0..1 of the width; needs `focus_y`"
+          },
+          "focus_y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus Y"
+          },
+          "focus_size": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Focus Size",
+            "default": 0.236
+          },
+          "focus_strength": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Focus Strength",
+            "default": 0.67
+          }
+        },
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "title": "Body_render_effect_api_v1_effects_render_post"
+      },
+      "Body_suggest_focus_api_v1_effects_focus_post": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Image",
+            "description": "PNG, JPEG, WebP or AVIF"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "title": "Body_suggest_focus_api_v1_effects_focus_post"
       },
       "Capability": {
         "type": "string",
@@ -2001,6 +2259,126 @@
         ],
         "title": "DeletionResult",
         "description": "How many generations a DELETE removed (with their jobs and asset files)."
+      },
+      "EffectFocusSuggestion": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "face",
+              "saliency",
+              "center"
+            ],
+            "title": "Source"
+          },
+          "faces": {
+            "type": "integer",
+            "title": "Faces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "source",
+          "faces"
+        ],
+        "title": "EffectFocusSuggestion",
+        "description": "Where the spotlight should go by default, as 0..1 of the photo's width and height."
+      },
+      "EffectPalette": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/EffectStop"
+            },
+            "type": "array",
+            "title": "Stops"
+          },
+          "intensity": {
+            "type": "number",
+            "title": "Intensity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "stops",
+          "intensity"
+        ],
+        "title": "EffectPalette",
+        "description": "A ready-made palette: gradient stops from shadows to highlights and its usual intensity."
+      },
+      "EffectPalettesResponse": {
+        "properties": {
+          "palettes": {
+            "items": {
+              "$ref": "#/components/schemas/EffectPalette"
+            },
+            "type": "array",
+            "title": "Palettes"
+          },
+          "custom_midpoint": {
+            "type": "number",
+            "title": "Custom Midpoint"
+          },
+          "default_intensity": {
+            "type": "number",
+            "title": "Default Intensity"
+          },
+          "default_focus_size": {
+            "type": "number",
+            "title": "Default Focus Size"
+          },
+          "default_focus_strength": {
+            "type": "number",
+            "title": "Default Focus Strength"
+          }
+        },
+        "type": "object",
+        "required": [
+          "palettes",
+          "custom_midpoint",
+          "default_intensity",
+          "default_focus_size",
+          "default_focus_strength"
+        ],
+        "title": "EffectPalettesResponse"
+      },
+      "EffectStop": {
+        "properties": {
+          "position": {
+            "type": "number",
+            "title": "Position"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "color"
+        ],
+        "title": "EffectStop"
       },
       "EngineInfo": {
         "properties": {

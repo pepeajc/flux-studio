@@ -149,3 +149,37 @@ export type PronosticoAspect = PronosticoRenderPayload['aspect']
 
 /** Split style id the backend publishes (`diagonal`, `zigzag`, `wave`). */
 export type PronosticoSplit = NonNullable<PronosticoRenderPayload['split']>
+
+// ---- Efectos: gradient-map colour effect — `backend/app/schemas/effects.py`.
+
+/** `GET /api/v1/effects/palettes` — `EffectPalettesResponse`. */
+export type EffectPalettesResponse = Schemas['EffectPalettesResponse']
+
+/** A ready-made palette: stops from shadows to highlights and its usual intensity. */
+export type EffectPalette = Schemas['EffectPalette']
+
+/** `POST /api/v1/effects/focus` — where the spotlight should go by default. */
+export type EffectFocusSuggestion = Schemas['EffectFocusSuggestion']
+
+/** Spotlight placement: centre as 0..1 of the photo, falloff size and strength. */
+export interface EffectFocus {
+  x: number
+  y: number
+  /** Falloff scale as a share of the photo's longest side. */
+  size: number
+  /** 0 to 1: how much light the centre gets. */
+  strength: number
+}
+
+/** What `POST /api/v1/effects/render` takes besides the photo (multipart form fields). */
+export interface EffectRenderPayload {
+  image: Blob
+  /** Palette id; ignored when the three custom colours are given. */
+  palette?: string
+  /** `#RRGGBB` shadows, midtones and highlights, the three together. */
+  colors?: { shadows: string; midtones: string; highlights: string }
+  /** 0 to 1: how much of the gradient is blended over the photo. */
+  intensity: number
+  /** Optional spotlight over the result. */
+  focus?: EffectFocus
+}

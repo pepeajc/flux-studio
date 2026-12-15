@@ -13,6 +13,7 @@ import type {
   JobResponse,
   LoraSummary,
   ModelInfo,
+  EffectPalettesResponse,
   PronosticoTeamsResponse,
   StorageUsage,
   SystemResourcesResponse,
@@ -437,4 +438,35 @@ export const pronosticoTeamsFixture: PronosticoTeamsResponse = {
       has_logo: false,
     },
   ],
+}
+
+// ---- Efectos (gradient-map colour effect).
+
+export const effectPalettesFixture: EffectPalettesResponse = {
+  palettes: [
+    {
+      id: 'ambar',
+      name: 'Ámbar',
+      stops: [
+        { position: 0, color: '#123303' },
+        { position: 0.62, color: '#da6e04' },
+        { position: 1, color: '#fffdfc' },
+      ],
+      intensity: 0.66,
+    },
+    {
+      id: 'indigo',
+      name: 'Índigo',
+      stops: [
+        { position: 0, color: '#24175c' },
+        { position: 0.35, color: '#865764' },
+        { position: 1, color: '#e6c6a1' },
+      ],
+      intensity: 0.5,
+    },
+  ],
+  custom_midpoint: 0.6,
+  default_intensity: 0.7,
+  default_focus_size: 0.236,
+  default_focus_strength: 0.67,
 }

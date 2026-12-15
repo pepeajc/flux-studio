@@ -1,0 +1,274 @@
+"""Effects: gradient-map palettes and on-demand rendering of an uploaded photo."""
+
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.services.effects import focus as focus_module
+from app.services.effects.focus import Box, Face, FocusPoint, choose_focus, detect_focus
+from app.services.effects.gradient_map import (
+    PALETTES,
+    Focus,
+    apply_gradient_map,
+    custom_stops,
+)
+from tests.images import image_bytes
+
+URL = "/api/v1/effects"
+
+
+def _ramp() -> bytes:
+    """Left-to-right grey ramp, so every brightness level is present."""
+    image = Image.new("L", (256, 64))
+    image.putdata([x for _ in range(64) for x in range(256)])
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _pixel(png: bytes, x: int) -> tuple[int, int, int]:
+    pixel = Image.open(io.BytesIO(png)).convert("RGB").getpixel((x, 0))
+    assert isinstance(pixel, tuple)
+    return int(pixel[0]), int(pixel[1]), int(pixel[2])
+
+
+def test_palettes_are_listed_with_stops_and_defaults(client: TestClient) -> None:
+    body = client.get(f"{URL}/palettes").json()
+
+    assert [p["id"] for p in body["palettes"]] == [p.id for p in PALETTES]
+    assert body["palettes"][0]["stops"][0] == {"position": 0.0, "color": "#123303"}
+    assert 0 < body["default_intensity"] <= 1
+    assert all(0 <= p["intensity"] <= 1 for p in body["palettes"])
+
+
+def test_full_intensity_maps_black_and_white_to_the_end_colors() -> None:
+    png = apply_gradient_map(_ramp(), custom_stops("#102030", "#808080", "#f0e0d0"), 1.0)
+
+    assert _pixel(png, 0) == (0x10, 0x20, 0x30)
+    assert _pixel(png, 255) == (0xF0, 0xE0, 0xD0)
+
+
+def test_zero_intensity_keeps_the_photo() -> None:
+    source = _ramp()
+    png = apply_gradient_map(source, custom_stops("#ff0000", "#00ff00", "#0000ff"), 0.0)
+
+    assert _pixel(png, 100) == _pixel(source, 100)
+
+
+def test_render_is_deterministic_and_keeps_the_size(client: TestClient) -> None:
+    def render() -> bytes:
+        response = client.post(
+            f"{URL}/render",
+            files={"image": ("foto.png", image_bytes(size=(320, 200)), "image/png")},
+            data={"palette": "ambar", "intensity": "0.66"},
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/png"
+        return response.content
+
+    first = render()
+    assert first == render()
+    assert Image.open(io.BytesIO(first)).size == (320, 200)
+
+
+def test_render_accepts_three_custom_colors(client: TestClient) -> None:
+    response = client.post(
+        f"{URL}/render",
+        files={"image": ("foto.png", _ramp(), "image/png")},
+        data={
+            "shadows": "#000000",
+            "midtones": "#ff0000",
+            "highlights": "#ffffff",
+            "intensity": "1",
+        },
+    )
+
+    assert response.status_code == 200
+    assert _pixel(response.content, 255) == (255, 255, 255)
+
+
+@pytest.mark.parametrize(
+    ("data", "status", "kind"),
+    [
+        ({"palette": "no-existe"}, 404, "not_found"),
+        ({}, 422, "invalid_input"),
+        ({"shadows": "#000000"}, 422, "invalid_input"),
+        ({"shadows": "rojo", "midtones": "#ff0000", "highlights": "#ffffff"}, 422, "invalid_input"),
+        ({"palette": "ambar", "intensity": "1.5"}, 422, None),
+    ],
+)
+def test_render_rejects_bad_requests(
+    client: TestClient, data: dict[str, str], status: int, kind: str | None
+) -> None:
+    response = client.post(
+        f"{URL}/render",
+        files={"image": ("foto.png", image_bytes(), "image/png")},
+        data=data,
+    )
+
+    assert response.status_code == status
+    if kind is not None:
+        assert response.json()["error"]["kind"] == kind
+
+
+def test_render_rejects_a_file_that_is_not_an_image(client: TestClient) -> None:
+    response = client.post(
+        f"{URL}/render",
+        files={"image": ("foto.png", b"no soy una imagen", "image/png")},
+        data={"palette": "ambar"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["kind"] == "invalid_input"
+
+
+# ---- Spotlight ("foco")
+
+
+def _grey(size: tuple[int, int] = (200, 100), level: int = 60) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (level, level, level)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _brightness(png: bytes, point: tuple[int, int]) -> int:
+    pixel = Image.open(io.BytesIO(png)).convert("RGB").getpixel(point)
+    assert isinstance(pixel, tuple)
+    return int(pixel[0])
+
+
+def test_spotlight_lights_its_centre_and_fades_with_distance() -> None:
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")  # keeps the grey flat
+    plain = apply_gradient_map(_grey(), stops, 0.0)
+    lit = apply_gradient_map(_grey(), stops, 0.0, Focus(x=0.25, y=0.5, size=0.1, strength=1.0))
+
+    assert _brightness(plain, (50, 50)) == 60
+    assert _brightness(lit, (50, 50)) == 120  # Overlay with white doubles a dark pixel.
+    middle = _brightness(lit, (70, 50))
+    assert 60 < middle < 120
+    assert _brightness(lit, (190, 50)) == 60  # far away: untouched.
+
+
+def test_spotlight_strength_zero_changes_nothing() -> None:
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
+    plain = apply_gradient_map(_grey(), stops, 0.0)
+
+    assert apply_gradient_map(_grey(), stops, 0.0, Focus(0.5, 0.5, 0.3, 0.0)) == plain
+
+
+def test_spotlight_can_sit_on_the_border_without_failing() -> None:
+    for x, y in ((0.0, 0.0), (1.0, 1.0), (0.0, 1.0)):
+        png = apply_gradient_map(
+            _grey(), custom_stops("#000000", "#808080", "#ffffff"), 0.5, Focus(x, y)
+        )
+        assert Image.open(io.BytesIO(png)).size == (200, 100)
+
+
+def test_render_with_a_spotlight_is_brighter_there(client: TestClient) -> None:
+    def render(extra: dict[str, str]) -> bytes:
+        response = client.post(
+            f"{URL}/render",
+            files={"image": ("foto.png", _grey((320, 200)), "image/png")},
+            data={"shadows": "#3c3c3c", "midtones": "#3c3c3c", "highlights": "#3c3c3c", **extra},
+        )
+        assert response.status_code == 200
+        return response.content
+
+    plain = render({"intensity": "0"})
+    lit = render({"intensity": "0", "focus_x": "0.5", "focus_y": "0.5", "focus_size": "0.1"})
+
+    assert _brightness(lit, (160, 100)) > _brightness(plain, (160, 100))
+    assert _brightness(lit, (5, 5)) == _brightness(plain, (5, 5))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"focus_x": "0.5"}, {"focus_y": "0.5"}, {"focus_x": "2", "focus_y": "0.5"}],
+)
+def test_render_rejects_an_incomplete_or_out_of_range_spotlight(
+    client: TestClient, extra: dict[str, str]
+) -> None:
+    response = client.post(
+        f"{URL}/render",
+        files={"image": ("foto.png", image_bytes(), "image/png")},
+        data={"palette": "ambar", **extra},
+    )
+
+    assert response.status_code == 422
+
+
+def test_palettes_publish_the_spotlight_defaults(client: TestClient) -> None:
+    body = client.get(f"{URL}/palettes").json()
+
+    assert 0 < body["default_focus_size"] <= 1
+    assert 0 < body["default_focus_strength"] <= 1
+
+
+def _face(x: float, y: float, size: float, sharpness: float = 50.0) -> Face:
+    return Face(Box(x - size / 2, y - size / 2, size, size), sharpness)
+
+
+def test_choose_focus_prefers_the_sharp_face_over_a_bigger_blurred_one() -> None:
+    player = _face(0.38, 0.2, 0.12, sharpness=67.0)
+    spectator = _face(0.6, 0.8, 0.13, sharpness=36.0)
+
+    point = choose_focus([spectator, player], None)
+
+    assert (point.x, point.y, point.source, point.faces) == (0.38, 0.2, "face", 2)
+
+
+def test_choose_focus_favours_faces_inside_the_salient_region() -> None:
+    inside = _face(0.5, 0.4, 0.1)
+    outside = _face(0.05, 0.4, 0.11)
+
+    assert choose_focus([outside, inside], Box(0.3, 0.1, 0.5, 0.6)).x == 0.5
+
+
+def test_choose_focus_without_faces_uses_the_salient_centre_then_a_fixed_point() -> None:
+    saliency = choose_focus([], Box(0.2, 0.2, 0.4, 0.2))
+    assert (saliency.x, saliency.y) == pytest.approx((0.4, 0.3))
+    assert (saliency.source, saliency.faces) == ("saliency", 0)
+    fallback = choose_focus([], None)
+    assert (fallback.source, fallback.faces) == ("center", 0)
+
+
+def test_detect_focus_degrades_to_a_fixed_point_when_vision_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(focus_module, "_vision_scan", lambda _jpeg: None)
+
+    assert detect_focus(image_bytes()).source == "center"
+
+
+def test_detect_focus_survives_a_vision_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(_jpeg: bytes) -> None:
+        raise RuntimeError("Vision falló")
+
+    monkeypatch.setattr(focus_module, "_vision_scan", boom)
+
+    assert detect_focus(image_bytes()).source == "center"
+
+
+def test_focus_endpoint_returns_the_detected_point(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "app.api.v1.effects.detect_focus", lambda _data: FocusPoint(0.4, 0.25, "face", 3)
+    )
+
+    response = client.post(
+        f"{URL}/focus", files={"image": ("foto.png", image_bytes(), "image/png")}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"x": 0.4, "y": 0.25, "source": "face", "faces": 3}
+
+
+def test_focus_endpoint_rejects_a_file_that_is_not_an_image(client: TestClient) -> None:
+    response = client.post(
+        f"{URL}/focus", files={"image": ("foto.png", b"no soy una imagen", "image/png")}
+    )
+
+    assert response.status_code == 422

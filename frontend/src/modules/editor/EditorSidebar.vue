@@ -79,10 +79,14 @@ const promptLength = computed(() => editor.prompt.length)
     <div class="field">
       <span id="engine-label" class="label">Motor</span>
       <div v-if="editor.selectedLora" class="notice lock" role="status">
-        <p>
-          {{ editor.resolution.model?.name ?? editor.resolution.reason }}: lo fija el LoRA «{{
+        <p v-if="editor.resolution.model">
+          {{ editor.resolution.model.name }}: lo fija el LoRA «{{
             editor.selectedLora.dataset_name
           }}», que solo funciona con su modelo base.
+        </p>
+        <p v-else>
+          {{ editor.resolution.reason }} Lo fija el LoRA «{{ editor.selectedLora.dataset_name }}»,
+          que solo funciona con su modelo base.
         </p>
         <UiButton :disabled="editor.isRunning" @click="editor.loraId = null">
           Quitar LoRA

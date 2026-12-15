@@ -1,5 +1,6 @@
 <script setup lang="ts">
-export type IconName = 'editor' | 'history' | 'lora' | 'models' | 'settings' | 'pronosticos'
+export type IconName =
+  'editor' | 'history' | 'lora' | 'models' | 'settings' | 'pronosticos' | 'efectos'
 
 defineProps<{ name: IconName }>()
 </script>
@@ -40,6 +41,10 @@ defineProps<{ name: IconName }>()
       <circle cx="10" cy="10" r="6.5" />
       <path d="M3.5 10h13M10 3.5v13" />
       <path d="M5.4 5.4c2.5 1.2 6.7 1.2 9.2 0M5.4 14.6c2.5-1.2 6.7-1.2 9.2 0" />
+    </template>
+    <template v-else-if="name === 'efectos'">
+      <rect x="3" y="3" width="14" height="14" rx="1.5" />
+      <path d="M3 14 14 3M3 9.5 9.5 3M8 17l9-9" />
     </template>
     <template v-else>
       <path d="M4 5.5h7M15 5.5h1M4 14.5h1M9 14.5h7" />

@@ -37,6 +37,13 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/PronosticosView.vue'),
   },
   {
+    // Gradient-map colour effect on an uploaded photo, with selectable palettes (B-29).
+    path: '/efectos',
+    name: 'efectos',
+    meta: { title: 'Efectos', fullBleed: true },
+    component: () => import('@/views/EfectosView.vue'),
+  },
+  {
     // The LoRA Studio: datasets to train on and the training runs themselves.
     path: '/lora',
     redirect: '/lora/trainings',
