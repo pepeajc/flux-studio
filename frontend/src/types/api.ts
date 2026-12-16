@@ -138,6 +138,12 @@ export type PronosticoTeam = Schemas['PronosticoTeam']
 /** `GET /api/v1/pronosticos/teams` — `PronosticoTeamsResponse`. */
 export type PronosticoTeamsResponse = Schemas['PronosticoTeamsResponse']
 
+/** `POST /api/v1/pronosticos/batch`: every pair of the chosen teams (B-38). */
+export type PronosticoBatchPayload = Schemas['PronosticoBatchRequest']
+
+/** Progress of a batch; its ZIP can be downloaded once `status` is `completed`. */
+export type PronosticoBatch = Schemas['PronosticoBatchResponse']
+
 /** One output format with the pixel size it produces (`PronosticoAspectInfo`). */
 export type PronosticoAspectInfo = Schemas['PronosticoAspectInfo']
 

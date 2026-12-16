@@ -21,6 +21,8 @@ import type {
   EffectRenderPayload,
   SavedPalette,
   SavedPaletteInput,
+  PronosticoBatch,
+  PronosticoBatchPayload,
   PronosticoRenderPayload,
   PronosticoTeamsResponse,
   ServerErrorKind,
@@ -256,6 +258,26 @@ export const api = {
         body: JSON.stringify(payload),
       },
       RENDER_TIMEOUT_MS,
+    ),
+
+  /** Starts rendering every pair of the chosen teams into a ZIP; poll `getPronosticoBatch`. */
+  startPronosticoBatch: (payload: PronosticoBatchPayload) =>
+    request<PronosticoBatch>('/pronosticos/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  getPronosticoBatch: (batchId: string) =>
+    request<PronosticoBatch>(`/pronosticos/batch/${encodeURIComponent(batchId)}`),
+  /** Cancels a running batch, or throws away a finished one. */
+  discardPronosticoBatch: async (batchId: string) => {
+    await send(`/pronosticos/batch/${encodeURIComponent(batchId)}`, { method: 'DELETE' })
+  },
+  downloadPronosticoBatch: (batchId: string) =>
+    requestBlob(
+      `/pronosticos/batch/${encodeURIComponent(batchId)}/download`,
+      { headers: { Accept: 'application/zip' } },
+      BATCH_TIMEOUT_MS,
     ),
 
   /** Ready-made palettes of the gradient-map colour effect (Efectos). */

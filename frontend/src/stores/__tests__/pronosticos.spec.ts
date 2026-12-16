@@ -205,3 +205,125 @@ describe('pronosticos store', () => {
     })
   })
 })
+
+describe('pronosticos store batch', () => {
+  const running = { id: 'b1', status: 'running' as const, total: 3, done: 1, error: null }
+
+  async function batchStore() {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
+    const store = usePronosticosStore()
+    await store.load()
+    await nextTick()
+    return store
+  }
+
+  it('counts the pairs of the chosen teams and picks all or none', async () => {
+    const store = await batchStore()
+
+    store.selectAllBatchTeams(true)
+    const n = store.availableTeams.length
+    expect(store.batchTeams).toHaveLength(n)
+    expect(store.batchPairs).toBe((n * (n - 1)) / 2)
+
+    store.selectAllBatchTeams(false)
+    store.toggleBatchTeam('boston-celtics')
+    store.toggleBatchTeam('los-angeles-lakers')
+    expect(store.batchPairs).toBe(1)
+    store.toggleBatchTeam('boston-celtics')
+    expect(store.batchTeams).toEqual(['los-angeles-lakers'])
+  })
+
+  it('starts the batch, follows its progress and stops when it completes', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = await batchStore()
+      const start = vi.spyOn(api, 'startPronosticoBatch').mockResolvedValue({ ...running, done: 0 })
+      const get = vi
+        .spyOn(api, 'getPronosticoBatch')
+        .mockResolvedValueOnce(running)
+        .mockResolvedValueOnce({ ...running, status: 'completed', done: 3 })
+      store.aspect = '1:1'
+      store.toggleBatchTeam('boston-celtics')
+      store.toggleBatchTeam('los-angeles-lakers')
+
+      await store.startBatch()
+      expect(start).toHaveBeenCalledWith({
+        teams: ['boston-celtics', 'los-angeles-lakers'],
+        aspect: '1:1',
+        split: 'diagonal',
+      })
+      expect(store.batchRunning).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(500)
+      expect(store.batch?.done).toBe(1)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(store.batch?.status).toBe('completed')
+
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(get).toHaveBeenCalledTimes(2) // no polling after it finished
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not start with fewer than two teams and shows a start error', async () => {
+    const store = await batchStore()
+    const start = vi
+      .spyOn(api, 'startPronosticoBatch')
+      .mockRejectedValue(new ApiError('http', 'Ya hay un lote en marcha.'))
+
+    store.toggleBatchTeam('boston-celtics')
+    await store.startBatch()
+    expect(start).not.toHaveBeenCalled()
+
+    store.toggleBatchTeam('los-angeles-lakers')
+    await store.startBatch()
+    expect(store.batchError).toBe('Ya hay un lote en marcha.')
+    expect(store.batch).toBeNull()
+  })
+
+  it('downloads the ZIP only when the batch is completed', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = await batchStore()
+      const download = vi.spyOn(api, 'downloadPronosticoBatch').mockResolvedValue(new Blob(['z']))
+      vi.spyOn(api, 'startPronosticoBatch').mockResolvedValue(running)
+      vi.spyOn(api, 'getPronosticoBatch').mockResolvedValue({
+        ...running,
+        status: 'completed',
+        done: 3,
+      })
+      store.selectAllBatchTeams(true)
+      await store.startBatch()
+
+      expect(await store.downloadBatch()).toBeNull()
+      expect(download).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(500)
+      expect(await store.downloadBatch()).toBeInstanceOf(Blob)
+      expect(download).toHaveBeenCalledWith('b1')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels a running batch and keeps following it until it stops', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = await batchStore()
+      vi.spyOn(api, 'startPronosticoBatch').mockResolvedValue(running)
+      const discard = vi.spyOn(api, 'discardPronosticoBatch').mockResolvedValue()
+      vi.spyOn(api, 'getPronosticoBatch').mockResolvedValue({ ...running, status: 'cancelled' })
+      store.selectAllBatchTeams(true)
+      await store.startBatch()
+
+      await store.cancelBatch()
+
+      expect(discard).toHaveBeenCalledWith('b1')
+      expect(store.batch?.status).toBe('cancelled')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

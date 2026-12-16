@@ -51,3 +51,21 @@ class PronosticoRenderRequest(BaseModel):
     # `#RRGGBB` overrides; omitted means the team colour (with automatic contrast adjustment).
     left_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     right_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class PronosticoBatchRequest(BaseModel):
+    """Every pair of the chosen teams, in one format and one cut (team colours as they come)."""
+
+    teams: list[str] = Field(min_length=2, max_length=30)
+    aspect: PronosticoAspect = "16:9"
+    split: PronosticoSplit = "diagonal"
+
+
+class PronosticoBatchResponse(BaseModel):
+    """Progress of the batch; the ZIP can be downloaded once `status` is `completed`."""
+
+    id: str
+    status: Literal["running", "completed", "cancelled", "failed"]
+    total: int
+    done: int
+    error: str | None = None

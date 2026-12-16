@@ -205,3 +205,93 @@ def test_logo_endpoint_404_when_the_logo_is_missing(tmp_path: Path) -> None:
 
     assert missing.status_code == 404
     assert unknown.status_code == 404
+
+
+def _wait(client: TestClient, batch_id: str, until: str = "running") -> dict[str, object]:
+    import time
+
+    for _ in range(200):
+        data = cast(dict[str, object], client.get(f"/api/v1/pronosticos/batch/{batch_id}").json())
+        if data["status"] != until:
+            return data
+        time.sleep(0.02)
+    raise AssertionError("the batch did not finish")
+
+
+def test_batch_renders_every_pair_once_into_a_zip(tmp_path: Path) -> None:
+    import zipfile
+
+    teams = ("boston-celtics", "los-angeles-lakers", "miami-heat")
+    with _client(tmp_path, logos=teams) as client:
+        started = client.post(
+            "/api/v1/pronosticos/batch", json={"teams": list(teams), "aspect": "1:1"}
+        )
+        assert started.status_code == 202
+        assert started.json()["total"] == 3
+
+        done = _wait(client, started.json()["id"])
+        assert done["status"] == "completed"
+        assert done["done"] == 3
+
+        download = client.get(f"/api/v1/pronosticos/batch/{started.json()['id']}/download")
+        assert download.status_code == 200
+        names = zipfile.ZipFile(io.BytesIO(download.content)).namelist()
+        assert sorted(names) == [
+            "boston-celtics-vs-los-angeles-lakers-1x1.png",
+            "boston-celtics-vs-miami-heat-1x1.png",
+            "los-angeles-lakers-vs-miami-heat-1x1.png",
+        ]
+
+        assert client.delete(f"/api/v1/pronosticos/batch/{started.json()['id']}").status_code == 204
+        assert client.get(f"/api/v1/pronosticos/batch/{started.json()['id']}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("teams", "status"),
+    [
+        (["boston-celtics"], 422),
+        (["boston-celtics", "boston-celtics"], 422),
+        (["boston-celtics", "no-existe"], 404),
+        (["boston-celtics", "new-orleans-pelicans"], 409),
+    ],
+)
+def test_batch_rejects_bad_selections(tmp_path: Path, teams: list[str], status: int) -> None:
+    with _client(tmp_path, logos=("boston-celtics", "los-angeles-lakers")) as client:
+        response = client.post("/api/v1/pronosticos/batch", json={"teams": teams})
+
+    assert response.status_code == status
+
+
+def test_batch_unknown_id_and_unfinished_download(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        assert client.get("/api/v1/pronosticos/batch/nope").status_code == 404
+        assert client.get("/api/v1/pronosticos/batch/nope/download").status_code == 404
+        assert client.delete("/api/v1/pronosticos/batch/nope").status_code == 404
+
+
+def test_batch_can_be_cancelled_and_only_one_runs_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    from app.services.pronosticos.renderer import render_matchup as real
+
+    release = threading.Event()
+
+    def slow(*args: object, **kwargs: object) -> bytes:
+        release.wait(5)
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("app.services.pronosticos.batch.render_matchup", slow)
+    teams = ("boston-celtics", "los-angeles-lakers", "miami-heat")
+    with _client(tmp_path, logos=teams) as client:
+        first = client.post("/api/v1/pronosticos/batch", json={"teams": list(teams)})
+        assert first.status_code == 202
+        second = client.post("/api/v1/pronosticos/batch", json={"teams": list(teams)})
+        assert second.status_code == 409
+
+        assert client.delete(f"/api/v1/pronosticos/batch/{first.json()['id']}").status_code == 204
+        release.set()
+        assert _wait(client, first.json()["id"])["status"] == "cancelled"
+        download = client.get(f"/api/v1/pronosticos/batch/{first.json()['id']}/download")
+        assert download.status_code == 409

@@ -74,3 +74,14 @@ Los logos NBA son **marcas registradas** y el repositorio es público.
   encabezados con escudo quedan fuera de esta versión (B-38).
 - Tests sin red: catálogo, render de los tres formatos, determinismo, equipo desconocido, equipo
   sin logo, mismo equipo y formato inválido; en el frontend, store y pantalla con la API simulada.
+
+## Actualización (B-38, 2026-12-16): lote con ZIP
+
+Modo «Lote» en la pantalla: se marcan equipos y se generan **todas las parejas una vez** (A-B,
+sin B-A: 29 equipos con logo = 406 imágenes) en el formato y corte elegidos, con los colores de
+cada equipo. Es un hilo de fondo (`services/pronosticos/batch.py`) que escribe un ZIP temporal
+(~0,3 s por imagen: unos 2 min para 406) y se sigue con sondeo; no usa la cola de trabajos ni el
+Historial, para mantener «sin persistencia». Un lote a la vez; el ZIP se borra al descartarlo, al
+empezar otro o al apagar la app. Alternativa descartada: encolarlo en `JobManager`, que traería
+migración y mezcla con las ediciones de IA para una tarea de décimas de segundo. El texto «VS»,
+la fecha y el escudo variable siguen fuera.

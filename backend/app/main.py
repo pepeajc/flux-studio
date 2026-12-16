@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,6 +14,7 @@ from app.db.database import Database
 from app.frontend import mount_frontend
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
+from app.services.pronosticos.batch import PronosticoBatchManager
 from app.services.storage.files import FileStore
 from app.services.system.sleep_guard import make_sleep_guard
 
@@ -34,6 +36,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await jobs.stop()
+        await asyncio.to_thread(app.state.pronostico_batches.close)
         await app.state.providers.release_all()
 
 
@@ -48,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = db
     app.state.files = files
     app.state.providers = ProviderRegistry(settings)
+    app.state.pronostico_batches = PronosticoBatchManager()
     app.state.jobs = JobManager(db, files, make_sleep_guard(settings.prevent_sleep))
 
     if settings.environment == "development":

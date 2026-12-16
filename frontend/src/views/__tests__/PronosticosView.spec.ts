@@ -149,3 +149,47 @@ describe('PronosticosView', () => {
     expect(wrapper.text()).toContain('Los Angeles Lakers')
   })
 })
+
+describe('PronosticosView batch mode', () => {
+  it('shows the team list with the pair count and starts the batch', async () => {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    vi.spyOn(api, 'renderPronostico').mockResolvedValue(
+      new Blob([new Uint8Array([0x89])], { type: 'image/png' }),
+    )
+    const start = vi.spyOn(api, 'startPronosticoBatch').mockResolvedValue({
+      id: 'b1',
+      status: 'running',
+      total: 1,
+      done: 0,
+      error: null,
+    })
+    vi.spyOn(api, 'getPronosticoBatch').mockResolvedValue({
+      id: 'b1',
+      status: 'running',
+      total: 1,
+      done: 0,
+      error: null,
+    })
+    const wrapper = mount(PronosticosView)
+    await flushPromises()
+
+    await wrapper
+      .findAll('input[type="radio"]')
+      .find((r) => r.attributes('value') === 'batch')!
+      .setValue()
+    const boxes = wrapper.findAll('[aria-label="Equipos del lote"] input[type="checkbox"]')
+    await boxes[0]!.setValue(true)
+    await boxes[1]!.setValue(true)
+
+    expect(wrapper.text()).toContain('2 → 1 parejas')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Generar lote')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('Generando… 0 de 1')
+    wrapper.unmount()
+  })
+})

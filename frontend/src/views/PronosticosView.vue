@@ -10,8 +10,11 @@ import type { PronosticoTeamsResponse } from '@/types/api'
 
 const store = usePronosticosStore()
 
-onMounted(() => void store.load())
-onBeforeUnmount(() => store.releasePreview())
+onMounted(() => {
+  void store.load()
+  store.resumeBatch()
+})
+onBeforeUnmount(() => store.release())
 
 const aspectOptions = computed(() =>
   store.aspects.map((item) => ({ value: item.id, label: item.label })),
@@ -49,6 +52,43 @@ const previewHint = computed(() =>
 const fewerThanTwo = (data: PronosticoTeamsResponse) =>
   data.teams.filter((team) => team.has_logo).length < 2
 
+const modeOptions = [
+  { value: 'single' as const, label: 'Una pareja' },
+  { value: 'batch' as const, label: 'Lote' },
+]
+
+const batchPercent = computed(() =>
+  store.batch && store.batch.total > 0
+    ? Math.round((store.batch.done / store.batch.total) * 100)
+    : 0,
+)
+
+const batchStatusText = computed(() => {
+  const batch = store.batch
+  if (!batch) return ''
+  switch (batch.status) {
+    case 'running':
+      return `Generando… ${batch.done} de ${batch.total}`
+    case 'completed':
+      return `Listo: ${batch.total} imágenes`
+    case 'cancelled':
+      return `Cancelado a las ${batch.done} de ${batch.total}`
+    default:
+      return 'El lote falló'
+  }
+})
+
+async function downloadBatch() {
+  const zip = await store.downloadBatch()
+  if (zip === null) return
+  const url = URL.createObjectURL(zip)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `pronosticos-${store.aspect.replace(':', 'x')}.zip`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 function download() {
   if (store.previewUrl === null) return
   const link = document.createElement('a')
@@ -70,11 +110,25 @@ function download() {
     >
       <div class="layout">
         <section class="stage" aria-label="Vista previa del pronóstico">
-          <div class="preview" :class="{ rendering: store.rendering }">
+          <div v-if="store.mode === 'batch'" class="preview batch-stage">
+            <p class="batch-title">
+              {{ store.batch ? batchStatusText : 'Elige los equipos del lote' }}
+            </p>
+            <progress
+              v-if="store.batch"
+              :value="store.batch.done"
+              :max="store.batch.total"
+              :aria-label="`Progreso: ${batchPercent} %`"
+            />
+            <p v-if="!store.batch" class="muted">
+              Se genera una imagen por cada pareja de los equipos marcados.
+            </p>
+          </div>
+          <div v-else class="preview" :class="{ rendering: store.rendering }">
             <img v-if="store.previewUrl" :src="store.previewUrl" :alt="previewAlt" />
             <p v-else-if="!store.rendering" class="muted">{{ previewHint }}</p>
           </div>
-          <div class="stage-foot">
+          <div v-if="store.mode === 'single'" class="stage-foot">
             <p class="muted tabular">{{ sizeLabel }}</p>
             <span v-if="store.rendering" class="spinner" aria-hidden="true" />
             <span v-else class="spacer" />
@@ -86,7 +140,55 @@ function download() {
         </section>
 
         <aside class="controls">
-          <div class="field">
+          <UiSegmented
+            v-model="store.mode"
+            :options="modeOptions"
+            label="Una pareja o un lote"
+            name="pronostico-mode"
+          />
+
+          <template v-if="store.mode === 'batch'">
+            <div class="field">
+              <span class="label">
+                Equipos
+                <span class="muted tabular">
+                  {{ store.batchTeams.length }} → {{ store.batchPairs }} parejas
+                </span>
+              </span>
+              <div class="focus-actions">
+                <UiButton
+                  variant="ghost"
+                  :disabled="store.batchRunning"
+                  @click="store.selectAllBatchTeams(true)"
+                >
+                  Todos
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  :disabled="store.batchRunning"
+                  @click="store.selectAllBatchTeams(false)"
+                >
+                  Ninguno
+                </UiButton>
+              </div>
+              <ul class="team-list" aria-label="Equipos del lote">
+                <li v-for="team in store.availableTeams" :key="team.slug">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      :checked="store.batchTeams.includes(team.slug)"
+                      :disabled="store.batchRunning"
+                      @change="store.toggleBatchTeam(team.slug)"
+                    />
+                    <img :src="pronosticoLogoUrl(team.slug)" alt="" aria-hidden="true" />
+                    {{ team.name }}
+                  </label>
+                </li>
+              </ul>
+            </div>
+          </template>
+
+          <div v-if="store.mode === 'single'" class="field">
             <label for="pronostico-left" class="label">Equipo izquierdo</label>
             <div class="picker">
               <img
@@ -108,9 +210,11 @@ function download() {
             </div>
           </div>
 
-          <UiButton variant="ghost" @click="store.swap">Intercambiar lados</UiButton>
+          <UiButton v-if="store.mode === 'single'" variant="ghost" @click="store.swap">
+            Intercambiar lados
+          </UiButton>
 
-          <div class="field">
+          <div v-if="store.mode === 'single'" class="field">
             <label for="pronostico-right" class="label">Equipo derecho</label>
             <div class="picker">
               <img
@@ -153,7 +257,7 @@ function download() {
             />
           </div>
 
-          <div class="field">
+          <div v-if="store.mode === 'single'" class="field">
             <span class="label">Colores de fondo</span>
             <div class="colors">
               <label class="color">
@@ -173,10 +277,35 @@ function download() {
             </p>
           </div>
 
-          <UiButton variant="primary" :disabled="!store.previewUrl" @click="download">
-            Descargar PNG
-          </UiButton>
-          <p class="muted hint">
+          <template v-if="store.mode === 'batch'">
+            <UiButton
+              v-if="!store.batchRunning"
+              variant="primary"
+              :disabled="store.batchTeams.length < 2"
+              @click="store.startBatch"
+            >
+              Generar lote
+            </UiButton>
+            <UiButton v-else @click="store.cancelBatch">Cancelar</UiButton>
+            <UiButton
+              v-if="store.batch?.status === 'completed'"
+              variant="primary"
+              :disabled="store.batchDownloading"
+              @click="downloadBatch"
+            >
+              {{ store.batchDownloading ? 'Preparando la descarga…' : 'Descargar ZIP' }}
+            </UiButton>
+            <p v-if="store.batchError" class="error" role="alert">{{ store.batchError }}</p>
+            <p v-else class="muted hint">
+              Una imagen por pareja (A-B, sin repetir B-A), con los colores de cada equipo.
+            </p>
+          </template>
+          <template v-else>
+            <UiButton variant="primary" :disabled="!store.previewUrl" @click="download">
+              Descargar PNG
+            </UiButton>
+          </template>
+          <p v-if="store.mode === 'single'" class="muted hint">
             Los logos son marcas registradas y viven fuera del repositorio. La imagen se genera al
             momento y no se guarda: la descarga va directa.
           </p>
@@ -354,5 +483,48 @@ input[type='color'] {
   .preview img {
     max-height: 60vh;
   }
+}
+
+.batch-stage {
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+}
+
+.batch-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.batch-stage progress {
+  width: min(28rem, 80%);
+}
+
+.team-list {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 18rem;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.team-list .check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.team-list img {
+  width: 1.25rem;
+  height: 1.25rem;
+  object-fit: contain;
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 </style>
