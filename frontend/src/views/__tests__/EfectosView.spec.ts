@@ -235,8 +235,8 @@ describe('EfectosView', () => {
 
   it('lists the batch photos and downloads the ZIP', async () => {
     const zip = vi.spyOn(api, 'renderEffectBatch').mockResolvedValue(new Blob(['zip']))
-    URL.createObjectURL = vi.fn(() => 'blob:zip')
-    URL.revokeObjectURL = vi.fn()
+    URL.createObjectURL = vi.fn<() => string>(() => 'blob:zip')
+    URL.revokeObjectURL = vi.fn<() => void>()
     const wrapper = await mountView()
     const store = useEffectsStore()
     store.addBatchFiles([
