@@ -17,6 +17,7 @@ import type {
   ModelsResponse,
   EffectFocusSuggestion,
   EffectPalettesResponse,
+  EffectBatchPayload,
   EffectRenderPayload,
   SavedPalette,
   SavedPaletteInput,
@@ -35,6 +36,8 @@ export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
 const DEFAULT_TIMEOUT_MS = 5000
 const UPLOAD_TIMEOUT_MS = 60_000
 const RENDER_TIMEOUT_MS = 30_000
+/** A batch renders up to 30 photos in one request. */
+const BATCH_TIMEOUT_MS = 300_000
 
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(
   /\/+$/,
@@ -283,6 +286,28 @@ export const api = {
       form.append('foci', JSON.stringify(payload.foci))
     }
     return requestBlob('/effects/render', { method: 'POST', body: form }, RENDER_TIMEOUT_MS)
+  },
+  /**
+   * Applies one effect to several photos and returns a ZIP of PNGs. A spotlight carries no
+   * position: the backend puts it on each photo's main face.
+   */
+  renderEffectBatch: (payload: EffectBatchPayload) => {
+    const form = new FormData()
+    for (const image of payload.images) form.append('images', image)
+    form.append('intensity', String(payload.intensity))
+    if (payload.colors) {
+      form.append('shadows', payload.colors.shadows)
+      form.append('midtones', payload.colors.midtones)
+      form.append('highlights', payload.colors.highlights)
+    } else if (payload.palette) {
+      form.append('palette', payload.palette)
+    }
+    if (payload.spotlight) form.append('foci', JSON.stringify([payload.spotlight]))
+    return requestBlob(
+      '/effects/render-batch',
+      { method: 'POST', body: form, headers: { Accept: 'application/zip' } },
+      BATCH_TIMEOUT_MS,
+    )
   },
   /** Default spotlight position: the main character's face, else the centre of the action. */
   suggestEffectFocus: (image: Blob) => {

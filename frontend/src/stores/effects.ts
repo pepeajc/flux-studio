@@ -5,6 +5,7 @@ import { useRemote } from '@/composables/useRemote'
 import { loadImage, releaseImage, type LoadedImage } from '@/modules/editor/imageInput'
 import { api, toApiError } from '@/services/api'
 import {
+  MAX_BATCH,
   MAX_FOCI,
   type EffectFocusSuggestion,
   type EffectPalette,
@@ -371,6 +372,53 @@ export const useEffectsStore = defineStore('effects', () => {
     { deep: true },
   )
 
+  // Batch: the current look on several photos at once, downloaded as one ZIP.
+  const batchFiles = ref<File[]>([])
+  const batchBusy = ref(false)
+  const batchError = ref<string | null>(null)
+
+  function addBatchFiles(files: File[]) {
+    const merged = [...batchFiles.value, ...files]
+    batchFiles.value = merged.slice(0, MAX_BATCH)
+    batchError.value =
+      merged.length > MAX_BATCH ? `Se admiten como mucho ${MAX_BATCH} fotos a la vez.` : null
+  }
+
+  function removeBatchFile(index: number) {
+    batchFiles.value = batchFiles.value.filter((_, i) => i !== index)
+    batchError.value = null
+  }
+
+  function clearBatch() {
+    batchFiles.value = []
+    batchError.value = null
+  }
+
+  /** Renders the batch and returns the ZIP, or null on failure (the error is in `batchError`). */
+  async function renderBatch(): Promise<Blob | null> {
+    if (batchFiles.value.length === 0 || batchBusy.value) return null
+    if (!isCustom.value && selectedPalette.value === null) return null
+    batchBusy.value = true
+    batchError.value = null
+    try {
+      // The spotlight keeps the look of the selected one but lands on each photo's own face.
+      const spot = focusEnabled.value ? current.value : null
+      return await api.renderEffectBatch({
+        images: batchFiles.value,
+        intensity: intensity.value,
+        ...(isCustom.value ? { colors: { ...customColors.value } } : { palette: paletteId.value }),
+        ...(spot
+          ? { spotlight: { size: spot.size, strength: spot.strength, ratio: spot.ratio } }
+          : {}),
+      })
+    } catch (error) {
+      batchError.value = toApiError(error).message
+      return null
+    } finally {
+      batchBusy.value = false
+    }
+  }
+
   /** Frees the object URLs when leaving the screen. */
   function release() {
     if (timer !== null) clearTimeout(timer)
@@ -421,6 +469,13 @@ export const useEffectsStore = defineStore('effects', () => {
     removeFocus,
     selectFocus,
     render,
+    batchFiles,
+    batchBusy,
+    batchError,
+    addBatchFiles,
+    removeBatchFile,
+    clearBatch,
+    renderBatch,
     release,
   }
 })

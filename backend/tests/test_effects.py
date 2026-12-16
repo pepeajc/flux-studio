@@ -435,3 +435,74 @@ def test_a_saved_palette_can_be_deleted_once(client: TestClient) -> None:
 def test_an_invalid_saved_palette_is_refused(client: TestClient, change: dict[str, object]) -> None:
     assert client.post(SAVED, json={**MINE, **change}).status_code == 422
     assert client.get(SAVED).json() == []
+
+
+def _zip_names(content: bytes) -> list[str]:
+    import zipfile
+
+    return zipfile.ZipFile(io.BytesIO(content)).namelist()
+
+
+def test_render_batch_returns_a_zip_with_one_png_per_photo(client: TestClient) -> None:
+    import zipfile
+
+    files = [
+        ("images", ("a.png", image_bytes(size=(320, 200)), "image/png")),
+        ("images", ("a.png", image_bytes(size=(200, 320)), "image/png")),
+    ]
+    response = client.post(
+        f"{URL}/render-batch", files=files, data={"palette": "ambar", "intensity": "0.66"}
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    assert _zip_names(response.content) == ["a-efecto-ambar.png", "a-efecto-ambar-2.png"]
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    sizes = [Image.open(io.BytesIO(archive.read(name))).size for name in archive.namelist()]
+    assert sizes == [(320, 200), (200, 320)]
+
+
+def test_render_batch_puts_the_spotlight_on_each_photo_without_positions(
+    client: TestClient,
+) -> None:
+    response = client.post(
+        f"{URL}/render-batch",
+        files=[("images", ("a.png", image_bytes(), "image/png"))],
+        data={
+            "shadows": "#000000",
+            "midtones": "#808080",
+            "highlights": "#ffffff",
+            "foci": json.dumps([{"size": 0.3, "strength": 1.0, "ratio": 1.0}]),
+        },
+    )
+
+    assert response.status_code == 200
+    assert _zip_names(response.content) == ["a-efecto-color.png"]
+
+
+@pytest.mark.parametrize(
+    ("data", "count", "status"),
+    [
+        ({"palette": "no-existe"}, 1, 404),
+        ({}, 1, 422),
+        ({"palette": "ambar", "foci": "no es json"}, 1, 422),
+        ({"palette": "ambar"}, 31, 422),
+    ],
+)
+def test_render_batch_rejects_bad_requests(
+    client: TestClient, data: dict[str, str], count: int, status: int
+) -> None:
+    files = [("images", ("a.png", image_bytes(), "image/png"))] * count
+
+    assert client.post(f"{URL}/render-batch", files=files, data=data).status_code == status
+
+
+def test_render_batch_names_the_photo_that_is_not_an_image(client: TestClient) -> None:
+    response = client.post(
+        f"{URL}/render-batch",
+        files=[("images", ("rota.png", b"no soy una imagen", "image/png"))],
+        data={"palette": "ambar"},
+    )
+
+    assert response.status_code == 422
+    assert "rota.png" in response.json()["error"]["message"]

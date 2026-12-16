@@ -468,3 +468,58 @@ describe('effects store', () => {
     })
   })
 })
+
+describe('effects store batch', () => {
+  async function batchStore() {
+    vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
+    const store = useEffectsStore()
+    await store.load()
+    return store
+  }
+
+  it('sends every photo with the current palette and a spotlight without position', async () => {
+    const store = await batchStore()
+    const render = vi.spyOn(api, 'renderEffectBatch').mockResolvedValue(new Blob(['zip']))
+    store.addBatchFiles([photo('a.png'), photo('b.png')])
+    store.focusEnabled = true
+
+    const zip = await store.renderBatch()
+
+    expect(zip).not.toBeNull()
+    const payload = render.mock.calls[0]![0]
+    expect(payload.images.map((file) => file.name)).toEqual(['a.png', 'b.png'])
+    expect(payload.palette).toBe(store.paletteId)
+    expect(payload.spotlight).toEqual({
+      size: store.focusSize,
+      strength: store.focusStrength,
+      ratio: 1,
+    })
+  })
+
+  it('goes without spotlight when it is off and keeps the error when the request fails', async () => {
+    const store = await batchStore()
+    const render = vi
+      .spyOn(api, 'renderEffectBatch')
+      .mockRejectedValue(new ApiError('http', 'rota.png: no es una imagen'))
+    store.addBatchFiles([photo('rota.png')])
+
+    expect(await store.renderBatch()).toBeNull()
+
+    expect(render.mock.calls[0]![0].spotlight).toBeUndefined()
+    expect(store.batchError).toBe('rota.png: no es una imagen')
+    expect(store.batchBusy).toBe(false)
+  })
+
+  it('caps the batch and lets photos be removed', async () => {
+    const store = await batchStore()
+    store.addBatchFiles(Array.from({ length: 31 }, (_, i) => photo(`${i}.png`)))
+
+    expect(store.batchFiles).toHaveLength(30)
+    expect(store.batchError).toContain('30')
+
+    store.removeBatchFile(0)
+    expect(store.batchFiles).toHaveLength(29)
+    expect(store.batchError).toBeNull()
+  })
+})

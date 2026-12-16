@@ -1,6 +1,9 @@
 import asyncio
+import io
 import re
 import uuid
+import zipfile
+from pathlib import PurePath
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, UploadFile, status
@@ -17,6 +20,7 @@ from app.db.repositories import (
     utc_now,
 )
 from app.domain.effects import SavedPalette
+from app.domain.jobs import EffectFocus, GenerationEffect
 from app.schemas.effects import (
     MAX_FOCI,
     EffectFocusCandidate,
@@ -29,6 +33,7 @@ from app.schemas.effects import (
     SavedPaletteResponse,
 )
 from app.schemas.jobs import error_responses
+from app.services.effects.apply import apply_effect
 from app.services.effects.focus import detect_focus
 from app.services.effects.gradient_map import (
     CUSTOM_MIDPOINT,
@@ -190,6 +195,104 @@ async def render_effect(
         content=png,
         media_type="image/png",
         headers={"Content-Disposition": 'inline; filename="efecto.png"'},
+    )
+
+
+MAX_BATCH = 30
+
+
+def _parse_batch_foci(raw: str | None) -> tuple[EffectFocus, ...]:
+    """Spotlights of a batch. One without a position goes on each photo's own main face."""
+    if not raw:
+        return ()
+    try:
+        parsed = _FOCI.validate_json(raw)
+    except ValidationError as error:
+        raise InvalidInputError("Los focos indicados no son válidos.") from error
+    if len(parsed) > MAX_FOCI:
+        raise InvalidInputError(f"Se admiten como mucho {MAX_FOCI} focos.")
+    return tuple(
+        EffectFocus(size=s.size, strength=s.strength, x=s.x, y=s.y, ratio=s.ratio) for s in parsed
+    )
+
+
+def _batch_names(filenames: list[str], label: str) -> list[str]:
+    """`<name>-efecto-<label>.png` for each photo, unique inside the ZIP."""
+    seen: dict[str, int] = {}
+    names: list[str] = []
+    for filename in filenames:
+        stem = PurePath(filename or "foto").stem or "foto"
+        base = f"{stem}-efecto-{label}"
+        seen[base] = seen.get(base, 0) + 1
+        names.append(f"{base}.png" if seen[base] == 1 else f"{base}-{seen[base]}.png")
+    return names
+
+
+def _render_batch(photos: list[bytes], effect: GenerationEffect, names: list[str]) -> bytes:
+    buffer = io.BytesIO()
+    # PNGs are already compressed: storing them keeps the ZIP quick to build.
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for data, name in zip(photos, names, strict=True):
+            archive.writestr(name, apply_effect(data, effect))
+    return buffer.getvalue()
+
+
+@router.post(
+    "/render-batch",
+    response_class=Response,
+    responses={
+        status.HTTP_200_OK: {"content": {"application/zip": {}}, "description": "ZIP of PNGs"},
+        **error_responses(
+            {
+                status.HTTP_404_NOT_FOUND: "Unknown palette",
+                status.HTTP_413_CONTENT_TOO_LARGE: "File too large",
+                status.HTTP_422_UNPROCESSABLE_CONTENT: "Invalid image, colours, intensity or count",
+            }
+        ),
+    },
+)
+async def render_effect_batch(
+    images: Annotated[list[UploadFile], File(description="Photos, up to 30")],
+    settings: SettingsDep,
+    palette: Annotated[str | None, Form(description="Id from GET /effects/palettes")] = None,
+    shadows: Annotated[str | None, Form(description="#RRGGBB, with the other two")] = None,
+    midtones: Annotated[str | None, Form()] = None,
+    highlights: Annotated[str | None, Form()] = None,
+    intensity: Annotated[float, Form(ge=0, le=1)] = DEFAULT_INTENSITY,
+    foci: Annotated[
+        str | None,
+        Form(
+            description=(
+                "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and "
+                "`y` out to put the spotlight on each photo's main face."
+            )
+        ),
+    ] = None,
+) -> Response:
+    """The same effect on several photos, returned as one ZIP of PNGs. Nothing is stored."""
+    if not images:
+        raise InvalidInputError("Elige al menos una foto.")
+    if len(images) > MAX_BATCH:
+        raise InvalidInputError(f"Se admiten como mucho {MAX_BATCH} fotos a la vez.")
+    _resolve_stops(palette, shadows, midtones, highlights)  # same validation as /render
+    spots = _parse_batch_foci(foci)
+    effect = (
+        GenerationEffect(intensity=intensity, colors=(shadows, midtones, highlights), foci=spots)  # type: ignore[arg-type]
+        if any((shadows, midtones, highlights))
+        else GenerationEffect(intensity=intensity, palette=palette, foci=spots)
+    )
+    photos: list[bytes] = []
+    for image in images:
+        try:
+            photos.append(await _read_image(image, settings))
+        except InvalidInputError as error:
+            raise InvalidInputError(f"{image.filename or 'Una foto'}: {error.message}") from error
+    names = _batch_names([image.filename or "" for image in images], palette or "color")
+    archive = await asyncio.to_thread(_render_batch, photos, effect, names)
+    return Response(
+        content=archive,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="efectos.zip"'},
     )
 
 

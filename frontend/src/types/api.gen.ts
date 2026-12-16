@@ -570,6 +570,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/effects/render-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Effect Batch
+         * @description The same effect on several photos, returned as one ZIP of PNGs. Nothing is stored.
+         */
+        post: operations["render_effect_batch_api_v1_effects_render_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/effects/saved-palettes": {
         parameters: {
             query?: never;
@@ -722,6 +742,38 @@ export interface components {
             /**
              * Foci
              * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height.
+             */
+            foci?: string | null;
+        };
+        /** Body_render_effect_batch_api_v1_effects_render_batch_post */
+        Body_render_effect_batch_api_v1_effects_render_batch_post: {
+            /**
+             * Images
+             * @description Photos, up to 30
+             */
+            images: string[];
+            /**
+             * Palette
+             * @description Id from GET /effects/palettes
+             */
+            palette?: string | null;
+            /**
+             * Shadows
+             * @description #RRGGBB, with the other two
+             */
+            shadows?: string | null;
+            /** Midtones */
+            midtones?: string | null;
+            /** Highlights */
+            highlights?: string | null;
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+            /**
+             * Foci
+             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and `y` out to put the spotlight on each photo's main face.
              */
             foci?: string | null;
         };
@@ -2920,6 +2972,57 @@ export interface operations {
                 };
             };
             /** @description Invalid image, colours or intensity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    render_effect_batch_api_v1_effects_render_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_render_effect_batch_api_v1_effects_render_batch_post"];
+            };
+        };
+        responses: {
+            /** @description ZIP of PNGs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Unknown palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid image, colours, intensity or count */
             422: {
                 headers: {
                     [name: string]: unknown;

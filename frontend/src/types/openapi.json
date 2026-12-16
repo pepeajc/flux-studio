@@ -1699,6 +1699,64 @@
         }
       }
     },
+    "/api/v1/effects/render-batch": {
+      "post": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Render Effect Batch",
+        "description": "The same effect on several photos, returned as one ZIP of PNGs. Nothing is stored.",
+        "operationId": "render_effect_batch_api_v1_effects_render_batch_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_render_effect_batch_api_v1_effects_render_batch_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP of PNGs",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": "Unknown palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid image, colours, intensity or count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/effects/saved-palettes": {
       "get": {
         "tags": [
@@ -2060,6 +2118,90 @@
           "image"
         ],
         "title": "Body_render_effect_api_v1_effects_render_post"
+      },
+      "Body_render_effect_batch_api_v1_effects_render_batch_post": {
+        "properties": {
+          "images": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Images",
+            "description": "Photos, up to 30"
+          },
+          "palette": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Palette",
+            "description": "Id from GET /effects/palettes"
+          },
+          "shadows": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadows",
+            "description": "#RRGGBB, with the other two"
+          },
+          "midtones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Midtones"
+          },
+          "highlights": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlights"
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          },
+          "foci": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foci",
+            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and `y` out to put the spotlight on each photo's main face."
+          }
+        },
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "title": "Body_render_effect_batch_api_v1_effects_render_batch_post"
       },
       "Body_suggest_focus_api_v1_effects_focus_post": {
         "properties": {

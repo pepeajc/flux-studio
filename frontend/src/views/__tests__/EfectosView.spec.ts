@@ -232,4 +232,25 @@ describe('EfectosView', () => {
     expect(wrapper.findAll('.spot')).toHaveLength(5)
     expect(add.attributes('disabled')).toBeDefined()
   })
+
+  it('lists the batch photos and downloads the ZIP', async () => {
+    const zip = vi.spyOn(api, 'renderEffectBatch').mockResolvedValue(new Blob(['zip']))
+    URL.createObjectURL = vi.fn(() => 'blob:zip')
+    URL.revokeObjectURL = vi.fn()
+    const wrapper = await mountView()
+    const store = useEffectsStore()
+    store.addBatchFiles([
+      new File([new Uint8Array(8)], 'a.png', { type: 'image/png' }),
+      new File([new Uint8Array(8)], 'b.png', { type: 'image/png' }),
+    ])
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Fotos del lote"]').text()).toContain('b.png')
+    const button = wrapper.findAll('button').find((b) => b.text().startsWith('Descargar ZIP'))!
+    expect(button.text()).toContain('2 fotos')
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(zip).toHaveBeenCalledTimes(1)
+  })
 })

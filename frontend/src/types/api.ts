@@ -187,6 +187,19 @@ export const MAX_FOCI = 5
 /** Range of a spotlight's shape (`MIN_FOCUS_RATIO`/`MAX_FOCUS_RATIO` in the backend). */
 export const FOCUS_RATIO = { min: 0.25, max: 4 } as const
 
+/** Most photos one batch takes (mirrors the backend's `MAX_BATCH`). */
+export const MAX_BATCH = 30
+
+/** What `POST /api/v1/effects/render-batch` takes: the photos and one effect for all. */
+export interface EffectBatchPayload {
+  images: File[]
+  palette?: string
+  colors?: { shadows: string; midtones: string; highlights: string }
+  intensity: number
+  /** One spotlight without position: it goes on each photo's main face. */
+  spotlight?: { size: number; strength: number; ratio: number }
+}
+
 /** What `POST /api/v1/effects/render` takes besides the photo (multipart form fields). */
 export interface EffectRenderPayload {
   image: Blob

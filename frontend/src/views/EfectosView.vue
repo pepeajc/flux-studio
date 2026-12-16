@@ -6,7 +6,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import ImagePickerButton from '@/modules/editor/ImagePickerButton.vue'
 import { CUSTOM_PALETTE, useEffectsStore } from '@/stores/effects'
-import { FOCUS_RATIO, MAX_FOCI, type EffectPalette } from '@/types/api'
+import { FOCUS_RATIO, MAX_BATCH, MAX_FOCI, type EffectPalette } from '@/types/api'
 
 const store = useEffectsStore()
 const showOriginal = ref(false)
@@ -161,6 +161,30 @@ function download() {
   link.href = store.previewUrl
   link.download = downloadName.value
   link.click()
+}
+
+const batchInput = useTemplateRef<HTMLInputElement>('batchInput')
+
+function pickBatch(event: Event) {
+  const input = event.target as HTMLInputElement
+  store.addBatchFiles(Array.from(input.files ?? []))
+  input.value = '' // the same photos can be chosen again after removing them
+}
+
+const batchLabel = computed(() => {
+  const count = store.batchFiles.length
+  return count === 1 ? '1 foto' : `${count} fotos`
+})
+
+async function downloadBatch() {
+  const zip = await store.renderBatch()
+  if (zip === null) return
+  const url = URL.createObjectURL(zip)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `efectos-${store.paletteId || 'color'}.zip`
+  link.click()
+  URL.revokeObjectURL(url)
 }
 </script>
 
@@ -432,6 +456,58 @@ function download() {
           <UiButton variant="primary" :disabled="!store.previewUrl" @click="download">
             Descargar PNG
           </UiButton>
+          <div class="field batch">
+            <span class="label">Varias fotos a la vez</span>
+            <input
+              ref="batchInput"
+              type="file"
+              multiple
+              hidden
+              accept="image/png,image/jpeg,image/webp,image/avif"
+              @change="pickBatch"
+            />
+            <div class="focus-actions">
+              <UiButton :disabled="store.batchBusy" @click="batchInput?.click()">
+                Elegir fotos
+              </UiButton>
+              <UiButton
+                v-if="store.batchFiles.length > 0"
+                variant="ghost"
+                :disabled="store.batchBusy"
+                @click="store.clearBatch"
+              >
+                Vaciar
+              </UiButton>
+            </div>
+            <ul v-if="store.batchFiles.length > 0" class="batch-list" aria-label="Fotos del lote">
+              <li v-for="(file, index) in store.batchFiles" :key="`${file.name}-${index}`">
+                <span class="batch-name">{{ file.name }}</span>
+                <button
+                  type="button"
+                  class="saved-delete"
+                  :aria-label="`Quitar ${file.name} del lote`"
+                  :disabled="store.batchBusy"
+                  @click="store.removeBatchFile(index)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+            <UiButton
+              v-if="store.batchFiles.length > 0"
+              variant="primary"
+              :disabled="store.batchBusy"
+              @click="downloadBatch"
+            >
+              {{ store.batchBusy ? 'Preparando el ZIP…' : `Descargar ZIP (${batchLabel})` }}
+            </UiButton>
+            <p v-if="store.batchError" class="error" role="alert">{{ store.batchError }}</p>
+            <p v-else class="muted hint">
+              Hasta {{ MAX_BATCH }} fotos con la paleta, intensidad y foco actuales; el foco va a la
+              cara principal de cada una.
+            </p>
+          </div>
+
           <p class="muted hint">
             El efecto se calcula al momento con la brillantez de la foto y no se guarda: la descarga
             va directa y conserva el tamaño original.
@@ -744,5 +820,30 @@ input[type='range'] {
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-sm);
+}
+
+.batch-list {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 10rem;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.batch-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.batch-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
