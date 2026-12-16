@@ -570,6 +570,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/effects/saved-palettes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Saved Palettes
+         * @description The user's own palettes (three colours and an intensity), oldest first.
+         */
+        get: operations["get_saved_palettes_api_v1_effects_saved_palettes_get"];
+        put?: never;
+        /**
+         * Create Saved Palette
+         * @description Saves three colours under a name so they can be reused in Efectos and in the editor.
+         */
+        post: operations["create_saved_palette_api_v1_effects_saved_palettes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/effects/saved-palettes/{palette_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Saved Palette */
+        delete: operations["remove_saved_palette_api_v1_effects_saved_palettes__palette_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1382,6 +1423,35 @@ export interface components {
          * @enum {string}
          */
         RuntimeStatus: "not_installed" | "available" | "loading" | "loaded" | "error";
+        /**
+         * SavedPaletteCreate
+         * @description `POST /effects/saved-palettes`: a name and the three colours, with their intensity.
+         */
+        SavedPaletteCreate: {
+            /** Name */
+            name: string;
+            colors: components["schemas"]["EffectColors"];
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+        };
+        /** SavedPaletteResponse */
+        SavedPaletteResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            colors: components["schemas"]["EffectColors"];
+            /** Intensity */
+            intensity: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * StorageUsage
          * @description Disk usage of the storage directory and its unreferenced content.
@@ -2845,6 +2915,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_saved_palettes_api_v1_effects_saved_palettes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPaletteResponse"][];
+                };
+            };
+        };
+    };
+    create_saved_palette_api_v1_effects_saved_palettes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedPaletteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPaletteResponse"];
+                };
+            };
+            /** @description Invalid name or colours */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_saved_palette_api_v1_effects_saved_palettes__palette_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                palette_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

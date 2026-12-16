@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 from app.db.database import Database
 from app.domain.datasets import Dataset, DatasetItem, DatasetMode
+from app.domain.effects import SavedPalette
 from app.domain.jobs import (
     Asset,
     AssetKind,
@@ -663,3 +664,49 @@ def delete_lora_adapter(db: Database, run_id: str) -> LoraAdapter | None:
     with db.connect() as c:
         c.execute("DELETE FROM lora_adapters WHERE run_id = ?", (run_id,))
     return adapter
+
+
+# ----------------------------------------------------------- saved effect palettes
+
+
+def insert_saved_palette(db: Database, palette: SavedPalette) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO effect_palettes
+                   (id, name, shadows, midtones, highlights, intensity, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                palette.id,
+                palette.name,
+                palette.shadows,
+                palette.midtones,
+                palette.highlights,
+                palette.intensity,
+                _iso(palette.created_at),
+            ),
+        )
+
+
+def _saved_palette(row: sqlite3.Row) -> SavedPalette:
+    return SavedPalette(
+        id=row["id"],
+        name=row["name"],
+        shadows=row["shadows"],
+        midtones=row["midtones"],
+        highlights=row["highlights"],
+        intensity=row["intensity"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+    )
+
+
+def list_saved_palettes(db: Database) -> list[SavedPalette]:
+    """Oldest first, so a new palette lands at the end of the list."""
+    with db.connect() as c:
+        rows = c.execute("SELECT * FROM effect_palettes ORDER BY created_at, id").fetchall()
+    return [_saved_palette(row) for row in rows]
+
+
+def delete_saved_palette(db: Database, palette_id: str) -> bool:
+    """True if a palette was deleted."""
+    with db.connect() as c:
+        return c.execute("DELETE FROM effect_palettes WHERE id = ?", (palette_id,)).rowcount > 0

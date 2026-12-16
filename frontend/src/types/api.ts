@@ -161,6 +161,12 @@ export type EffectPalettesResponse = Schemas['EffectPalettesResponse']
 /** A ready-made palette: stops from shadows to highlights and its usual intensity. */
 export type EffectPalette = Schemas['EffectPalette']
 
+/** A palette of three colours saved by the user (`/effects/saved-palettes`). */
+export type SavedPalette = Schemas['SavedPaletteResponse']
+
+/** Body of `POST /effects/saved-palettes`. */
+export type SavedPaletteInput = Schemas['SavedPaletteCreate']
+
 /** `POST /api/v1/effects/focus` — where the spotlight should go by default. */
 export type EffectFocusSuggestion = Schemas['EffectFocusSuggestion']
 

@@ -1,11 +1,13 @@
 """Effects: gradient-map palettes and on-demand rendering of an uploaded photo."""
 
 import io
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.main import create_app
 from app.services.effects import focus as focus_module
 from app.services.effects.focus import Box, Face, FocusPoint, choose_focus, detect_focus
 from app.services.effects.gradient_map import (
@@ -14,6 +16,7 @@ from app.services.effects.gradient_map import (
     apply_gradient_map,
     custom_stops,
 )
+from tests.conftest import make_settings
 from tests.images import image_bytes
 
 URL = "/api/v1/effects"
@@ -272,3 +275,56 @@ def test_focus_endpoint_rejects_a_file_that_is_not_an_image(client: TestClient) 
     )
 
     assert response.status_code == 422
+
+
+# ---- Saved palettes (B-39)
+
+SAVED = f"{URL}/saved-palettes"
+MINE = {
+    "name": "  Atardecer  ",
+    "colors": {"shadows": "#112233", "midtones": "#AA5500", "highlights": "#FFEEDD"},
+    "intensity": 0.55,
+}
+
+
+def test_saved_palettes_start_empty(client: TestClient) -> None:
+    assert client.get(SAVED).json() == []
+
+
+def test_a_saved_palette_is_listed_in_order_and_survives_a_restart(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path / "storage")
+    with TestClient(create_app(settings)) as client:
+        created = client.post(SAVED, json=MINE)
+        client.post(SAVED, json={**MINE, "name": "Otra"})
+
+        assert created.status_code == 201
+        assert created.json()["name"] == "Atardecer"
+        assert created.json()["colors"]["midtones"] == "#aa5500"
+    with TestClient(create_app(settings)) as client:
+        listed = client.get(SAVED).json()
+
+    assert [p["name"] for p in listed] == ["Atardecer", "Otra"]
+    assert listed[0]["intensity"] == 0.55
+
+
+def test_a_saved_palette_can_be_deleted_once(client: TestClient) -> None:
+    palette_id = client.post(SAVED, json=MINE).json()["id"]
+
+    assert client.delete(f"{SAVED}/{palette_id}").status_code == 204
+    assert client.get(SAVED).json() == []
+    assert client.delete(f"{SAVED}/{palette_id}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"name": "   "},
+        {"name": ""},
+        {"name": "x" * 41},
+        {"intensity": 1.5},
+        {"colors": {"shadows": "rojo", "midtones": "#aa5500", "highlights": "#ffffff"}},
+    ],
+)
+def test_an_invalid_saved_palette_is_refused(client: TestClient, change: dict[str, object]) -> None:
+    assert client.post(SAVED, json={**MINE, **change}).status_code == 422
+    assert client.get(SAVED).json() == []

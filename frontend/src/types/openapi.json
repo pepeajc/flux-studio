@@ -1698,6 +1698,117 @@
           }
         }
       }
+    },
+    "/api/v1/effects/saved-palettes": {
+      "get": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Get Saved Palettes",
+        "description": "The user's own palettes (three colours and an intensity), oldest first.",
+        "operationId": "get_saved_palettes_api_v1_effects_saved_palettes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedPaletteResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Get Saved Palettes Api V1 Effects Saved Palettes Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Create Saved Palette",
+        "description": "Saves three colours under a name so they can be reused in Efectos and in the editor.",
+        "operationId": "create_saved_palette_api_v1_effects_saved_palettes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedPaletteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedPaletteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name or colours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/effects/saved-palettes/{palette_id}": {
+      "delete": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Remove Saved Palette",
+        "operationId": "remove_saved_palette_api_v1_effects_saved_palettes__palette_id__delete",
+        "parameters": [
+          {
+            "name": "palette_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Palette Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3672,6 +3783,66 @@
           "error"
         ],
         "title": "RuntimeStatus"
+      },
+      "SavedPaletteCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/EffectColors"
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "colors"
+        ],
+        "title": "SavedPaletteCreate",
+        "description": "`POST /effects/saved-palettes`: a name and the three colours, with their intensity."
+      },
+      "SavedPaletteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/EffectColors"
+          },
+          "intensity": {
+            "type": "number",
+            "title": "Intensity"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "colors",
+          "intensity",
+          "created_at"
+        ],
+        "title": "SavedPaletteResponse"
       },
       "StorageUsage": {
         "properties": {

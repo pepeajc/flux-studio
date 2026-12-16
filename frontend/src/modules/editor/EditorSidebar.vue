@@ -4,7 +4,7 @@ import { computed, onMounted } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { LORA_SCALE, MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
-import { useEffectsStore } from '@/stores/effects'
+import { SAVED_PREFIX, useEffectsStore } from '@/stores/effects'
 import { useLorasStore } from '@/stores/loras'
 import { formatDateTime } from '@/utils/format'
 import { MODEL_PREFERENCES } from './engineResolution'
@@ -212,6 +212,15 @@ const promptLength = computed(() => editor.prompt.length)
           <option v-for="palette in effects.palettes" :key="palette.id" :value="palette.id">
             {{ palette.name }}
           </option>
+          <optgroup v-if="effects.savedPalettes.length > 0" label="Mis paletas">
+            <option
+              v-for="saved in effects.savedPalettes"
+              :key="saved.id"
+              :value="`${SAVED_PREFIX}${saved.id}`"
+            >
+              {{ saved.name }}
+            </option>
+          </optgroup>
         </select>
         <label for="effect-intensity" class="label row">
           Intensidad

@@ -92,6 +92,16 @@ const focusHint = computed(() => {
   }
 })
 
+const paletteName = ref('')
+
+async function savePalette() {
+  if (await store.saveCurrent(paletteName.value)) paletteName.value = ''
+}
+
+function savedGradient(colors: { shadows: string; midtones: string; highlights: string }): string {
+  return `linear-gradient(to right, ${colors.shadows}, ${colors.midtones} 60%, ${colors.highlights})`
+}
+
 const intensityLabel = computed(() => `${Math.round(store.intensity * 100)} %`)
 
 function gradient(palette: EffectPalette): string {
@@ -193,6 +203,32 @@ function download() {
             </div>
           </div>
 
+          <div v-if="store.savedPalettes.length > 0" class="field">
+            <span class="label">Mis paletas</span>
+            <ul class="saved" aria-label="Paletas guardadas">
+              <li v-for="saved in store.savedPalettes" :key="saved.id" class="saved-item">
+                <button
+                  type="button"
+                  class="palette"
+                  :class="{ selected: store.activeSavedId === saved.id }"
+                  :aria-pressed="store.activeSavedId === saved.id"
+                  @click="store.select(`saved:${saved.id}`)"
+                >
+                  <span class="swatch" :style="{ background: savedGradient(saved.colors) }" />
+                  <span class="palette-name">{{ saved.name }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="saved-delete"
+                  :aria-label="`Borrar la paleta ${saved.name}`"
+                  @click="store.deleteSaved(saved.id)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+          </div>
+
           <div v-if="store.isCustom" class="field">
             <span class="label">Tus tres colores</span>
             <div class="colors">
@@ -221,6 +257,21 @@ function download() {
                 />
               </label>
             </div>
+            <form class="save-form" @submit.prevent="savePalette">
+              <input
+                v-model="paletteName"
+                class="save-name"
+                type="text"
+                maxlength="40"
+                placeholder="Nombre de la paleta"
+                aria-label="Nombre de la paleta"
+              />
+              <UiButton type="submit" :disabled="paletteName.trim() === ''">Guardar</UiButton>
+            </form>
+            <p v-if="store.saveError" class="error" role="alert">{{ store.saveError }}</p>
+            <p v-else class="muted hint">
+              Guarda estos colores y su intensidad para usarlos también en el editor.
+            </p>
           </div>
 
           <div class="field">
@@ -510,5 +561,51 @@ input[type='range'] {
   .preview img {
     max-height: 60vh;
   }
+}
+
+.saved {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.saved-delete {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+.saved-delete:hover {
+  color: var(--color-text);
+}
+
+.save-form {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.save-name {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
 }
 </style>

@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import EfectosView from '../EfectosView.vue'
 import { useEffectsStore } from '@/stores/effects'
-import { effectPalettesFixture } from '@/__tests__/fixtures'
+import { effectPalettesFixture, savedPaletteFixture } from '@/__tests__/fixtures'
 import { api } from '@/services/api'
 
 function pngBlob(): Blob {
@@ -23,6 +23,7 @@ vi.mock('@/modules/editor/imageInput', async (importOriginal) => {
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+  vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
   vi.spyOn(api, 'renderEffect').mockResolvedValue(pngBlob())
   vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
     x: 0.4,
@@ -146,5 +147,20 @@ describe('EfectosView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('No se detectó ninguna cara')
+  })
+
+  it('shows saved palettes, loads one on click and saves the current colours with a name', async () => {
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+    const create = vi.spyOn(api, 'createSavedPalette').mockResolvedValue(savedPaletteFixture())
+    const wrapper = await mountView()
+
+    await wrapper.get('[aria-label="Paletas guardadas"] button.palette').trigger('click')
+    expect(wrapper.text()).toContain('Tus tres colores')
+
+    await wrapper.get('input[aria-label="Nombre de la paleta"]').setValue('Roja')
+    await wrapper.get('form.save-form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Roja' }))
   })
 })

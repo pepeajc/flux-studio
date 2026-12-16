@@ -1,18 +1,28 @@
 import asyncio
 import re
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, UploadFile, status
 from fastapi.responses import Response
 
-from app.api.deps import SettingsDep
+from app.api.deps import DatabaseDep, SettingsDep
 from app.core.config import Settings
 from app.core.errors import InvalidInputError, NotFoundError
+from app.db.repositories import (
+    delete_saved_palette,
+    insert_saved_palette,
+    list_saved_palettes,
+    utc_now,
+)
+from app.domain.effects import SavedPalette
 from app.schemas.effects import (
     EffectFocusSuggestion,
     EffectPalette,
     EffectPalettesResponse,
     EffectStop,
+    SavedPaletteCreate,
+    SavedPaletteResponse,
 )
 from app.schemas.jobs import error_responses
 from app.services.effects.focus import detect_focus
@@ -152,3 +162,44 @@ async def render_effect(
         media_type="image/png",
         headers={"Content-Disposition": 'inline; filename="efecto.png"'},
     )
+
+
+@router.get("/saved-palettes", response_model=list[SavedPaletteResponse])
+def get_saved_palettes(db: DatabaseDep) -> list[SavedPaletteResponse]:
+    """The user's own palettes (three colours and an intensity), oldest first."""
+    return [SavedPaletteResponse.from_domain(p) for p in list_saved_palettes(db)]
+
+
+@router.post(
+    "/saved-palettes",
+    status_code=status.HTTP_201_CREATED,
+    response_model=SavedPaletteResponse,
+    responses=error_responses({status.HTTP_422_UNPROCESSABLE_CONTENT: "Invalid name or colours"}),
+)
+def create_saved_palette(body: SavedPaletteCreate, db: DatabaseDep) -> SavedPaletteResponse:
+    """Saves three colours under a name so they can be reused in Efectos and in the editor."""
+    name = body.name.strip()
+    if not name:
+        raise InvalidInputError("Ponle un nombre a la paleta.")
+    palette = SavedPalette(
+        id=uuid.uuid4().hex,
+        name=name,
+        shadows=body.colors.shadows.lower(),
+        midtones=body.colors.midtones.lower(),
+        highlights=body.colors.highlights.lower(),
+        intensity=body.intensity,
+        created_at=utc_now(),
+    )
+    insert_saved_palette(db, palette)
+    return SavedPaletteResponse.from_domain(palette)
+
+
+@router.delete(
+    "/saved-palettes/{palette_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses({status.HTTP_404_NOT_FOUND: "Unknown palette"}),
+)
+def remove_saved_palette(palette_id: str, db: DatabaseDep) -> Response:
+    if not delete_saved_palette(db, palette_id):
+        raise NotFoundError("Esa paleta guardada no existe.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

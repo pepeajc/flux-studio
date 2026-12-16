@@ -89,6 +89,9 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | DELETE | `/trainings/{id}` | `DeletionResult` | Borra el run con su adaptador, config y checkpoints; 409 si sigue en marcha |
 | GET | `/loras` | `LoraSummary[]` | Adaptadores aplicables, más recientes primero: dataset, base, rango, licencia y el único motor compatible (`engine_id`, `engine_installed`) |
 | GET | `/effects/palettes` | `EffectPalettesResponse` | Paletas del efecto de color (paradas de sombras a luces e intensidad habitual), punto medio de las personalizadas, intensidad por defecto y tamaño y fuerza del foco por defecto (B-29) |
+| GET | `/effects/saved-palettes` | `SavedPaletteResponse[]` | Paletas de tres colores guardadas por la persona usuaria (nombre, `colors`, `intensity`), de más antigua a más reciente (B-39) |
+| POST | `/effects/saved-palettes` | 201 `SavedPaletteResponse` | JSON `{name (1–40), colors {shadows, midtones, highlights}, intensity}`; los colores se guardan en minúsculas; 422 nombre vacío/largo, color mal formado o intensidad fuera de rango |
+| DELETE | `/effects/saved-palettes/{id}` | 204 | 404 si no existe |
 | POST | `/effects/focus` | `EffectFocusSuggestion` | Multipart con `image`. `{x, y, source, faces}` con el punto (0–1) donde poner el foco: `face` (cara principal), `saliency` (centro de la región de atención) o `center` (nada detectado o sin Vision); 413 y 422 como en `render` |
 | POST | `/effects/render` | PNG | Multipart: `image` (PNG, JPEG, WebP o AVIF), `palette` **o** `shadows`+`midtones`+`highlights` (`#RRGGBB`) e `intensity` 0–1 y, para el foco, `focus_x` y `focus_y` (0–1, los dos juntos), `focus_size` (0–1 del lado largo) y `focus_strength` (0–1). Sin persistencia: el PNG vuelve con el tamaño original; 404 paleta desconocida, 413 archivo grande, 422 imagen ilegible, colores incompletos o mal formados e intensidad fuera de rango |
 | GET | `/pronosticos/teams` | `PronosticoTeamsResponse` | Equipos (con `has_logo`) y formatos disponibles con su tamaño en píxeles (B-37) |
@@ -157,6 +160,8 @@ Migración 3 (Fase 6): `generations.lora_adapter_id` y `generations.lora_scale`,
 Migración 4: `generations.angle`, el ángulo de cámara de una edición del motor de ángulos (ADR 0013; `NULL` en el resto).
 
 Migración 5: `generations.effect_json`, el efecto de color aplicado al resultado (B-39; `NULL` si no hubo). `GenerationWork` lo aplica con `services/effects/apply.py` entre el motor y el guardado; solo se guarda la imagen con el efecto.
+
+Migración 6: `effect_palettes` (id, name, shadows, midtones, highlights, intensity, created_at), las paletas guardadas (B-39). El editor manda una paleta guardada como sus tres `colors`, sin referencia a la tabla: borrarla no cambia el historial.
 
 ## Motores reales (mflux/MLX)
 

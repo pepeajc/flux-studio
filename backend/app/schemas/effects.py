@@ -1,9 +1,11 @@
 """Contracts for the colour effects screen (gradient map)."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.domain.effects import SavedPalette
 from app.domain.jobs import EffectFocus, GenerationEffect
 from app.services.effects.gradient_map import (
     DEFAULT_FOCUS_SIZE,
@@ -113,4 +115,32 @@ class GenerationEffectSchema(BaseModel):
             )
             if focus
             else None,
+        )
+
+
+class SavedPaletteCreate(BaseModel):
+    """`POST /effects/saved-palettes`: a name and the three colours, with their intensity."""
+
+    name: str = Field(min_length=1, max_length=40)
+    colors: EffectColors
+    intensity: float = Field(default=DEFAULT_INTENSITY, ge=0, le=1)
+
+
+class SavedPaletteResponse(BaseModel):
+    id: str
+    name: str
+    colors: EffectColors
+    intensity: float
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, palette: SavedPalette) -> "SavedPaletteResponse":
+        return cls(
+            id=palette.id,
+            name=palette.name,
+            colors=EffectColors(
+                shadows=palette.shadows, midtones=palette.midtones, highlights=palette.highlights
+            ),
+            intensity=palette.intensity,
+            created_at=palette.created_at,
         )

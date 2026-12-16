@@ -3,11 +3,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 
 import { MAX_PROMPT_LENGTH, useEditorStore } from '../editor'
+import { useEffectsStore } from '../effects'
 import { useLorasStore } from '../loras'
 import { useModelsStore } from '../models'
 import {
   effectPalettesFixture,
   flux3Fixture,
+  savedPaletteFixture,
   generationFixture,
   imageFile,
   kleinBaseFixture,
@@ -538,6 +540,7 @@ describe('editor store reopening a history edit (B-13)', () => {
 describe('editor store with a colour effect', () => {
   async function effectEditor() {
     vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
     return readyEditor()
   }
 
@@ -611,5 +614,53 @@ describe('editor store with a colour effect', () => {
 
     await editor.loadFromGeneration(generation, 'continue')
     expect(editor.effect).toBeNull()
+  })
+
+  it('sends a saved palette as its three colours and its intensity', async () => {
+    const { editor, engine } = await effectEditor()
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+    await useEffectsStore().load()
+    await editor.setEffectEnabled(true)
+
+    editor.selectEffectPalette('saved:mia-1')
+    void editor.run()
+
+    expect(editor.effectIntensity).toBe(0.55)
+    expect(engine.lastRequest?.effect).toEqual({
+      colors: { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' },
+      intensity: 0.55,
+    })
+  })
+
+  it('repeat finds the saved palette behind an effect with own colours', async () => {
+    const { editor } = await effectEditor()
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+    vi.spyOn(api, 'fetchAssetFile').mockImplementation(async (asset) => imageFile(asset.filename))
+    const output = {
+      id: 'out-1',
+      mime_type: 'image/png',
+      width: 1200,
+      height: 800,
+      size_bytes: 1000,
+      filename: 'resultado.png',
+    }
+    const colors = { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' }
+
+    await editor.loadFromGeneration(
+      generationFixture({ output, effect: { colors, intensity: 0.55 } }),
+      'repeat',
+    )
+    expect(editor.effectPalette).toBe('saved:mia-1')
+    expect(editor.loadNotice).toBeNull()
+
+    await editor.loadFromGeneration(
+      generationFixture({
+        output,
+        effect: { colors: { ...colors, midtones: '#000000' }, intensity: 0.5 },
+      }),
+      'repeat',
+    )
+    expect(editor.effectEnabled).toBe(false)
+    expect(editor.loadNotice).toContain('sin guardar')
   })
 })

@@ -31,7 +31,7 @@ import {
   type GenerationResult,
   type JobProgress,
 } from '@/services/generation'
-import { useEffectsStore } from '@/stores/effects'
+import { SAVED_PREFIX, useEffectsStore } from '@/stores/effects'
 import { useLorasStore } from '@/stores/loras'
 import { useModelsStore } from '@/stores/models'
 import type { CameraAngle, GenerationEffect, GenerationResponse, LoraSummary } from '@/types/api'
@@ -173,8 +173,13 @@ export const useEditorStore = defineStore('editor', () => {
   /** The effect to send, or null when it is off or no palette is chosen yet. */
   const effect = computed<GenerationEffect | null>(() => {
     if (!effectEnabled.value || !effectPalette.value) return null
+    // A saved palette travels as its three colours (the effect needs no database lookup).
+    const saved = effectPalette.value.startsWith(SAVED_PREFIX)
+      ? effects.savedPalettes.find((item) => SAVED_PREFIX + item.id === effectPalette.value)
+      : undefined
+    if (effectPalette.value.startsWith(SAVED_PREFIX) && !saved) return null
     return {
-      palette: effectPalette.value,
+      ...(saved ? { colors: { ...saved.colors } } : { palette: effectPalette.value }),
       intensity: effectIntensity.value,
       // No x/y: the backend finds the main face in the result itself.
       ...(effectFocus.value
@@ -196,7 +201,9 @@ export const useEditorStore = defineStore('editor', () => {
   /** Choosing a palette adopts its usual intensity, as in the Efectos screen. */
   function selectEffectPalette(id: string) {
     effectPalette.value = id
-    const palette = effects.palettes.find((item) => item.id === id)
+    const palette = id.startsWith(SAVED_PREFIX)
+      ? effects.savedPalettes.find((item) => SAVED_PREFIX + item.id === id)
+      : effects.palettes.find((item) => item.id === id)
     if (palette) effectIntensity.value = palette.intensity
   }
 
@@ -258,13 +265,28 @@ export const useEditorStore = defineStore('editor', () => {
     // "Repeat" restores the effect; "continue" starts clean so it is not applied twice.
     effectEnabled.value = false
     effectFocus.value = false
-    if (mode === 'repeat' && generation.effect?.palette) {
-      effectEnabled.value = true
-      effectPalette.value = generation.effect.palette
-      effectIntensity.value = generation.effect.intensity ?? effectIntensity.value
-      effectFocus.value = !!generation.effect.focus
-      if (generation.effect.colors) notice = 'El efecto usaba colores propios: elige una paleta.'
-      if (generation.effect.colors) effectEnabled.value = false
+    if (mode === 'repeat' && generation.effect) {
+      const used = generation.effect
+      let palette = used.palette ?? ''
+      if (used.colors) {
+        // Own colours come back only if they are still a saved palette.
+        await effects.load()
+        const colors = used.colors
+        const saved = effects.savedPalettes.find(
+          (item) =>
+            item.colors.shadows === colors.shadows &&
+            item.colors.midtones === colors.midtones &&
+            item.colors.highlights === colors.highlights,
+        )
+        palette = saved ? SAVED_PREFIX + saved.id : ''
+        if (!saved) notice = 'El efecto usaba colores propios sin guardar: elige una paleta.'
+      }
+      if (palette) {
+        effectEnabled.value = true
+        effectPalette.value = palette
+        effectIntensity.value = used.intensity ?? effectIntensity.value
+        effectFocus.value = !!used.focus
+      }
     }
 
     if (mode === 'continue') {

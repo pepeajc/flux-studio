@@ -18,6 +18,8 @@ import type {
   EffectFocusSuggestion,
   EffectPalettesResponse,
   EffectRenderPayload,
+  SavedPalette,
+  SavedPaletteInput,
   PronosticoRenderPayload,
   PronosticoTeamsResponse,
   ServerErrorKind,
@@ -254,6 +256,16 @@ export const api = {
     ),
 
   /** Ready-made palettes of the gradient-map colour effect (Efectos). */
+  getSavedPalettes: () => request<SavedPalette[]>('/effects/saved-palettes'),
+  createSavedPalette: (body: SavedPaletteInput) =>
+    request<SavedPalette>('/effects/saved-palettes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  deleteSavedPalette: async (paletteId: string) => {
+    await send(`/effects/saved-palettes/${encodeURIComponent(paletteId)}`, { method: 'DELETE' })
+  },
   getEffectPalettes: () => request<EffectPalettesResponse>('/effects/palettes'),
   /** Applies the effect to a photo and returns the PNG. Nothing is persisted. */
   renderEffect: (payload: EffectRenderPayload) => {

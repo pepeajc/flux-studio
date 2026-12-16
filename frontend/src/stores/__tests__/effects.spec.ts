@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 
 import { CUSTOM_PALETTE, useEffectsStore } from '../effects'
-import { effectPalettesFixture } from '@/__tests__/fixtures'
+import { effectPalettesFixture, savedPaletteFixture } from '@/__tests__/fixtures'
 import { api, ApiError } from '@/services/api'
 
 function pngBlob(): Blob {
@@ -38,6 +38,7 @@ const faceSuggestion = { x: 0.4, y: 0.2, source: 'face', faces: 2 } as const
 
 async function loadedStore() {
   vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+  vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
   const render = vi.spyOn(api, 'renderEffect').mockResolvedValue(pngBlob())
   const suggest = vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue(faceSuggestion)
   const store = useEffectsStore()
@@ -254,6 +255,87 @@ describe('effects store', () => {
       await vi.advanceTimersByTimeAsync(0)
 
       expect([store.focusX, store.focusY]).toEqual([0.8, 0.3])
+    })
+  })
+
+  describe('saved palettes', () => {
+    it('lists them and loads one into the custom colours with its intensity', async () => {
+      const { store } = await loadedStore()
+      vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+      await store.load()
+
+      store.select('saved:mia-1')
+
+      expect(store.savedPalettes.map((p) => p.name)).toEqual(['Atardecer'])
+      expect(store.isCustom).toBe(true)
+      expect(store.customColors).toEqual({
+        shadows: '#112233',
+        midtones: '#aa5500',
+        highlights: '#ffeedd',
+      })
+      expect(store.intensity).toBe(0.55)
+      expect(store.activeSavedId).toBe('mia-1')
+    })
+
+    it('stops being the saved palette as soon as a colour is touched', async () => {
+      const { store } = await loadedStore()
+      vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+      await store.load()
+      store.select('saved:mia-1')
+      await vi.advanceTimersByTimeAsync(0)
+
+      store.customColors.midtones = '#000000'
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(store.activeSavedId).toBeNull()
+    })
+
+    it('saves the current colours with a trimmed name and refreshes the list', async () => {
+      const { store } = await loadedStore()
+      const created = savedPaletteFixture({ id: 'nueva' })
+      const create = vi.spyOn(api, 'createSavedPalette').mockResolvedValue(created)
+      vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([created])
+      store.select('custom')
+      store.customColors = { shadows: '#000000', midtones: '#ff0000', highlights: '#ffffff' }
+      store.intensity = 0.4
+
+      expect(await store.saveCurrent('  Roja  ')).toBe(true)
+
+      expect(create).toHaveBeenCalledWith({
+        name: 'Roja',
+        colors: { shadows: '#000000', midtones: '#ff0000', highlights: '#ffffff' },
+        intensity: 0.4,
+      })
+      expect(store.savedPalettes).toHaveLength(1)
+      expect(store.activeSavedId).toBe('nueva')
+    })
+
+    it('refuses an empty name without calling the API and shows API errors', async () => {
+      const { store } = await loadedStore()
+      const create = vi.spyOn(api, 'createSavedPalette')
+
+      expect(await store.saveCurrent('   ')).toBe(false)
+      expect(create).not.toHaveBeenCalled()
+      expect(store.saveError).toContain('nombre')
+
+      create.mockRejectedValue(new ApiError('http', 'Paleta no válida', 422))
+      expect(await store.saveCurrent('Roja')).toBe(false)
+      expect(store.saveError).toBe('Paleta no válida')
+    })
+
+    it('deletes one and refreshes the list', async () => {
+      const { store } = await loadedStore()
+      vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+      await store.load()
+      store.select('saved:mia-1')
+      const remove = vi.spyOn(api, 'deleteSavedPalette').mockResolvedValue()
+      vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
+
+      await store.deleteSaved('mia-1')
+
+      expect(remove).toHaveBeenCalledWith('mia-1')
+      expect(store.savedPalettes).toEqual([])
+      expect(store.activeSavedId).toBeNull()
     })
   })
 })

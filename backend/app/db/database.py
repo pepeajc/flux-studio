@@ -128,6 +128,18 @@ MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE generations ADD COLUMN effect_json TEXT;
     """,
+    # 6 — palettes of three colours saved by the user (B-39).
+    """
+    CREATE TABLE effect_palettes (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        shadows    TEXT NOT NULL,
+        midtones   TEXT NOT NULL,
+        highlights TEXT NOT NULL,
+        intensity  REAL NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    """,
 )
 
 
