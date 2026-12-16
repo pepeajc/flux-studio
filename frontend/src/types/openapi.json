@@ -4009,6 +4009,11 @@
             ],
             "title": "Split",
             "default": "diagonal"
+          },
+          "gradient": {
+            "type": "boolean",
+            "title": "Gradient",
+            "default": false
           }
         },
         "type": "object",
@@ -4121,6 +4126,11 @@
               }
             ],
             "title": "Right Color"
+          },
+          "gradient": {
+            "type": "boolean",
+            "title": "Gradient",
+            "default": false
           }
         },
         "type": "object",

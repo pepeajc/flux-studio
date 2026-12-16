@@ -1498,6 +1498,11 @@ export interface components {
              * @enum {string}
              */
             split: "diagonal" | "zigzag" | "wave";
+            /**
+             * Gradient
+             * @default false
+             */
+            gradient: boolean;
         };
         /**
          * PronosticoBatchResponse
@@ -1540,6 +1545,11 @@ export interface components {
             left_color?: string | null;
             /** Right Color */
             right_color?: string | null;
+            /**
+             * Gradient
+             * @default false
+             */
+            gradient: boolean;
         };
         /**
          * PronosticoSplitInfo

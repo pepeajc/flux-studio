@@ -257,6 +257,16 @@ function download() {
             />
           </div>
 
+          <div class="field">
+            <label class="check">
+              <input v-model="store.gradient" type="checkbox" />
+              <span class="label">Fondo degradado</span>
+            </label>
+            <p class="muted hint">
+              Cada lado pasa de un tono más claro arriba a uno más oscuro abajo.
+            </p>
+          </div>
+
           <div v-if="store.mode === 'single'" class="field">
             <span class="label">Colores de fondo</span>
             <div class="colors">

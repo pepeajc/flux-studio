@@ -327,3 +327,21 @@ describe('pronosticos store batch', () => {
     }
   })
 })
+
+describe('pronosticos store gradient', () => {
+  it('sends the gradient flag only when it is on, and re-renders when it changes', async () => {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    const render = vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
+    const store = usePronosticosStore()
+    await store.load()
+    await nextTick()
+    expect(render.mock.calls[0]![0]).not.toHaveProperty('gradient')
+
+    store.gradient = true
+    await nextTick()
+    await nextTick()
+
+    expect(render).toHaveBeenCalledTimes(2)
+    expect(render.mock.calls[1]![0].gradient).toBe(true)
+  })
+})

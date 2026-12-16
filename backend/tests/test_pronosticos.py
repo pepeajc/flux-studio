@@ -295,3 +295,26 @@ def test_batch_can_be_cancelled_and_only_one_runs_at_a_time(
         assert _wait(client, first.json()["id"])["status"] == "cancelled"
         download = client.get(f"/api/v1/pronosticos/batch/{first.json()['id']}/download")
         assert download.status_code == 409
+
+
+def test_gradient_background_is_lighter_on_top_and_darker_at_the_bottom(tmp_path: Path) -> None:
+    def left_column(gradient: bool, client: TestClient) -> tuple[int, int]:
+        response = client.post(
+            "/api/v1/pronosticos/render",
+            json={
+                "left": "los-angeles-lakers",
+                "right": "boston-celtics",
+                "aspect": "1:1",
+                "gradient": gradient,
+            },
+        )
+        assert response.status_code == 200
+        image = Image.open(io.BytesIO(response.content)).convert("L")
+        return image.getpixel((40, 60)), image.getpixel((40, 1020))  # type: ignore[return-value]
+
+    with _client(tmp_path) as client:
+        flat_top, flat_bottom = left_column(False, client)
+        top, bottom = left_column(True, client)
+
+    assert abs(flat_top - flat_bottom) < 40  # flat: only the soft radial light
+    assert top - bottom > 60

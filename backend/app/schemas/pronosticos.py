@@ -51,6 +51,8 @@ class PronosticoRenderRequest(BaseModel):
     # `#RRGGBB` overrides; omitted means the team colour (with automatic contrast adjustment).
     left_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     right_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    # Each side fades from a lighter top to a darker bottom around its colour.
+    gradient: bool = False
 
 
 class PronosticoBatchRequest(BaseModel):
@@ -59,6 +61,7 @@ class PronosticoBatchRequest(BaseModel):
     teams: list[str] = Field(min_length=2, max_length=30)
     aspect: PronosticoAspect = "16:9"
     split: PronosticoSplit = "diagonal"
+    gradient: bool = False
 
 
 class PronosticoBatchResponse(BaseModel):

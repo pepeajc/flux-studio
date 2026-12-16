@@ -110,6 +110,7 @@ def render_pronostico(body: PronosticoRenderRequest, settings: SettingsDep) -> R
         split=body.split,
         left_color=body.left_color,
         right_color=body.right_color,
+        gradient=body.gradient,
     )
     filename = matchup_filename(left, right, body.aspect)
     return Response(
@@ -155,7 +156,9 @@ def start_batch(
             f"Faltan los logos de: {', '.join(missing)}.",
             status_code=status.HTTP_409_CONFLICT,
         )
-    batch = batches.start(teams, body.aspect, body.split, settings.pronostico_logos_dir)
+    batch = batches.start(
+        teams, body.aspect, body.split, settings.pronostico_logos_dir, gradient=body.gradient
+    )
     return _batch_response(batch)
 
 

@@ -54,7 +54,13 @@ class PronosticoBatchManager:
         self._thread: threading.Thread | None = None
 
     def start(
-        self, teams: Sequence[Team], aspect: str, split: str, logos_dir: Path
+        self,
+        teams: Sequence[Team],
+        aspect: str,
+        split: str,
+        logos_dir: Path,
+        *,
+        gradient: bool = False,
     ) -> PronosticoBatch:
         """Starts a batch. Fails with 409 while another one is still running."""
         pairs = pairs_of(teams)
@@ -68,7 +74,7 @@ class PronosticoBatchManager:
             cancel = self._cancel
         thread = threading.Thread(
             target=self._run,
-            args=(batch, pairs, aspect, split, logos_dir, cancel),
+            args=(batch, pairs, aspect, split, logos_dir, cancel, gradient),
             name="pronostico-batch",
             daemon=True,
         )
@@ -126,6 +132,7 @@ class PronosticoBatchManager:
         split: str,
         logos_dir: Path,
         cancel: threading.Event,
+        gradient: bool,
     ) -> None:
         directory = self._temp_dir or Path(tempfile.gettempdir()) / "flux-studio-pronosticos"
         directory.mkdir(parents=True, exist_ok=True)
@@ -138,7 +145,9 @@ class PronosticoBatchManager:
                     if cancel.is_set():
                         status = BatchStatus.CANCELLED
                         break
-                    png = render_matchup(left, right, aspect, logos_dir, split=split)
+                    png = render_matchup(
+                        left, right, aspect, logos_dir, split=split, gradient=gradient
+                    )
                     archive.writestr(matchup_filename(left, right, aspect), png)
                     with self._lock:
                         batch.done += 1

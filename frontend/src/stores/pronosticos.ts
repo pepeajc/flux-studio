@@ -31,6 +31,8 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
   const right = ref<string | null>(null)
   const aspect = ref<PronosticoAspect>('16:9')
   const split = ref<PronosticoSplit>('diagonal')
+  /** Each side fades from a lighter top to a darker bottom around its colour. */
+  const gradient = ref(false)
   const leftColor = ref('#000000')
   const rightColor = ref('#000000')
 
@@ -123,6 +125,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
       right: right.value,
       aspect: aspect.value,
       split: split.value,
+      ...(gradient.value ? { gradient: true } : {}),
     }
     const leftDefault = teamColor(left.value)
     if (leftDefault === null || leftColor.value.toLowerCase() !== leftDefault.toLowerCase()) {
@@ -207,6 +210,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
         teams: [...batchTeams.value],
         aspect: aspect.value,
         split: split.value,
+        ...(gradient.value ? { gradient: true } : {}),
       })
     } catch (error) {
       batch.value = null
@@ -258,7 +262,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
   }
 
   watch([left, right], syncColors)
-  watch([left, right, aspect, split, leftColor, rightColor], () => {
+  watch([left, right, aspect, split, gradient, leftColor, rightColor], () => {
     if (!loading) void render()
   })
 
@@ -269,6 +273,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
     right,
     aspect,
     split,
+    gradient,
     leftColor,
     rightColor,
     aspects,

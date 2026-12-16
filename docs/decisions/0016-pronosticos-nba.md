@@ -85,3 +85,8 @@ Historial, para mantener «sin persistencia». Un lote a la vez; el ZIP se borra
 empezar otro o al apagar la app. Alternativa descartada: encolarlo en `JobManager`, que traería
 migración y mezcla con las ediciones de IA para una tarea de décimas de segundo. El texto «VS»,
 la fecha y el escudo variable siguen fuera.
+
+**Fondos degradados (2026-12-16):** opción `gradient` (por defecto apagada, así que las imágenes
+anteriores no cambian). Cada lado pasa del color del equipo aclarado un 22 % arriba al mismo
+color oscurecido un 40 % abajo, con la misma textura encima; vale para una pareja y para el lote.
+Sin colores de fin propios por ahora: sale del color de cada lado.

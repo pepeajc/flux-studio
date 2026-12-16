@@ -41,6 +41,9 @@ SPLIT_LABELS: Final[dict[str, str]] = {
 LOGO_SCALE: Final[dict[str, float]] = {"16:9": 0.72, "1:1": 0.85, "3:5": 1.0}
 
 REFERENCE_WIDTH = 768
+# Gradient backgrounds fade from a lighter top to a darker bottom around the team colour.
+GRADIENT_LIGHT = 0.22
+GRADIENT_DARK = 0.40
 SPLIT_TOP = 0.435
 SPLIT_BOTTOM = 0.577
 LEFT_CENTER = (0.355, 0.335)
@@ -73,6 +76,7 @@ def render_matchup(
     split: str = "diagonal",
     left_color: str | None = None,
     right_color: str | None = None,
+    gradient: bool = False,
 ) -> bytes:
     """Renders the matchup as PNG bytes. Raises InvalidInputError or a not-installed AppError."""
     if aspect not in ASPECT_SIZES:
@@ -96,6 +100,7 @@ def render_matchup(
         left_color,
         right_color,
         LOGO_SCALE[aspect],
+        gradient,
     )
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
@@ -201,11 +206,21 @@ def _split_mask(size: tuple[int, int], split: str) -> Image.Image:
     return mask
 
 
-def _textured(color: tuple[int, int, int], size: tuple[int, int], seed: int) -> Image.Image:
-    """Flat colour plus soft noise and a radial light, so the background is not dead flat."""
+def _vertical_gradient(color: tuple[int, int, int], size: tuple[int, int]) -> Image.Image:
+    """The colour, lighter at the top and darker at the bottom (the mid-point is the colour)."""
+    top = Image.new("RGB", size, _lighten(color, GRADIENT_LIGHT))
+    bottom = Image.new("RGB", size, _darken(color, GRADIENT_DARK))
+    ramp = Image.linear_gradient("L").resize(size, Image.Resampling.BILINEAR)
+    return Image.composite(bottom, top, ramp)
+
+
+def _textured(
+    color: tuple[int, int, int], size: tuple[int, int], seed: int, gradient: bool = False
+) -> Image.Image:
+    """Flat colour (or a soft vertical gradient of it) plus noise and a radial light."""
     width, height = size
     scale = width / REFERENCE_WIDTH
-    base = Image.new("RGB", size, color)
+    base = _vertical_gradient(color, size) if gradient else Image.new("RGB", size, color)
 
     # Python's RNG with a fixed seed: deterministic noise (Pillow's effect_noise advances a
     # global C state, so two renders of the same matchup would differ).
@@ -276,6 +291,7 @@ def _build(
     left_color: str | None,
     right_color: str | None,
     logo_scale: float,
+    gradient: bool = False,
 ) -> Image.Image:
     width, height = size
     scale = width / REFERENCE_WIDTH
@@ -291,8 +307,8 @@ def _build(
         left_rgb = _parse_hex(left_color) if left_color is not None else left.bg
         right_rgb = _parse_hex(right_color) if right_color is not None else right.bg
 
-    left_canvas = _textured(left_rgb, size, _seed(left, right, "left"))
-    right_canvas = _textured(right_rgb, size, _seed(left, right, "right"))
+    left_canvas = _textured(left_rgb, size, _seed(left, right, "left"), gradient)
+    right_canvas = _textured(right_rgb, size, _seed(left, right, "right"), gradient)
 
     canvas = Image.composite(left_canvas, right_canvas, _split_mask(size, split))
 
