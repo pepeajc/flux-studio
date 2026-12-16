@@ -96,6 +96,29 @@ class GenerationParameters:
     guidance: float
 
 
+@dataclass(frozen=True, slots=True)
+class EffectFocus:
+    """Spotlight of an effect. Without a position it goes on the result's main face."""
+
+    size: float
+    strength: float
+    x: float | None = None
+    y: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationEffect:
+    """Colour effect applied to an edit's result, whatever the engine (B-39).
+
+    Either a ready-made `palette` id or the three custom `colors` (shadows, midtones, highlights).
+    """
+
+    intensity: float
+    palette: str | None = None
+    colors: tuple[str, str, str] | None = None
+    focus: EffectFocus | None = None
+
+
 @dataclass(slots=True)
 class Generation:
     id: str
@@ -119,3 +142,5 @@ class Generation:
     lora_scale: float | None = None
     # Camera angle (angle engine, ADR 0013): one of the predefined ids, or None.
     angle: str | None = None
+    # Colour effect applied to the engine's output before it is stored (None = no effect).
+    effect: GenerationEffect | None = None

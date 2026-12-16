@@ -9,6 +9,7 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, Field
 
 from app.domain.jobs import Asset, ErrorKind, Generation, Job, JobKind, JobStatus
+from app.schemas.effects import GenerationEffectSchema
 
 MAX_PROMPT_LENGTH = 1000
 MAX_SEED = 2**32 - 1
@@ -116,6 +117,7 @@ class GenerationResponse(BaseModel):
     engine: EngineInfo | None
     lora: GenerationLora | None = None
     angle: CameraAngle | None = None
+    effect: GenerationEffectSchema | None = None
     duration_ms: int | None
     created_at: datetime
     job: JobResponse
@@ -160,6 +162,9 @@ class GenerationResponse(BaseModel):
             if generation.lora_adapter_id
             else None,
             angle=cast(CameraAngle | None, generation.angle),
+            effect=GenerationEffectSchema.from_domain(generation.effect)
+            if generation.effect
+            else None,
             duration_ms=generation.duration_ms,
             created_at=generation.created_at,
             job=JobResponse.from_domain(job),

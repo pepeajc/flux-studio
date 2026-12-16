@@ -124,6 +124,10 @@ MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE generations ADD COLUMN angle TEXT;
     """,
+    # 5 — colour effect applied to an edit's result, as JSON (B-39).
+    """
+    ALTER TABLE generations ADD COLUMN effect_json TEXT;
+    """,
 )
 
 

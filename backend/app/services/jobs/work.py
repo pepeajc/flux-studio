@@ -12,6 +12,7 @@ from typing import Protocol
 from app.db.database import Database
 from app.db.repositories import get_asset, save_generation_outcome
 from app.domain.jobs import AssetKind, ErrorKind, Generation, Job
+from app.services.effects.apply import apply_effect
 from app.services.inference.base import (
     CancelCheck,
     Cancelled,
@@ -101,6 +102,13 @@ class GenerationWork:
         started = asyncio.get_running_loop().time()
         result = await self._provider.edit(request, progress, is_cancelled)
         duration_ms = round((asyncio.get_running_loop().time() - started) * 1000)
+
+        if generation.effect is not None:
+            # Same pipeline for every engine: the effect is applied to what the engine returned.
+            if is_cancelled():
+                raise Cancelled
+            png = await asyncio.to_thread(apply_effect, result.image_png, generation.effect)
+            result = EditResult(image_png=png, width=result.width, height=result.height)
 
         await progress.saving()
         await asyncio.to_thread(

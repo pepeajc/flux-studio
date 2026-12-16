@@ -2,7 +2,16 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
+
+from app.domain.jobs import EffectFocus, GenerationEffect
+from app.services.effects.gradient_map import (
+    DEFAULT_FOCUS_SIZE,
+    DEFAULT_FOCUS_STRENGTH,
+    DEFAULT_INTENSITY,
+)
+
+HEX_COLOR = r"^#[0-9A-Fa-f]{6}$"
 
 
 class EffectStop(BaseModel):
@@ -38,3 +47,70 @@ class EffectFocusSuggestion(BaseModel):
     # `center`: nothing detected (or no Vision on this platform).
     source: Literal["face", "saliency", "center"]
     faces: int
+
+
+class EffectColors(BaseModel):
+    """Three colours picked by hand, as #RRGGBB."""
+
+    shadows: str = Field(pattern=HEX_COLOR)
+    midtones: str = Field(pattern=HEX_COLOR)
+    highlights: str = Field(pattern=HEX_COLOR)
+
+
+class EffectFocusSettings(BaseModel):
+    """Spotlight of an effect. Without `x` and `y` it goes on the result's main face."""
+
+    x: float | None = Field(default=None, ge=0, le=1)
+    y: float | None = Field(default=None, ge=0, le=1)
+    size: float = Field(default=DEFAULT_FOCUS_SIZE, gt=0, le=1)
+    strength: float = Field(default=DEFAULT_FOCUS_STRENGTH, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _both_coordinates(self) -> "EffectFocusSettings":
+        if (self.x is None) != (self.y is None):
+            raise ValueError("Indica las dos coordenadas del foco: horizontal y vertical.")
+        return self
+
+
+class GenerationEffectSchema(BaseModel):
+    """Colour effect applied to an edit's result, with any engine: a palette id or three colours."""
+
+    palette: str | None = Field(default=None, min_length=1, max_length=64)
+    colors: EffectColors | None = None
+    intensity: float = Field(default=DEFAULT_INTENSITY, ge=0, le=1)
+    focus: EffectFocusSettings | None = None
+
+    @model_validator(mode="after")
+    def _palette_or_colors(self) -> "GenerationEffectSchema":
+        if (self.palette is None) == (self.colors is None):
+            raise ValueError("Elige una paleta o indica los tres colores, pero no ambos.")
+        return self
+
+    def to_domain(self) -> GenerationEffect:
+        colors = self.colors
+        focus = self.focus
+        return GenerationEffect(
+            intensity=self.intensity,
+            palette=self.palette,
+            colors=(colors.shadows, colors.midtones, colors.highlights) if colors else None,
+            focus=EffectFocus(x=focus.x, y=focus.y, size=focus.size, strength=focus.strength)
+            if focus
+            else None,
+        )
+
+    @classmethod
+    def from_domain(cls, effect: GenerationEffect) -> "GenerationEffectSchema":
+        colors = effect.colors
+        focus = effect.focus
+        return cls(
+            palette=effect.palette,
+            colors=EffectColors(shadows=colors[0], midtones=colors[1], highlights=colors[2])
+            if colors
+            else None,
+            intensity=effect.intensity,
+            focus=EffectFocusSettings(
+                x=focus.x, y=focus.y, size=focus.size, strength=focus.strength
+            )
+            if focus
+            else None,
+        )

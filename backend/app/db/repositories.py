@@ -6,7 +6,7 @@ code, never directly on the event loop.
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
 from app.db.database import Database
@@ -14,8 +14,10 @@ from app.domain.datasets import Dataset, DatasetItem, DatasetMode
 from app.domain.jobs import (
     Asset,
     AssetKind,
+    EffectFocus,
     ErrorKind,
     Generation,
+    GenerationEffect,
     GenerationParameters,
     Job,
     JobError,
@@ -167,14 +169,32 @@ def mark_interrupted_jobs(db: Database) -> int:
 # ----------------------------------------------------------- generations
 
 
+def _effect_to_json(effect: GenerationEffect | None) -> str | None:
+    return json.dumps(asdict(effect)) if effect else None
+
+
+def _effect_from_json(raw: str | None) -> GenerationEffect | None:
+    if not raw:
+        return None
+    data = json.loads(raw)
+    focus = data.get("focus")
+    colors = data.get("colors")
+    return GenerationEffect(
+        intensity=data["intensity"],
+        palette=data.get("palette"),
+        colors=(colors[0], colors[1], colors[2]) if colors else None,
+        focus=EffectFocus(**focus) if focus else None,
+    )
+
+
 def insert_generation(db: Database, generation: Generation) -> None:
     p = generation.parameters
     with db.connect() as c:
         c.execute(
             """INSERT INTO generations (id, job_id, input_asset_id, input_thumbnail_id, prompt,
                                         model_preference, parameters_json, created_at,
-                                        lora_adapter_id, lora_scale, angle)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                        lora_adapter_id, lora_scale, angle, effect_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 generation.id,
                 generation.job_id,
@@ -187,6 +207,7 @@ def insert_generation(db: Database, generation: Generation) -> None:
                 generation.lora_adapter_id,
                 generation.lora_scale,
                 generation.angle,
+                _effect_to_json(generation.effect),
             ),
         )
 
@@ -234,6 +255,7 @@ def _generation(row: sqlite3.Row) -> Generation:
         lora_adapter_id=row["lora_adapter_id"],
         lora_scale=row["lora_scale"],
         angle=row["angle"],
+        effect=_effect_from_json(row["effect_json"]),
     )
 
 
