@@ -35,3 +35,6 @@ __pycache__/
 
 # Herramientas de navegador de agentes
 .playwright-mcp/
+
+# Raw team logos (trademarks, never versioned; the app reads storage/pronostico_logos/)
+docs/logos/
