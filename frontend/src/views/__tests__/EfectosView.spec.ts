@@ -30,6 +30,7 @@ beforeEach(() => {
     y: 0.2,
     source: 'face',
     faces: 2,
+    candidates: [],
   })
 })
 
@@ -140,6 +141,7 @@ describe('EfectosView', () => {
       y: 0.4,
       source: 'saliency',
       faces: 0,
+      candidates: [],
     })
     const wrapper = await mountView()
     await chooseFile()
@@ -162,5 +164,31 @@ describe('EfectosView', () => {
     await flushPromises()
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Roja' }))
+  })
+
+  it('offers another face when several were detected', async () => {
+    vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
+      x: 0.4,
+      y: 0.2,
+      source: 'face',
+      faces: 2,
+      candidates: [
+        { x: 0.4, y: 0.2, size: 0.12 },
+        { x: 0.7, y: 0.5, size: 0.1 },
+      ],
+    })
+    const wrapper = await mountView()
+    await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+
+    const next = wrapper.findAll('button').find((b) => b.text().startsWith('Otra cara'))!
+    expect(next.text()).toBe('Otra cara (1/2)')
+
+    await next.trigger('click')
+
+    const store = useEffectsStore()
+    expect([store.focusX, store.focusY]).toEqual([0.7, 0.5])
+    expect(next.text()).toBe('Otra cara (2/2)')
   })
 })

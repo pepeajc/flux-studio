@@ -17,6 +17,7 @@ from app.db.repositories import (
 )
 from app.domain.effects import SavedPalette
 from app.schemas.effects import (
+    EffectFocusCandidate,
     EffectFocusSuggestion,
     EffectPalette,
     EffectPalettesResponse,
@@ -113,7 +114,13 @@ async def suggest_focus(
     """Default spotlight position: the main character's face, else the centre of the action."""
     data = await _read_image(image, settings)
     point = await asyncio.to_thread(detect_focus, data)
-    return EffectFocusSuggestion(x=point.x, y=point.y, source=point.source, faces=point.faces)
+    return EffectFocusSuggestion(
+        x=point.x,
+        y=point.y,
+        source=point.source,
+        faces=point.faces,
+        candidates=[EffectFocusCandidate(x=c.x, y=c.y, size=c.size) for c in point.candidates],
+    )
 
 
 @router.post(

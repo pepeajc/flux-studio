@@ -9,7 +9,15 @@ from PIL import Image
 
 from app.main import create_app
 from app.services.effects import focus as focus_module
-from app.services.effects.focus import Box, Face, FocusPoint, choose_focus, detect_focus
+from app.services.effects.focus import (
+    MAX_CANDIDATES,
+    Box,
+    Face,
+    FocusCandidate,
+    FocusPoint,
+    choose_focus,
+    detect_focus,
+)
 from app.services.effects.gradient_map import (
     PALETTES,
     Focus,
@@ -222,6 +230,31 @@ def test_choose_focus_prefers_the_sharp_face_over_a_bigger_blurred_one() -> None
     assert (point.x, point.y, point.source, point.faces) == (0.38, 0.2, "face", 2)
 
 
+def test_choose_focus_lists_every_face_best_first_with_the_main_one_on_top() -> None:
+    player = _face(0.38, 0.2, 0.12, sharpness=67.0)
+    spectator = _face(0.6, 0.8, 0.13, sharpness=36.0)
+
+    point = choose_focus([spectator, player], None)
+
+    assert [c.x for c in point.candidates] == pytest.approx([0.38, 0.6])
+    assert [c.y for c in point.candidates] == pytest.approx([0.2, 0.8])
+    assert (point.candidates[0].x, point.candidates[0].y) == (point.x, point.y)
+    assert point.candidates[0].size == 0.12
+
+
+def test_choose_focus_caps_the_candidates_in_a_crowd() -> None:
+    crowd = [_face(0.05 + 0.04 * i, 0.5, 0.05) for i in range(MAX_CANDIDATES + 5)]
+
+    point = choose_focus(crowd, None)
+
+    assert point.faces == MAX_CANDIDATES + 5
+    assert len(point.candidates) == MAX_CANDIDATES
+
+
+def test_choose_focus_without_faces_has_no_candidates() -> None:
+    assert choose_focus([], Box(0.2, 0.2, 0.4, 0.2)).candidates == ()
+
+
 def test_choose_focus_favours_faces_inside_the_salient_region() -> None:
     inside = _face(0.5, 0.4, 0.1)
     outside = _face(0.05, 0.4, 0.11)
@@ -258,7 +291,10 @@ def test_focus_endpoint_returns_the_detected_point(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "app.api.v1.effects.detect_focus", lambda _data: FocusPoint(0.4, 0.25, "face", 3)
+        "app.api.v1.effects.detect_focus",
+        lambda _data: FocusPoint(
+            0.4, 0.25, "face", 3, (FocusCandidate(0.4, 0.25, 0.12), FocusCandidate(0.7, 0.3, 0.1))
+        ),
     )
 
     response = client.post(
@@ -266,7 +302,16 @@ def test_focus_endpoint_returns_the_detected_point(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"x": 0.4, "y": 0.25, "source": "face", "faces": 3}
+    assert response.json() == {
+        "x": 0.4,
+        "y": 0.25,
+        "source": "face",
+        "faces": 3,
+        "candidates": [
+            {"x": 0.4, "y": 0.25, "size": 0.12},
+            {"x": 0.7, "y": 0.3, "size": 0.1},
+        ],
+    }
 
 
 def test_focus_endpoint_rejects_a_file_that_is_not_an_image(client: TestClient) -> None:

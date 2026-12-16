@@ -874,6 +874,18 @@ export interface components {
             highlights: string;
         };
         /**
+         * EffectFocusCandidate
+         * @description A detected face: centre and height as 0..1 of the photo.
+         */
+        EffectFocusCandidate: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Size */
+            size: number;
+        };
+        /**
          * EffectFocusSettings
          * @description Spotlight of an effect. Without `x` and `y` it goes on the result's main face.
          */
@@ -909,6 +921,11 @@ export interface components {
             source: "face" | "saliency" | "center";
             /** Faces */
             faces: number;
+            /**
+             * Candidates
+             * @default []
+             */
+            candidates: components["schemas"]["EffectFocusCandidate"][];
         };
         /**
          * EffectPalette

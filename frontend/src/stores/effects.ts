@@ -43,6 +43,8 @@ export const useEffectsStore = defineStore('effects', () => {
   const focusSize = ref(0.236)
   const focusStrength = ref(0.67)
   const suggestion = ref<EffectFocusSuggestion | null>(null)
+  /** Which detected face the spotlight is on (index into the candidates), null if elsewhere. */
+  const activeFace = ref<number | null>(null)
 
   // Saved palettes: picking one loads its colours into the custom picker, so it stays editable.
   const activeSavedId = ref<string | null>(null)
@@ -61,6 +63,8 @@ export const useEffectsStore = defineStore('effects', () => {
   const savedPalettes = computed<SavedPalette[]>(() =>
     savedRemote.state.value.status === 'success' ? savedRemote.state.value.data : [],
   )
+  /** Detected faces, the likely main character first. */
+  const faces = computed(() => suggestion.value?.candidates ?? [])
   const isCustom = computed(() => paletteId.value === CUSTOM_PALETTE)
   const selectedPalette = computed(
     () => palettes.value.find((palette) => palette.id === paletteId.value) ?? null,
@@ -171,6 +175,7 @@ export const useEffectsStore = defineStore('effects', () => {
     releaseImage(image.value)
     image.value = result.image
     suggestion.value = null
+    activeFace.value = null
     void detectFocus(result.image.file)
     await render()
   }
@@ -183,6 +188,7 @@ export const useEffectsStore = defineStore('effects', () => {
       suggestion.value = found
       focusX.value = found.x
       focusY.value = found.y
+      activeFace.value = found.candidates && found.candidates.length > 0 ? 0 : null
     } catch {
       // Not essential: the spotlight can still be placed by hand.
     }
@@ -193,11 +199,49 @@ export const useEffectsStore = defineStore('effects', () => {
     if (suggestion.value === null) return
     focusX.value = suggestion.value.x
     focusY.value = suggestion.value.y
+    activeFace.value = faces.value.length > 0 ? 0 : null
   }
 
+  /** Puts the spotlight on the next detected face (the person may want another player). */
+  function nextFace() {
+    if (faces.value.length < 2) return
+    const index = ((activeFace.value ?? -1) + 1) % faces.value.length
+    const face = faces.value[index]!
+    focusX.value = face.x
+    focusY.value = face.y
+    activeFace.value = index
+  }
+
+  /**
+   * Moves the spotlight. A point close to a detected face snaps to its centre (within 70 % of
+   * the face's height, measured in pixels so a wide photo does not stretch the distance).
+   */
   function moveFocus(x: number, y: number) {
-    focusX.value = Math.min(1, Math.max(0, x))
-    focusY.value = Math.min(1, Math.max(0, y))
+    const px = Math.min(1, Math.max(0, x))
+    const py = Math.min(1, Math.max(0, y))
+    const width = image.value?.width ?? 1
+    const height = image.value?.height ?? 1
+    let nearest: { index: number; distance: number } | null = null
+    faces.value.forEach((face, index) => {
+      const distance = Math.hypot((face.x - px) * width, (face.y - py) * height)
+      if (
+        distance <= face.size * height * 0.7 &&
+        (nearest === null || distance < nearest.distance)
+      ) {
+        nearest = { index, distance }
+      }
+    })
+    const hit = nearest as { index: number; distance: number } | null
+    if (hit) {
+      const face = faces.value[hit.index]!
+      focusX.value = face.x
+      focusY.value = face.y
+      activeFace.value = hit.index
+    } else {
+      focusX.value = px
+      focusY.value = py
+      activeFace.value = null
+    }
   }
 
   async function render() {
@@ -295,6 +339,8 @@ export const useEffectsStore = defineStore('effects', () => {
     focusSize,
     focusStrength,
     suggestion,
+    faces,
+    activeFace,
     image,
     loadError,
     previewUrl,
@@ -305,6 +351,7 @@ export const useEffectsStore = defineStore('effects', () => {
     setFile,
     resetFocus,
     moveFocus,
+    nextFace,
     render,
     release,
   }

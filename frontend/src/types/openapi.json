@@ -2410,6 +2410,30 @@
         "title": "EffectColors",
         "description": "Three colours picked by hand, as #RRGGBB."
       },
+      "EffectFocusCandidate": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "size": {
+            "type": "number",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "size"
+        ],
+        "title": "EffectFocusCandidate",
+        "description": "A detected face: centre and height as 0..1 of the photo."
+      },
       "EffectFocusSettings": {
         "properties": {
           "x": {
@@ -2479,6 +2503,14 @@
           "faces": {
             "type": "integer",
             "title": "Faces"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/EffectFocusCandidate"
+            },
+            "type": "array",
+            "title": "Candidates",
+            "default": []
           }
         },
         "type": "object",

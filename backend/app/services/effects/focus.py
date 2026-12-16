@@ -53,11 +53,26 @@ class Face:
 
 
 @dataclass(frozen=True, slots=True)
+class FocusCandidate:
+    """A detected face the spotlight could go on: centre and height, 0..1 of the image."""
+
+    x: float
+    y: float
+    size: float
+
+
+@dataclass(frozen=True, slots=True)
 class FocusPoint:
     x: float
     y: float
     source: FocusSource
     faces: int
+    # Every detected face, most likely main character first (the first one is `x`, `y`).
+    candidates: tuple[FocusCandidate, ...] = ()
+
+
+# More faces than this are a crowd; the picker only needs the few that matter.
+MAX_CANDIDATES: Final = 8
 
 
 def choose_focus(faces: list[Face], salient: Box | None) -> FocusPoint:
@@ -73,8 +88,13 @@ def choose_focus(faces: list[Face], salient: Box | None) -> FocusPoint:
             focus = (face.sharpness / sharpest) ** 2 if sharpest > 0 else 1.0
             return float(size * focus * (0.5 + 0.5 * centrality) * inside)
 
-        x, y = max(faces, key=score).box.center
-        return FocusPoint(x=x, y=y, source="face", faces=len(faces))
+        ranked = sorted(faces, key=score, reverse=True)
+        x, y = ranked[0].box.center
+        candidates = tuple(
+            FocusCandidate(x=face.box.center[0], y=face.box.center[1], size=face.box.height)
+            for face in ranked[:MAX_CANDIDATES]
+        )
+        return FocusPoint(x=x, y=y, source="face", faces=len(faces), candidates=candidates)
     if salient is not None:
         x, y = salient.center
         return FocusPoint(x=x, y=y, source="saliency", faces=0)

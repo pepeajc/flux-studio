@@ -34,7 +34,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const faceSuggestion = { x: 0.4, y: 0.2, source: 'face', faces: 2 } as const
+const faceSuggestion = {
+  x: 0.4,
+  y: 0.2,
+  source: 'face' as const,
+  faces: 2,
+  candidates: [] as { x: number; y: number; size: number }[],
+}
 
 async function loadedStore() {
   vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
@@ -242,11 +248,71 @@ describe('effects store', () => {
       expect(store.previewUrl).toMatch(/^blob:/)
     })
 
+    it('lists the detected faces, switches to the next one and goes back to the first', async () => {
+      const { store, suggest } = await loadedStore()
+      suggest.mockResolvedValue({
+        ...faceSuggestion,
+        candidates: [
+          { x: 0.4, y: 0.2, size: 0.12 },
+          { x: 0.7, y: 0.5, size: 0.1 },
+          { x: 0.1, y: 0.8, size: 0.1 },
+        ],
+      })
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(store.activeFace).toBe(0)
+      store.nextFace()
+      expect([store.focusX, store.focusY, store.activeFace]).toEqual([0.7, 0.5, 1])
+      store.nextFace()
+      store.nextFace()
+      expect(store.activeFace).toBe(0)
+      store.nextFace()
+      store.resetFocus()
+      expect([store.focusX, store.focusY, store.activeFace]).toEqual([0.4, 0.2, 0])
+    })
+
+    it('does nothing when there is a single face or none', async () => {
+      const { store } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+
+      store.nextFace()
+
+      expect([store.focusX, store.focusY]).toEqual([0.4, 0.2])
+      expect(store.activeFace).toBeNull()
+    })
+
+    it('snaps a click near a face to its centre and leaves a far click where it is', async () => {
+      const { store, suggest } = await loadedStore()
+      suggest.mockResolvedValue({
+        ...faceSuggestion,
+        candidates: [
+          { x: 0.4, y: 0.2, size: 0.12 },
+          { x: 0.7, y: 0.5, size: 0.1 },
+        ],
+      })
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+
+      store.moveFocus(0.71, 0.52) // within 70 % of the face's height
+      expect([store.focusX, store.focusY, store.activeFace]).toEqual([0.7, 0.5, 1])
+
+      store.moveFocus(0.9, 0.9)
+      expect([store.focusX, store.focusY, store.activeFace]).toEqual([0.9, 0.9, null])
+    })
+
     it('ignores a detection that arrives after another photo was chosen', async () => {
       const { store, suggest } = await loadedStore()
       let resolveFirst: (value: typeof faceSuggestion) => void = () => {}
       suggest.mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
-      suggest.mockResolvedValueOnce({ x: 0.8, y: 0.3, source: 'saliency', faces: 0 })
+      suggest.mockResolvedValueOnce({
+        x: 0.8,
+        y: 0.3,
+        source: 'saliency',
+        faces: 0,
+        candidates: [],
+      })
 
       await store.setFile(photo('a.jpg'))
       await store.setFile(photo('b.jpg'))

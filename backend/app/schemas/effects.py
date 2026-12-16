@@ -40,6 +40,14 @@ class EffectPalettesResponse(BaseModel):
     default_focus_strength: float
 
 
+class EffectFocusCandidate(BaseModel):
+    """A detected face: centre and height as 0..1 of the photo."""
+
+    x: float
+    y: float
+    size: float
+
+
 class EffectFocusSuggestion(BaseModel):
     """Where the spotlight should go by default, as 0..1 of the photo's width and height."""
 
@@ -49,6 +57,9 @@ class EffectFocusSuggestion(BaseModel):
     # `center`: nothing detected (or no Vision on this platform).
     source: Literal["face", "saliency", "center"]
     faces: int
+    # Detected faces, most likely main character first (empty without faces), so the person can
+    # pick another one.
+    candidates: list[EffectFocusCandidate] = []
 
 
 class EffectColors(BaseModel):

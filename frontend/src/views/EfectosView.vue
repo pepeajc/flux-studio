@@ -16,6 +16,8 @@ const shown = useTemplateRef<HTMLImageElement>('shown')
 // The marker sits over the photo itself, not over the whole preview panel: the photo is
 // letterboxed, so its on-screen box is measured and the 0..1 focus point is mapped onto it.
 const marker = ref<{ left: string; top: string } | null>(null)
+/** Dim rings on the other detected faces, so it is clear where a click will snap to. */
+const faceMarkers = ref<{ left: string; top: string }[]>([])
 let resizeObserver: ResizeObserver | null = null
 
 function updateMarker() {
@@ -23,14 +25,22 @@ function updateMarker() {
   const panel = preview.value
   if (!store.focusEnabled || !img || !panel) {
     marker.value = null
+    faceMarkers.value = []
     return
   }
   const photo = img.getBoundingClientRect()
   const box = panel.getBoundingClientRect()
   if (photo.width === 0 || photo.height === 0) {
     marker.value = null
+    faceMarkers.value = []
     return
   }
+  faceMarkers.value = store.faces
+    .filter((_, index) => index !== store.activeFace)
+    .map((face) => ({
+      left: `${photo.left - box.left + face.x * photo.width}px`,
+      top: `${photo.top - box.top + face.y * photo.height}px`,
+    }))
   marker.value = {
     left: `${photo.left - box.left + store.focusX * photo.width}px`,
     top: `${photo.top - box.top + store.focusY * photo.height}px`,
@@ -71,7 +81,7 @@ const view = computed({
 const shownUrl = computed(() => (showOriginal.value ? store.image?.url : store.previewUrl) ?? null)
 
 watch(
-  () => [store.focusEnabled, store.focusX, store.focusY, shownUrl.value] as const,
+  () => [store.focusEnabled, store.focusX, store.focusY, store.faces, shownUrl.value] as const,
   () => void nextTick(updateMarker),
 )
 
@@ -142,6 +152,13 @@ function download() {
               :class="{ placing: store.focusEnabled }"
               @load="updateMarker"
               @click="placeFocus"
+            />
+            <span
+              v-for="(other, index) in shownUrl ? faceMarkers : []"
+              :key="index"
+              class="focus-marker other"
+              :style="other"
+              aria-hidden="true"
             />
             <span
               v-if="marker && shownUrl"
@@ -319,7 +336,10 @@ function download() {
                 max="1"
                 step="0.01"
               />
-              <div>
+              <div class="focus-actions">
+                <UiButton v-if="store.faces.length > 1" variant="ghost" @click="store.nextFace">
+                  Otra cara ({{ (store.activeFace ?? -1) + 1 || '–' }}/{{ store.faces.length }})
+                </UiButton>
                 <UiButton
                   variant="ghost"
                   :disabled="store.suggestion === null"
@@ -412,6 +432,20 @@ function download() {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
   pointer-events: none;
+}
+
+.focus-marker.other {
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  border-width: 1px;
+  opacity: 0.7;
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .check {
