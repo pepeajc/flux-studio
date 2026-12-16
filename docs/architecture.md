@@ -62,7 +62,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | GET | `/health` | `HealthResponse` | |
 | GET | `/system/resources` | `SystemResourcesResponse` | Síncrono (psutil) |
 | GET | `/models` | `ModelsResponse` | `simulated_engine_available`; cada modelo publica `engine_spec` (B-02) y su runtime (`available` si están las dependencias de ML y los pesos) |
-| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference` (`auto`/`quality`/`fast`/`angles`/`cloud`), `parameters` (JSON), opcional `max_input_side` (lado mayor de la copia de trabajo, 64–4096; ADR 0014), opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2) y opcional `angle` (`left45`/`right45`/`low30`/`high30`). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). `angles` (ADR 0013) exige `angle`, no admite `lora` y no usa la instrucción; `cloud` (ADR 0015) solo se elige explícitamente y no admite `lora`. Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta, ángulos con LoRA, nube con LoRA), 413 y 422 `invalid_input` (adaptador inexistente o mal formado, `angles` sin ángulo, ángulo con otro motor, `max_input_side` fuera de rango) |
+| POST | `/generations` | 202 `GenerationResponse` | multipart: `image`, `prompt`, `model_preference` (`auto`/`quality`/`fast`/`angles`/`cloud`), `parameters` (JSON), opcional `max_input_side` (lado mayor de la copia de trabajo, 64–4096; ADR 0014), opcional `lora` (JSON `{adapter_id, scale}`, intensidad 0–2) opcional `angle` (`left45`/`right45`/`low30`/`high30`) y opcional `effect` (JSON `{palette | colors, intensity, focus}`: efecto de color aplicado al resultado **con cualquier motor**; el foco sin `x`/`y` va a la cara principal del resultado; paleta desconocida 404, efecto mal formado 422). Con `lora`, el motor lo decide la base del adaptador (ADR 0011). `angles` (ADR 0013) exige `angle`, no admite `lora` y no usa la instrucción; `cloud` (ADR 0015) solo se elige explícitamente y no admite `lora`. Errores 409 `not_installed`, 409 `conflict` (QUALITY con LoRA, FAST con un adaptador de otra base, revisión distinta, ángulos con LoRA, nube con LoRA), 413 y 422 `invalid_input` (adaptador inexistente o mal formado, `angles` sin ángulo, ángulo con otro motor, `max_input_side` fuera de rango) |
 | GET | `/jobs/{id}` | `JobResponse` | Estado vivo (memoria) o guardado |
 | GET | `/jobs/{id}/events` | SSE `job` | Estado actual, después cada cambio; cierra al llegar a un estado terminal; *keep-alive* cada 15 s |
 | POST | `/jobs/{id}/cancel` | 202 `JobResponse` | 409 si ya terminó |
@@ -155,6 +155,8 @@ Migración 2 (Fase 6): `jobs.kind` (`generation`/`training`) · `datasets` (id, 
 Migración 3 (Fase 6): `generations.lora_adapter_id` y `generations.lora_scale`, sin clave foránea: el historial conserva que se usó un adaptador aunque se borre su entrenamiento (ADR 0011).
 
 Migración 4: `generations.angle`, el ángulo de cámara de una edición del motor de ángulos (ADR 0013; `NULL` en el resto).
+
+Migración 5: `generations.effect_json`, el efecto de color aplicado al resultado (B-39; `NULL` si no hubo). `GenerationWork` lo aplica con `services/effects/apply.py` entre el motor y el guardado; solo se guarda la imagen con el efecto.
 
 ## Motores reales (mflux/MLX)
 
