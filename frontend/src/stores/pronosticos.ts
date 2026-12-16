@@ -125,7 +125,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
       right: right.value,
       aspect: aspect.value,
       split: split.value,
-      ...(gradient.value ? { gradient: true } : {}),
+      gradient: gradient.value,
     }
     const leftDefault = teamColor(left.value)
     if (leftDefault === null || leftColor.value.toLowerCase() !== leftDefault.toLowerCase()) {
@@ -210,7 +210,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
         teams: [...batchTeams.value],
         aspect: aspect.value,
         split: split.value,
-        ...(gradient.value ? { gradient: true } : {}),
+        gradient: gradient.value,
       })
     } catch (error) {
       batch.value = null

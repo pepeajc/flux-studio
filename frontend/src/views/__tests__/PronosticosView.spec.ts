@@ -73,6 +73,7 @@ describe('PronosticosView', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'diagonal',
+      gradient: false,
     })
 
     await wrapper.get('input[value="3:5"]').setValue()
@@ -82,6 +83,7 @@ describe('PronosticosView', () => {
       right: 'boston-celtics',
       aspect: '3:5',
       split: 'diagonal',
+      gradient: false,
     })
     expect(wrapper.text()).toContain('1080 × 1800 px')
   })
@@ -107,6 +109,7 @@ describe('PronosticosView', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'zigzag',
+      gradient: false,
     })
 
     await wrapper.get('input[aria-label="Color izquierdo"]').setValue('#ff0000')
@@ -116,6 +119,7 @@ describe('PronosticosView', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'zigzag',
+      gradient: false,
       left_color: '#ff0000',
     })
   })

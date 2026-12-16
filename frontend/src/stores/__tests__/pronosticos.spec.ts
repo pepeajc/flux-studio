@@ -34,6 +34,7 @@ describe('pronosticos store', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'diagonal',
+      gradient: false,
     })
     expect(store.previewUrl).toMatch(/^blob:/)
     expect(store.rendering).toBe(false)
@@ -54,6 +55,7 @@ describe('pronosticos store', () => {
       right: 'boston-celtics',
       aspect: '1:1',
       split: 'diagonal',
+      gradient: false,
     })
   })
 
@@ -74,6 +76,7 @@ describe('pronosticos store', () => {
       right: 'los-angeles-lakers',
       aspect: '16:9',
       split: 'diagonal',
+      gradient: false,
     })
   })
 
@@ -154,6 +157,7 @@ describe('pronosticos store', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'zigzag',
+      gradient: false,
     })
   })
 
@@ -171,6 +175,7 @@ describe('pronosticos store', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'diagonal',
+      gradient: false,
       left_color: '#ff0000',
     })
 
@@ -181,6 +186,7 @@ describe('pronosticos store', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'diagonal',
+      gradient: false,
     })
   })
 
@@ -202,6 +208,7 @@ describe('pronosticos store', () => {
       right: 'boston-celtics',
       aspect: '16:9',
       split: 'diagonal',
+      gradient: false,
     })
   })
 })
@@ -252,6 +259,7 @@ describe('pronosticos store batch', () => {
         teams: ['boston-celtics', 'los-angeles-lakers'],
         aspect: '1:1',
         split: 'diagonal',
+        gradient: false,
       })
       expect(store.batchRunning).toBe(true)
 
@@ -329,13 +337,13 @@ describe('pronosticos store batch', () => {
 })
 
 describe('pronosticos store gradient', () => {
-  it('sends the gradient flag only when it is on, and re-renders when it changes', async () => {
+  it('sends the gradient flag and re-renders when it changes', async () => {
     vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
     const render = vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
     const store = usePronosticosStore()
     await store.load()
     await nextTick()
-    expect(render.mock.calls[0]![0]).not.toHaveProperty('gradient')
+    expect(render.mock.calls[0]![0].gradient).toBe(false)
 
     store.gradient = true
     await nextTick()
