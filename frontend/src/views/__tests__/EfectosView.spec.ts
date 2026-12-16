@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import EfectosView from '../EfectosView.vue'
 import { useEffectsStore } from '@/stores/effects'
-import { effectPalettesFixture } from '@/__tests__/fixtures'
+import { effectPalettesFixture, savedPaletteFixture } from '@/__tests__/fixtures'
 import { api } from '@/services/api'
 
 function pngBlob(): Blob {
@@ -23,12 +23,14 @@ vi.mock('@/modules/editor/imageInput', async (importOriginal) => {
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+  vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
   vi.spyOn(api, 'renderEffect').mockResolvedValue(pngBlob())
   vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
     x: 0.4,
     y: 0.2,
     source: 'face',
     faces: 2,
+    candidates: [],
   })
 })
 
@@ -139,6 +141,7 @@ describe('EfectosView', () => {
       y: 0.4,
       source: 'saliency',
       faces: 0,
+      candidates: [],
     })
     const wrapper = await mountView()
     await chooseFile()
@@ -146,5 +149,108 @@ describe('EfectosView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('No se detectó ninguna cara')
+  })
+
+  it('shows saved palettes, loads one on click and saves the current colours with a name', async () => {
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+    const create = vi.spyOn(api, 'createSavedPalette').mockResolvedValue(savedPaletteFixture())
+    const wrapper = await mountView()
+
+    await wrapper.get('[aria-label="Paletas guardadas"] button.palette').trigger('click')
+    expect(wrapper.text()).toContain('Tus tres colores')
+
+    await wrapper.get('input[aria-label="Nombre de la paleta"]').setValue('Roja')
+    await wrapper.get('form.save-form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Roja' }))
+  })
+
+  it('offers another face when several were detected', async () => {
+    vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
+      x: 0.4,
+      y: 0.2,
+      source: 'face',
+      faces: 2,
+      candidates: [
+        { x: 0.4, y: 0.2, size: 0.12 },
+        { x: 0.7, y: 0.5, size: 0.1 },
+      ],
+    })
+    const wrapper = await mountView()
+    await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+
+    const next = wrapper.findAll('button').find((b) => b.text().startsWith('Otra cara'))!
+    expect(next.text()).toBe('Otra cara (1/2)')
+
+    await next.trigger('click')
+
+    const store = useEffectsStore()
+    expect([store.focusX, store.focusY]).toEqual([0.7, 0.5])
+    expect(next.text()).toBe('Otra cara (2/2)')
+  })
+
+  it('adds spotlights, selects them and shapes the selected one', async () => {
+    const wrapper = await mountView()
+    const store = await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)!
+    expect(wrapper.findAll('.spot')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Quitar este')
+
+    await button('+ Añadir').trigger('click')
+    expect(wrapper.findAll('.spot')).toHaveLength(2)
+    expect(store.selectedFocus).toBe(1)
+    expect(wrapper.text()).toContain('Quitar este')
+
+    await wrapper.get('#efecto-focus-shape').setValue('1')
+    expect(store.focusRatio).toBeCloseTo(2)
+    expect(wrapper.text()).toContain('alargado a los lados')
+    await wrapper.get('#efecto-focus-shape').setValue('0')
+    expect(wrapper.text()).toContain('redondo')
+
+    await wrapper.findAll('.spot')[0]!.trigger('click')
+    expect(store.selectedFocus).toBe(0)
+    expect(store.foci[0]!.ratio).toBe(1)
+
+    await button('Quitar este').trigger('click')
+    expect(store.foci).toHaveLength(1)
+  })
+
+  it('stops offering to add spotlights at the limit', async () => {
+    const wrapper = await mountView()
+    const store = await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    for (let i = 0; i < 4; i++) store.addFocus()
+    await flushPromises()
+
+    const add = wrapper.findAll('button').find((b) => b.text() === '+ Añadir')!
+    expect(wrapper.findAll('.spot')).toHaveLength(5)
+    expect(add.attributes('disabled')).toBeDefined()
+  })
+
+  it('lists the batch photos and downloads the ZIP', async () => {
+    const zip = vi.spyOn(api, 'renderEffectBatch').mockResolvedValue(new Blob(['zip']))
+    URL.createObjectURL = vi.fn<() => string>(() => 'blob:zip')
+    URL.revokeObjectURL = vi.fn<() => void>()
+    const wrapper = await mountView()
+    const store = useEffectsStore()
+    store.addBatchFiles([
+      new File([new Uint8Array(8)], 'a.png', { type: 'image/png' }),
+      new File([new Uint8Array(8)], 'b.png', { type: 'image/png' }),
+    ])
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Fotos del lote"]').text()).toContain('b.png')
+    const button = wrapper.findAll('button').find((b) => b.text().startsWith('Descargar ZIP'))!
+    expect(button.text()).toContain('2 fotos')
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(zip).toHaveBeenCalledTimes(1)
   })
 })

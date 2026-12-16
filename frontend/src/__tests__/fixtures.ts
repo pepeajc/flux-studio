@@ -14,6 +14,7 @@ import type {
   LoraSummary,
   ModelInfo,
   EffectPalettesResponse,
+  SavedPalette,
   PronosticoTeamsResponse,
   StorageUsage,
   SystemResourcesResponse,
@@ -441,6 +442,17 @@ export const pronosticoTeamsFixture: PronosticoTeamsResponse = {
 }
 
 // ---- Efectos (gradient-map colour effect).
+
+export function savedPaletteFixture(overrides: Partial<SavedPalette> = {}): SavedPalette {
+  return {
+    id: 'mia-1',
+    name: 'Atardecer',
+    colors: { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' },
+    intensity: 0.55,
+    created_at: '2026-12-16T10:00:00Z',
+    ...overrides,
+  }
+}
 
 export const effectPalettesFixture: EffectPalettesResponse = {
   palettes: [

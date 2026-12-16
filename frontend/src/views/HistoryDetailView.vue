@@ -18,6 +18,7 @@ import { formatDate, historyStatus } from '@/modules/history/labels'
 import { api, assetUrl, toApiError } from '@/services/api'
 import type { EngineErrorKind } from '@/services/generation'
 import { useEditorStore } from '@/stores/editor'
+import { useEffectsStore } from '@/stores/effects'
 import type { GenerationResponse } from '@/types/api'
 
 const route = useRoute()
@@ -28,6 +29,7 @@ watch(generationId, () => void generation.load(), { immediate: true })
 
 const router = useRouter()
 const editor = useEditorStore()
+const effects = useEffectsStore()
 const opening = ref(false)
 const openError = ref<string | null>(null)
 
@@ -38,6 +40,22 @@ async function openInEditor(data: GenerationResponse, mode: 'continue' | 'repeat
   try {
     if (await editor.loadFromGeneration(data, mode)) await router.push('/editor')
     else openError.value = editor.imageError ?? 'No se pudo abrir la imagen en el editor.'
+  } catch (error) {
+    openError.value = toApiError(error).message
+  } finally {
+    opening.value = false
+  }
+}
+
+/** Sends this edit's result to Efectos to colour it there (any adjusted photo, any engine). */
+async function openInEffects(data: GenerationResponse) {
+  if (!data.output) return
+  opening.value = true
+  openError.value = null
+  try {
+    await effects.setFile(await api.fetchAssetFile(data.output))
+    if (effects.image === null) openError.value = effects.loadError ?? 'No se pudo abrir la imagen.'
+    else await router.push('/efectos')
   } catch (error) {
     openError.value = toApiError(error).message
   } finally {
@@ -98,6 +116,21 @@ function hint(kind: string): string {
                 <dt class="muted">Ángulo</dt>
                 <dd>{{ cameraAngleLabel[data.angle] }}</dd>
               </template>
+              <template v-if="data.effect">
+                <dt class="muted">Efecto</dt>
+                <dd>
+                  {{ data.effect.palette ?? 'Colores propios' }} ·
+                  <span class="tabular">{{ Math.round(data.effect.intensity * 100) }} %</span>
+                  <template v-if="data.effect.foci?.length">
+                    ·
+                    {{
+                      data.effect.foci.length === 1
+                        ? 'foco de luz'
+                        : `${data.effect.foci.length} focos de luz`
+                    }}
+                  </template>
+                </dd>
+              </template>
               <dt class="muted">Semilla</dt>
               <dd class="tabular">
                 {{ data.seed_used ?? data.parameters.seed ?? 'Aleatoria' }}
@@ -124,6 +157,9 @@ function hint(kind: string): string {
                 @click="openInEditor(data, 'continue')"
               >
                 Seguir editando el resultado
+              </UiButton>
+              <UiButton v-if="data.output" :disabled="opening" @click="openInEffects(data)">
+                Aplicar efecto de color
               </UiButton>
               <UiButton
                 :disabled="opening || editor.isRunning"

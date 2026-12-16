@@ -127,6 +127,9 @@ export type GenerationLora = Schemas['GenerationLora']
 /** Predefined camera angle of the angle engine (`CameraAngle` in backend/app/schemas/jobs.py). */
 export type CameraAngle = NonNullable<GenerationResponse['angle']>
 
+/** Colour effect applied to an edit's result (`effect` of `POST /generations` and of a generation). */
+export type GenerationEffect = Schemas['GenerationEffectSchema']
+
 // ---- Pronósticos: NBA matchup images — `backend/app/schemas/pronosticos.py`.
 
 /** `PronosticoTeam` in `backend/app/schemas/pronosticos.py`. */
@@ -158,10 +161,16 @@ export type EffectPalettesResponse = Schemas['EffectPalettesResponse']
 /** A ready-made palette: stops from shadows to highlights and its usual intensity. */
 export type EffectPalette = Schemas['EffectPalette']
 
+/** A palette of three colours saved by the user (`/effects/saved-palettes`). */
+export type SavedPalette = Schemas['SavedPaletteResponse']
+
+/** Body of `POST /effects/saved-palettes`. */
+export type SavedPaletteInput = Schemas['SavedPaletteCreate']
+
 /** `POST /api/v1/effects/focus` — where the spotlight should go by default. */
 export type EffectFocusSuggestion = Schemas['EffectFocusSuggestion']
 
-/** Spotlight placement: centre as 0..1 of the photo, falloff size and strength. */
+/** Spotlight placement: centre as 0..1 of the photo, falloff size, strength and shape. */
 export interface EffectFocus {
   x: number
   y: number
@@ -169,6 +178,26 @@ export interface EffectFocus {
   size: number
   /** 0 to 1: how much light the centre gets. */
   strength: number
+  /** Glow width over height: 1 is a circle, above 1 an ellipse stretched sideways. */
+  ratio: number
+}
+
+/** Most spotlights one effect can have (`MAX_FOCI` in backend/app/schemas/effects.py). */
+export const MAX_FOCI = 5
+/** Range of a spotlight's shape (`MIN_FOCUS_RATIO`/`MAX_FOCUS_RATIO` in the backend). */
+export const FOCUS_RATIO = { min: 0.25, max: 4 } as const
+
+/** Most photos one batch takes (mirrors the backend's `MAX_BATCH`). */
+export const MAX_BATCH = 30
+
+/** What `POST /api/v1/effects/render-batch` takes: the photos and one effect for all. */
+export interface EffectBatchPayload {
+  images: File[]
+  palette?: string
+  colors?: { shadows: string; midtones: string; highlights: string }
+  intensity: number
+  /** One spotlight without position: it goes on each photo's main face. */
+  spotlight?: { size: number; strength: number; ratio: number }
 }
 
 /** What `POST /api/v1/effects/render` takes besides the photo (multipart form fields). */
@@ -180,6 +209,6 @@ export interface EffectRenderPayload {
   colors?: { shadows: string; midtones: string; highlights: string }
   /** 0 to 1: how much of the gradient is blended over the photo. */
   intensity: number
-  /** Optional spotlight over the result. */
-  focus?: EffectFocus
+  /** Optional spotlights over the result. */
+  foci?: EffectFocus[]
 }

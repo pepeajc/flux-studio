@@ -11,6 +11,7 @@ from app.api.deps import (
     SettingsDep,
 )
 from app.core.errors import InvalidInputError
+from app.schemas.effects import GenerationEffectSchema
 from app.schemas.jobs import (
     CameraAngle,
     GenerationLora,
@@ -67,6 +68,15 @@ async def post_generation(
             description="Camera angle. Required with `model_preference=angles`, refused otherwise."
         ),
     ] = None,
+    effect: Annotated[
+        str | None,
+        Form(
+            description=(
+                "JSON: {palette | colors, intensity, foci}. Colour effect applied to the "
+                "result, with any engine."
+            )
+        ),
+    ] = None,
 ) -> GenerationResponse:
     """Queues an edit. Follow it with `GET /jobs/{job.id}/events` (SSE)."""
     try:
@@ -77,6 +87,11 @@ async def post_generation(
         parsed_lora = GenerationLora.model_validate_json(lora) if lora else None
     except ValidationError as error:
         raise InvalidInputError("El adaptador LoRA indicado no es válido.") from error
+
+    try:
+        parsed_effect = GenerationEffectSchema.model_validate_json(effect) if effect else None
+    except ValidationError as error:
+        raise InvalidInputError("El efecto indicado no es válido.") from error
 
     # Read one byte past the limit to detect oversized files without loading arbitrary sizes.
     data = await image.read(settings.max_upload_bytes + 1)
@@ -90,6 +105,7 @@ async def post_generation(
             lora=parsed_lora,
             angle=angle,
             max_input_side=max_input_side,
+            effect=parsed_effect.to_domain() if parsed_effect else None,
         ),
         settings=settings,
         db=db,

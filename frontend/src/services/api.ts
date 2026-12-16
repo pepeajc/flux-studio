@@ -17,7 +17,10 @@ import type {
   ModelsResponse,
   EffectFocusSuggestion,
   EffectPalettesResponse,
+  EffectBatchPayload,
   EffectRenderPayload,
+  SavedPalette,
+  SavedPaletteInput,
   PronosticoRenderPayload,
   PronosticoTeamsResponse,
   ServerErrorKind,
@@ -33,6 +36,8 @@ export const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
 const DEFAULT_TIMEOUT_MS = 5000
 const UPLOAD_TIMEOUT_MS = 60_000
 const RENDER_TIMEOUT_MS = 30_000
+/** A batch renders up to 30 photos in one request. */
+const BATCH_TIMEOUT_MS = 300_000
 
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(
   /\/+$/,
@@ -254,6 +259,16 @@ export const api = {
     ),
 
   /** Ready-made palettes of the gradient-map colour effect (Efectos). */
+  getSavedPalettes: () => request<SavedPalette[]>('/effects/saved-palettes'),
+  createSavedPalette: (body: SavedPaletteInput) =>
+    request<SavedPalette>('/effects/saved-palettes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  deleteSavedPalette: async (paletteId: string) => {
+    await send(`/effects/saved-palettes/${encodeURIComponent(paletteId)}`, { method: 'DELETE' })
+  },
   getEffectPalettes: () => request<EffectPalettesResponse>('/effects/palettes'),
   /** Applies the effect to a photo and returns the PNG. Nothing is persisted. */
   renderEffect: (payload: EffectRenderPayload) => {
@@ -267,13 +282,32 @@ export const api = {
     } else if (payload.palette) {
       form.append('palette', payload.palette)
     }
-    if (payload.focus) {
-      form.append('focus_x', String(payload.focus.x))
-      form.append('focus_y', String(payload.focus.y))
-      form.append('focus_size', String(payload.focus.size))
-      form.append('focus_strength', String(payload.focus.strength))
+    if (payload.foci && payload.foci.length > 0) {
+      form.append('foci', JSON.stringify(payload.foci))
     }
     return requestBlob('/effects/render', { method: 'POST', body: form }, RENDER_TIMEOUT_MS)
+  },
+  /**
+   * Applies one effect to several photos and returns a ZIP of PNGs. A spotlight carries no
+   * position: the backend puts it on each photo's main face.
+   */
+  renderEffectBatch: (payload: EffectBatchPayload) => {
+    const form = new FormData()
+    for (const image of payload.images) form.append('images', image)
+    form.append('intensity', String(payload.intensity))
+    if (payload.colors) {
+      form.append('shadows', payload.colors.shadows)
+      form.append('midtones', payload.colors.midtones)
+      form.append('highlights', payload.colors.highlights)
+    } else if (payload.palette) {
+      form.append('palette', payload.palette)
+    }
+    if (payload.spotlight) form.append('foci', JSON.stringify([payload.spotlight]))
+    return requestBlob(
+      '/effects/render-batch',
+      { method: 'POST', body: form, headers: { Accept: 'application/zip' } },
+      BATCH_TIMEOUT_MS,
+    )
   },
   /** Default spotlight position: the main character's face, else the centre of the action. */
   suggestEffectFocus: (image: Blob) => {

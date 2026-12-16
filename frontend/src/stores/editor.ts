@@ -18,7 +18,7 @@ import {
   type EditorParameterSpec,
   type GenerationParameters,
 } from '@/modules/editor/parameters'
-import { api } from '@/services/api'
+import { api, toApiError } from '@/services/api'
 import {
   effectiveWorkingSide,
   suggestedWorkingSide,
@@ -31,9 +31,10 @@ import {
   type GenerationResult,
   type JobProgress,
 } from '@/services/generation'
+import { SAVED_PREFIX, useEffectsStore } from '@/stores/effects'
 import { useLorasStore } from '@/stores/loras'
 import { useModelsStore } from '@/stores/models'
-import type { CameraAngle, GenerationResponse, LoraSummary } from '@/types/api'
+import type { CameraAngle, GenerationEffect, GenerationResponse, LoraSummary } from '@/types/api'
 
 export const MAX_PROMPT_LENGTH = 1000
 
@@ -54,6 +55,7 @@ export type JobState =
 export const useEditorStore = defineStore('editor', () => {
   const models = useModelsStore()
   const loras = useLorasStore()
+  const effects = useEffectsStore()
   const engine = shallowRef<GenerationEngine>(getGenerationEngine())
 
   const image = shallowRef<LoadedImage | null>(null)
@@ -70,6 +72,14 @@ export const useEditorStore = defineStore('editor', () => {
   const loraScale = ref<number>(LORA_SCALE.default)
   /** Camera angle for the angle engine (ADR 0013). */
   const cameraAngle = ref<CameraAngle>('left45')
+  /**
+   * Colour effect applied to the result, whatever the engine. The spotlight has no position
+   * here: the result does not exist yet, so the backend puts it on the result's main face.
+   */
+  const effectEnabled = ref(false)
+  const effectPalette = ref('')
+  const effectIntensity = ref(0.7)
+  const effectFocus = ref(false)
   const job = shallowRef<JobState>({ status: 'idle' })
   let controller: AbortController | null = null
 
@@ -160,6 +170,121 @@ export const useEditorStore = defineStore('editor', () => {
     return null
   })
 
+  /** The effect to send, or null when it is off or no palette is chosen yet. */
+  const effect = computed<GenerationEffect | null>(() => {
+    if (!effectEnabled.value || !effectPalette.value) return null
+    // A saved palette travels as its three colours (the effect needs no database lookup).
+    const saved = effectPalette.value.startsWith(SAVED_PREFIX)
+      ? effects.savedPalettes.find((item) => SAVED_PREFIX + item.id === effectPalette.value)
+      : undefined
+    if (effectPalette.value.startsWith(SAVED_PREFIX) && !saved) return null
+    return {
+      ...(saved ? { colors: { ...saved.colors } } : { palette: effectPalette.value }),
+      intensity: effectIntensity.value,
+      // No x/y: the backend finds the main face in the result itself.
+      ...(effectFocus.value
+        ? {
+            foci: [
+              { size: effects.defaultFocusSize, strength: effects.defaultFocusStrength, ratio: 1 },
+            ],
+          }
+        : {}),
+    }
+  })
+
+  /** Turning the effect on picks the first palette and its usual intensity. */
+  async function setEffectEnabled(enabled: boolean) {
+    effectEnabled.value = enabled
+    if (!enabled) return
+    await effects.load()
+    if (!effectPalette.value && effects.palettes.length > 0) {
+      selectEffectPalette(effects.palettes[0]!.id)
+    }
+  }
+
+  /** Choosing a palette adopts its usual intensity, as in the Efectos screen. */
+  function selectEffectPalette(id: string) {
+    effectPalette.value = id
+    const palette = id.startsWith(SAVED_PREFIX)
+      ? effects.savedPalettes.find((item) => SAVED_PREFIX + item.id === id)
+      : effects.palettes.find((item) => item.id === id)
+    if (palette) effectIntensity.value = palette.intensity
+  }
+
+  /**
+   * Preview of the effect on the input photo, so the palette can be judged by eye (the real
+   * effect is applied to the engine's result, which is not known yet). The spotlight goes on the
+   * face detected in the input photo, the closest stand-in for the main face of the result.
+   */
+  const effectPreviewUrl = ref<string | null>(null)
+  const effectPreviewBusy = ref(false)
+  const effectPreviewError = ref<string | null>(null)
+  let previewRequest = 0
+  let previewTimer: ReturnType<typeof setTimeout> | null = null
+  const faceCache = new WeakMap<File, { x: number; y: number } | null>()
+
+  function dropEffectPreview() {
+    if (effectPreviewUrl.value !== null) URL.revokeObjectURL(effectPreviewUrl.value)
+    effectPreviewUrl.value = null
+  }
+
+  async function mainFace(file: File): Promise<{ x: number; y: number } | null> {
+    if (faceCache.has(file)) return faceCache.get(file) ?? null
+    let face: { x: number; y: number } | null = null
+    try {
+      const found = await api.suggestEffectFocus(file)
+      face = { x: found.x, y: found.y }
+    } catch {
+      // Without a position the preview simply goes without spotlight.
+    }
+    faceCache.set(file, face)
+    return face
+  }
+
+  async function renderEffectPreview() {
+    const source = image.value
+    const wanted = effect.value
+    const request = ++previewRequest
+    if (!source || !wanted) {
+      dropEffectPreview()
+      effectPreviewBusy.value = false
+      effectPreviewError.value = null
+      return
+    }
+    effectPreviewBusy.value = true
+    effectPreviewError.value = null
+    try {
+      const face = wanted.foci?.length ? await mainFace(source.file) : null
+      if (request !== previewRequest) return
+      const blob = await api.renderEffect({
+        image: source.file,
+        intensity: wanted.intensity,
+        ...(wanted.colors
+          ? { colors: { ...wanted.colors } }
+          : { palette: wanted.palette ?? undefined }),
+        ...(face && wanted.foci
+          ? { foci: wanted.foci.map((spot) => ({ ...spot, x: face.x, y: face.y })) }
+          : {}),
+      })
+      if (request !== previewRequest) return
+      dropEffectPreview()
+      effectPreviewUrl.value = URL.createObjectURL(blob)
+    } catch (error) {
+      if (request === previewRequest) {
+        dropEffectPreview()
+        effectPreviewError.value = toApiError(error).message
+      }
+    } finally {
+      if (request === previewRequest) effectPreviewBusy.value = false
+    }
+  }
+
+  // The sliders fire continuously: wait a moment, and only the latest request may show.
+  watch([effect, image], () => {
+    if (previewTimer !== null) clearTimeout(previewTimer)
+    previewTimer = setTimeout(() => void renderEffectPreview(), 200)
+  })
+
   function clearResult() {
     job.value = { status: 'idle' }
   }
@@ -215,6 +340,32 @@ export const useEditorStore = defineStore('editor', () => {
     let nextParameters: GenerationParameters = { ...DEFAULT_PARAMETERS }
     loraId.value = null
     loraScale.value = LORA_SCALE.default
+    // "Repeat" restores the effect; "continue" starts clean so it is not applied twice.
+    effectEnabled.value = false
+    effectFocus.value = false
+    if (mode === 'repeat' && generation.effect) {
+      const used = generation.effect
+      let palette = used.palette ?? ''
+      if (used.colors) {
+        // Own colours come back only if they are still a saved palette.
+        await effects.load()
+        const colors = used.colors
+        const saved = effects.savedPalettes.find(
+          (item) =>
+            item.colors.shadows === colors.shadows &&
+            item.colors.midtones === colors.midtones &&
+            item.colors.highlights === colors.highlights,
+        )
+        palette = saved ? SAVED_PREFIX + saved.id : ''
+        if (!saved) notice = 'El efecto usaba colores propios sin guardar: elige una paleta.'
+      }
+      if (palette) {
+        effectEnabled.value = true
+        effectPalette.value = palette
+        effectIntensity.value = used.intensity ?? effectIntensity.value
+        effectFocus.value = (used.foci?.length ?? 0) > 0
+      }
+    }
 
     if (mode === 'continue') {
       // The angle engine has no instruction and its recipe is fixed: what follows is usually
@@ -270,6 +421,7 @@ export const useEditorStore = defineStore('editor', () => {
           modelPreference: selectedLora.value ? 'auto' : preference.value,
           parameters: { ...parameters.value },
           maxInputSide: workingSide.value ?? undefined,
+          ...(effect.value ? { effect: effect.value } : {}),
           ...(usesAngles.value ? { angle: cameraAngle.value } : {}),
           ...(selectedLora.value
             ? { lora: { adapterId: selectedLora.value.id, scale: loraScale.value } }
@@ -315,6 +467,16 @@ export const useEditorStore = defineStore('editor', () => {
     loraScale,
     selectedLora,
     cameraAngle,
+    effectEnabled,
+    effectPalette,
+    effectIntensity,
+    effectFocus,
+    effect,
+    effectPreviewUrl,
+    effectPreviewBusy,
+    effectPreviewError,
+    setEffectEnabled,
+    selectEffectPalette,
     usesAngles,
     job,
     isRunning,

@@ -7,6 +7,7 @@ import HistoryDetailView from '../HistoryDetailView.vue'
 import { generationFixture, imageFile } from '@/__tests__/fixtures'
 import { api, ApiError } from '@/services/api'
 import { useEditorStore } from '@/stores/editor'
+import { useEffectsStore } from '@/stores/effects'
 
 const output = {
   id: 'out-1',
@@ -35,6 +36,7 @@ async function mountDetail(generation = generationFixture({ output })) {
       { path: '/history', component: { template: '<div />' } },
       { path: '/history/:id', component: HistoryDetailView },
       { path: '/editor', component: { template: '<div />' } },
+      { path: '/efectos', component: { template: '<div />' } },
     ],
   })
   await router.push('/history/gen-1')
@@ -63,6 +65,22 @@ describe('HistoryDetailView reopening', () => {
 
     expect(router.currentRoute.value.path).toBe('/editor')
     expect(useEditorStore().prompt).toBe('cambia el cielo')
+  })
+
+  it('sends the result to Efectos to colour it', async () => {
+    vi.spyOn(api, 'suggestEffectFocus').mockRejectedValue(new Error('x'))
+    vi.spyOn(api, 'getEffectPalettes').mockResolvedValue({
+      palettes: [],
+      default_focus_size: 0.2,
+      default_focus_strength: 0.6,
+    } as never)
+    const { router, button } = await mountDetail()
+
+    await button('Aplicar efecto de color')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/efectos')
+    expect(useEffectsStore().image?.file.name).toBe('resultado.png')
   })
 
   it('offers only to repeat when the edit has no result', async () => {

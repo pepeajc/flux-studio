@@ -1647,7 +1647,7 @@
           "effects"
         ],
         "summary": "Render Effect",
-        "description": "Applies the gradient map, and optionally a spotlight, to a photo. Nothing is stored.",
+        "description": "Applies the gradient map, and optionally spotlights, to a photo. Nothing is stored.",
         "operationId": "render_effect_api_v1_effects_render_post",
         "requestBody": {
           "content": {
@@ -1692,6 +1692,175 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/effects/render-batch": {
+      "post": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Render Effect Batch",
+        "description": "The same effect on several photos, returned as one ZIP of PNGs. Nothing is stored.",
+        "operationId": "render_effect_batch_api_v1_effects_render_batch_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_render_effect_batch_api_v1_effects_render_batch_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP of PNGs",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": "Unknown palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid image, colours, intensity or count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/effects/saved-palettes": {
+      "get": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Get Saved Palettes",
+        "description": "The user's own palettes (three colours and an intensity), oldest first.",
+        "operationId": "get_saved_palettes_api_v1_effects_saved_palettes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedPaletteResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Get Saved Palettes Api V1 Effects Saved Palettes Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Create Saved Palette",
+        "description": "Saves three colours under a name so they can be reused in Efectos and in the editor.",
+        "operationId": "create_saved_palette_api_v1_effects_saved_palettes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedPaletteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedPaletteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name or colours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/effects/saved-palettes/{palette_id}": {
+      "delete": {
+        "tags": [
+          "effects"
+        ],
+        "summary": "Remove Saved Palette",
+        "operationId": "remove_saved_palette_api_v1_effects_saved_palettes__palette_id__delete",
+        "parameters": [
+          {
+            "name": "palette_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Palette Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown palette",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1848,6 +2017,18 @@
             ],
             "title": "Angle",
             "description": "Camera angle. Required with `model_preference=angles`, refused otherwise."
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect",
+            "description": "JSON: {palette | colors, intensity, foci}. Colour effect applied to the result, with any engine."
           }
         },
         "type": "object",
@@ -1919,46 +2100,17 @@
             "title": "Intensity",
             "default": 0.7
           },
-          "focus_x": {
+          "foci": {
             "anyOf": [
               {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Focus X",
-            "description": "Spotlight centre, 0..1 of the width; needs `focus_y`"
-          },
-          "focus_y": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Focus Y"
-          },
-          "focus_size": {
-            "type": "number",
-            "maximum": 1.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Focus Size",
-            "default": 0.236
-          },
-          "focus_strength": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Focus Strength",
-            "default": 0.67
+            "title": "Foci",
+            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height."
           }
         },
         "type": "object",
@@ -1966,6 +2118,90 @@
           "image"
         ],
         "title": "Body_render_effect_api_v1_effects_render_post"
+      },
+      "Body_render_effect_batch_api_v1_effects_render_batch_post": {
+        "properties": {
+          "images": {
+            "items": {
+              "type": "string",
+              "format": "binary",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Images",
+            "description": "Photos, up to 30"
+          },
+          "palette": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Palette",
+            "description": "Id from GET /effects/palettes"
+          },
+          "shadows": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadows",
+            "description": "#RRGGBB, with the other two"
+          },
+          "midtones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Midtones"
+          },
+          "highlights": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlights"
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          },
+          "foci": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foci",
+            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and `y` out to put the spotlight on each photo's main face."
+          }
+        },
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "title": "Body_render_effect_batch_api_v1_effects_render_batch_post"
       },
       "Body_suggest_focus_api_v1_effects_focus_post": {
         "properties": {
@@ -2260,6 +2496,111 @@
         "title": "DeletionResult",
         "description": "How many generations a DELETE removed (with their jobs and asset files)."
       },
+      "EffectColors": {
+        "properties": {
+          "shadows": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Shadows"
+          },
+          "midtones": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Midtones"
+          },
+          "highlights": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Highlights"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shadows",
+          "midtones",
+          "highlights"
+        ],
+        "title": "EffectColors",
+        "description": "Three colours picked by hand, as #RRGGBB."
+      },
+      "EffectFocusCandidate": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "size": {
+            "type": "number",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "size"
+        ],
+        "title": "EffectFocusCandidate",
+        "description": "A detected face: centre and height as 0..1 of the photo."
+      },
+      "EffectFocusSettings": {
+        "properties": {
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "size": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Size",
+            "default": 0.236
+          },
+          "strength": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Strength",
+            "default": 0.67
+          },
+          "ratio": {
+            "type": "number",
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Ratio",
+            "default": 1.0
+          }
+        },
+        "type": "object",
+        "title": "EffectFocusSettings",
+        "description": "Spotlight of an effect. Without `x` and `y` it goes on the result's main face."
+      },
       "EffectFocusSuggestion": {
         "properties": {
           "x": {
@@ -2282,6 +2623,14 @@
           "faces": {
             "type": "integer",
             "title": "Faces"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/EffectFocusCandidate"
+            },
+            "type": "array",
+            "title": "Candidates",
+            "default": []
           }
         },
         "type": "object",
@@ -2528,6 +2877,51 @@
         "title": "ExportResult",
         "description": "How many items were written to the mflux layout for training."
       },
+      "GenerationEffectSchema": {
+        "properties": {
+          "palette": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Palette"
+          },
+          "colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EffectColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          },
+          "foci": {
+            "items": {
+              "$ref": "#/components/schemas/EffectFocusSettings"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Foci"
+          }
+        },
+        "type": "object",
+        "title": "GenerationEffectSchema",
+        "description": "Colour effect applied to an edit's result, with any engine: a palette id or three colours."
+      },
       "GenerationLora": {
         "properties": {
           "adapter_id": {
@@ -2656,6 +3050,16 @@
               }
             ],
             "title": "Angle"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationEffectSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "duration_ms": {
             "anyOf": [
@@ -3529,6 +3933,66 @@
           "error"
         ],
         "title": "RuntimeStatus"
+      },
+      "SavedPaletteCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/EffectColors"
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "colors"
+        ],
+        "title": "SavedPaletteCreate",
+        "description": "`POST /effects/saved-palettes`: a name and the three colours, with their intensity."
+      },
+      "SavedPaletteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/EffectColors"
+          },
+          "intensity": {
+            "type": "number",
+            "title": "Intensity"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "colors",
+          "intensity",
+          "created_at"
+        ],
+        "title": "SavedPaletteResponse"
       },
       "StorageUsage": {
         "properties": {

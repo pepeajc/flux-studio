@@ -21,6 +21,7 @@ from app.domain.jobs import (
     Asset,
     AssetKind,
     Generation,
+    GenerationEffect,
     GenerationParameters,
     Job,
     JobStatus,
@@ -32,6 +33,7 @@ from app.schemas.jobs import (
     GenerationResponse,
     HistoryPage,
 )
+from app.services.effects.gradient_map import find_palette
 from app.services.inference.base import EditProvider, LoraSpec
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
@@ -51,6 +53,7 @@ class NewGeneration:
     lora: GenerationLora | None = None
     angle: str | None = None
     max_input_side: int | None = None
+    effect: GenerationEffect | None = None
 
 
 def validate_prompt(prompt: str) -> str:
@@ -109,6 +112,9 @@ async def create_generation(
             f"El tamaño de trabajo debe estar entre {settings.min_image_side} y "
             f"{settings.max_working_side} px."
         )
+    palette_id = request.effect.palette if request.effect else None
+    if palette_id is not None and find_palette(palette_id) is None:
+        raise NotFoundError(f"No existe ninguna paleta con el identificador «{palette_id}».")
     # Resolve before storing anything, so a missing engine leaves no orphan files.
     provider, lora = await _resolve_engine(request, db=db, files=files, providers=providers)
 
@@ -131,6 +137,7 @@ async def create_generation(
         lora_adapter_id=request.lora.adapter_id if request.lora else None,
         lora_scale=request.lora.scale if request.lora else None,
         angle=request.angle,
+        effect=request.effect,
     )
     await asyncio.to_thread(save_job, db, job)
     await asyncio.to_thread(insert_generation, db, generation)

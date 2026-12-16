@@ -3,10 +3,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 
 import { MAX_PROMPT_LENGTH, useEditorStore } from '../editor'
+import { useEffectsStore } from '../effects'
 import { useLorasStore } from '../loras'
 import { useModelsStore } from '../models'
 import {
+  effectPalettesFixture,
   flux3Fixture,
+  savedPaletteFixture,
   generationFixture,
   imageFile,
   kleinBaseFixture,
@@ -531,5 +534,166 @@ describe('editor store reopening a history edit (B-13)', () => {
       editor.loadFromGeneration(generationFixture({ output }), 'continue'),
     ).rejects.toThrow('sin conexión')
     expect(editor.image?.file.name).toBe('actual.png')
+  })
+})
+
+describe('editor store with a colour effect', () => {
+  async function effectEditor() {
+    vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([])
+    return readyEditor()
+  }
+
+  it('sends no effect until it is turned on', async () => {
+    const { editor, engine } = await effectEditor()
+
+    void editor.run()
+
+    expect(engine.lastRequest?.effect).toBeUndefined()
+  })
+
+  it('turning it on picks the first palette and its usual intensity', async () => {
+    const { editor, engine } = await effectEditor()
+
+    await editor.setEffectEnabled(true)
+    void editor.run()
+
+    expect(editor.effectPalette).toBe('ambar')
+    expect(engine.lastRequest?.effect).toEqual({ palette: 'ambar', intensity: 0.66 })
+  })
+
+  it('sends the palette, intensity and an automatic spotlight, with whichever engine', async () => {
+    const { editor, engine } = await effectEditor()
+    await editor.setEffectEnabled(true)
+    editor.selectEffectPalette('indigo')
+    editor.effectFocus = true
+    editor.preference = 'fast'
+
+    void editor.run()
+
+    expect(engine.lastRequest?.modelPreference).toBe('fast')
+    expect(engine.lastRequest?.effect).toEqual({
+      palette: 'indigo',
+      intensity: 0.5,
+      foci: [{ size: 0.236, strength: 0.67, ratio: 1 }],
+    })
+  })
+
+  it('previews the effect on the input photo, with the spotlight on its face', async () => {
+    vi.useFakeTimers()
+    try {
+      const render = vi.spyOn(api, 'renderEffect').mockResolvedValue(new Blob(['x']))
+      vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
+        x: 0.3,
+        y: 0.2,
+        candidates: [],
+      } as never)
+      const { editor } = await effectEditor()
+      await editor.setEffectEnabled(true)
+      editor.effectFocus = true
+
+      await vi.advanceTimersByTimeAsync(300)
+
+      expect(render).toHaveBeenCalledTimes(1)
+      const payload = render.mock.calls[0]![0]
+      expect(payload.palette).toBe('ambar')
+      expect(payload.foci?.[0]).toMatchObject({ x: 0.3, y: 0.2 })
+      expect(editor.effectPreviewUrl).not.toBeNull()
+
+      await editor.setEffectEnabled(false)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(editor.effectPreviewUrl).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('turning it off sends nothing again', async () => {
+    const { editor, engine } = await effectEditor()
+    await editor.setEffectEnabled(true)
+    await editor.setEffectEnabled(false)
+
+    void editor.run()
+
+    expect(engine.lastRequest?.effect).toBeUndefined()
+  })
+
+  it('repeat restores the effect of a history edit and continue does not', async () => {
+    const { editor } = await effectEditor()
+    vi.spyOn(api, 'fetchAssetFile').mockImplementation(async (asset) => imageFile(asset.filename))
+    const output = {
+      id: 'out-1',
+      mime_type: 'image/png',
+      width: 1200,
+      height: 800,
+      size_bytes: 1000,
+      filename: 'resultado.png',
+    }
+    const generation = generationFixture({
+      output,
+      effect: {
+        palette: 'indigo',
+        intensity: 0.4,
+        foci: [{ size: 0.2, strength: 0.5, ratio: 1 }],
+      },
+    })
+
+    await editor.loadFromGeneration(generation, 'repeat')
+    expect(editor.effect).toEqual({
+      palette: 'indigo',
+      intensity: 0.4,
+      foci: [{ size: 0.236, strength: 0.67, ratio: 1 }],
+    })
+
+    await editor.loadFromGeneration(generation, 'continue')
+    expect(editor.effect).toBeNull()
+  })
+
+  it('sends a saved palette as its three colours and its intensity', async () => {
+    const { editor, engine } = await effectEditor()
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+    await useEffectsStore().load()
+    await editor.setEffectEnabled(true)
+
+    editor.selectEffectPalette('saved:mia-1')
+    void editor.run()
+
+    expect(editor.effectIntensity).toBe(0.55)
+    expect(engine.lastRequest?.effect).toEqual({
+      colors: { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' },
+      intensity: 0.55,
+    })
+  })
+
+  it('repeat finds the saved palette behind an effect with own colours', async () => {
+    const { editor } = await effectEditor()
+    vi.spyOn(api, 'getSavedPalettes').mockResolvedValue([savedPaletteFixture()])
+    vi.spyOn(api, 'fetchAssetFile').mockImplementation(async (asset) => imageFile(asset.filename))
+    const output = {
+      id: 'out-1',
+      mime_type: 'image/png',
+      width: 1200,
+      height: 800,
+      size_bytes: 1000,
+      filename: 'resultado.png',
+    }
+    const colors = { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' }
+
+    await editor.loadFromGeneration(
+      generationFixture({ output, effect: { colors, intensity: 0.55 } }),
+      'repeat',
+    )
+    expect(editor.effectPalette).toBe('saved:mia-1')
+    expect(editor.loadNotice).toBeNull()
+
+    await editor.loadFromGeneration(
+      generationFixture({
+        output,
+        effect: { colors: { ...colors, midtones: '#000000' }, intensity: 0.5 },
+      }),
+      'repeat',
+    )
+    expect(editor.effectEnabled).toBe(false)
+    expect(editor.loadNotice).toContain('sin guardar')
   })
 })

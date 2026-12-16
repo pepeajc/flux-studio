@@ -561,10 +561,71 @@ export interface paths {
         put?: never;
         /**
          * Render Effect
-         * @description Applies the gradient map, and optionally a spotlight, to a photo. Nothing is stored.
+         * @description Applies the gradient map, and optionally spotlights, to a photo. Nothing is stored.
          */
         post: operations["render_effect_api_v1_effects_render_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/effects/render-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Effect Batch
+         * @description The same effect on several photos, returned as one ZIP of PNGs. Nothing is stored.
+         */
+        post: operations["render_effect_batch_api_v1_effects_render_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/effects/saved-palettes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Saved Palettes
+         * @description The user's own palettes (three colours and an intensity), oldest first.
+         */
+        get: operations["get_saved_palettes_api_v1_effects_saved_palettes_get"];
+        put?: never;
+        /**
+         * Create Saved Palette
+         * @description Saves three colours under a name so they can be reused in Efectos and in the editor.
+         */
+        post: operations["create_saved_palette_api_v1_effects_saved_palettes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/effects/saved-palettes/{palette_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Saved Palette */
+        delete: operations["remove_saved_palette_api_v1_effects_saved_palettes__palette_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -645,6 +706,11 @@ export interface components {
              * @description Camera angle. Required with `model_preference=angles`, refused otherwise.
              */
             angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            /**
+             * Effect
+             * @description JSON: {palette | colors, intensity, foci}. Colour effect applied to the result, with any engine.
+             */
+            effect?: string | null;
         };
         /** Body_render_effect_api_v1_effects_render_post */
         Body_render_effect_api_v1_effects_render_post: {
@@ -674,22 +740,42 @@ export interface components {
              */
             intensity: number;
             /**
-             * Focus X
-             * @description Spotlight centre, 0..1 of the width; needs `focus_y`
+             * Foci
+             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height.
              */
-            focus_x?: number | null;
-            /** Focus Y */
-            focus_y?: number | null;
+            foci?: string | null;
+        };
+        /** Body_render_effect_batch_api_v1_effects_render_batch_post */
+        Body_render_effect_batch_api_v1_effects_render_batch_post: {
             /**
-             * Focus Size
-             * @default 0.236
+             * Images
+             * @description Photos, up to 30
              */
-            focus_size: number;
+            images: string[];
             /**
-             * Focus Strength
-             * @default 0.67
+             * Palette
+             * @description Id from GET /effects/palettes
              */
-            focus_strength: number;
+            palette?: string | null;
+            /**
+             * Shadows
+             * @description #RRGGBB, with the other two
+             */
+            shadows?: string | null;
+            /** Midtones */
+            midtones?: string | null;
+            /** Highlights */
+            highlights?: string | null;
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+            /**
+             * Foci
+             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and `y` out to put the spotlight on each photo's main face.
+             */
+            foci?: string | null;
         };
         /** Body_suggest_focus_api_v1_effects_focus_post */
         Body_suggest_focus_api_v1_effects_focus_post: {
@@ -816,6 +902,55 @@ export interface components {
             deleted: number;
         };
         /**
+         * EffectColors
+         * @description Three colours picked by hand, as #RRGGBB.
+         */
+        EffectColors: {
+            /** Shadows */
+            shadows: string;
+            /** Midtones */
+            midtones: string;
+            /** Highlights */
+            highlights: string;
+        };
+        /**
+         * EffectFocusCandidate
+         * @description A detected face: centre and height as 0..1 of the photo.
+         */
+        EffectFocusCandidate: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Size */
+            size: number;
+        };
+        /**
+         * EffectFocusSettings
+         * @description Spotlight of an effect. Without `x` and `y` it goes on the result's main face.
+         */
+        EffectFocusSettings: {
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /**
+             * Size
+             * @default 0.236
+             */
+            size: number;
+            /**
+             * Strength
+             * @default 0.67
+             */
+            strength: number;
+            /**
+             * Ratio
+             * @default 1
+             */
+            ratio: number;
+        };
+        /**
          * EffectFocusSuggestion
          * @description Where the spotlight should go by default, as 0..1 of the photo's width and height.
          */
@@ -831,6 +966,11 @@ export interface components {
             source: "face" | "saliency" | "center";
             /** Faces */
             faces: number;
+            /**
+             * Candidates
+             * @default []
+             */
+            candidates: components["schemas"]["EffectFocusCandidate"][];
         };
         /**
          * EffectPalette
@@ -923,6 +1063,22 @@ export interface components {
             items: number;
         };
         /**
+         * GenerationEffectSchema
+         * @description Colour effect applied to an edit's result, with any engine: a palette id or three colours.
+         */
+        GenerationEffectSchema: {
+            /** Palette */
+            palette?: string | null;
+            colors?: components["schemas"]["EffectColors"] | null;
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+            /** Foci */
+            foci?: components["schemas"]["EffectFocusSettings"][];
+        };
+        /**
          * GenerationLora
          * @description A LoRA adapter applied to an edit (phase 6, ADR 0011). The adapter decides the engine.
          */
@@ -971,6 +1127,7 @@ export interface components {
             lora?: components["schemas"]["GenerationLora"] | null;
             /** Angle */
             angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            effect?: components["schemas"]["GenerationEffectSchema"] | null;
             /** Duration Ms */
             duration_ms: number | null;
             /**
@@ -1329,6 +1486,35 @@ export interface components {
          * @enum {string}
          */
         RuntimeStatus: "not_installed" | "available" | "loading" | "loaded" | "error";
+        /**
+         * SavedPaletteCreate
+         * @description `POST /effects/saved-palettes`: a name and the three colours, with their intensity.
+         */
+        SavedPaletteCreate: {
+            /** Name */
+            name: string;
+            colors: components["schemas"]["EffectColors"];
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+        };
+        /** SavedPaletteResponse */
+        SavedPaletteResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            colors: components["schemas"]["EffectColors"];
+            /** Intensity */
+            intensity: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * StorageUsage
          * @description Disk usage of the storage directory and its unreferenced content.
@@ -2792,6 +2978,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    render_effect_batch_api_v1_effects_render_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_render_effect_batch_api_v1_effects_render_batch_post"];
+            };
+        };
+        responses: {
+            /** @description ZIP of PNGs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Unknown palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid image, colours, intensity or count */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_saved_palettes_api_v1_effects_saved_palettes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPaletteResponse"][];
+                };
+            };
+        };
+    };
+    create_saved_palette_api_v1_effects_saved_palettes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedPaletteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedPaletteResponse"];
+                };
+            };
+            /** @description Invalid name or colours */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_saved_palette_api_v1_effects_saved_palettes__palette_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                palette_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

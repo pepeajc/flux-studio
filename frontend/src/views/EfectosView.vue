@@ -6,35 +6,48 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import ImagePickerButton from '@/modules/editor/ImagePickerButton.vue'
 import { CUSTOM_PALETTE, useEffectsStore } from '@/stores/effects'
-import type { EffectPalette } from '@/types/api'
+import { FOCUS_RATIO, MAX_BATCH, MAX_FOCI, type EffectPalette } from '@/types/api'
 
 const store = useEffectsStore()
 const showOriginal = ref(false)
 const preview = useTemplateRef<HTMLElement>('preview')
 const shown = useTemplateRef<HTMLImageElement>('shown')
 
-// The marker sits over the photo itself, not over the whole preview panel: the photo is
-// letterboxed, so its on-screen box is measured and the 0..1 focus point is mapped onto it.
-const marker = ref<{ left: string; top: string } | null>(null)
+// Markers sit over the photo itself, not over the whole preview panel: the photo is
+// letterboxed, so its on-screen box is measured and the 0..1 points are mapped onto it.
+interface Marker {
+  left: string
+  top: string
+  selected?: boolean
+}
+const spotMarkers = ref<Marker[]>([])
+/** Dim rings on detected faces no spotlight sits on, so it is clear where a click snaps to. */
+const faceMarkers = ref<Marker[]>([])
 let resizeObserver: ResizeObserver | null = null
 
 function updateMarker() {
   const img = shown.value
   const panel = preview.value
-  if (!store.focusEnabled || !img || !panel) {
-    marker.value = null
+  const photo = img?.getBoundingClientRect()
+  const box = panel?.getBoundingClientRect()
+  if (!store.focusEnabled || !photo || !box || photo.width === 0 || photo.height === 0) {
+    spotMarkers.value = []
+    faceMarkers.value = []
     return
   }
-  const photo = img.getBoundingClientRect()
-  const box = panel.getBoundingClientRect()
-  if (photo.width === 0 || photo.height === 0) {
-    marker.value = null
-    return
-  }
-  marker.value = {
-    left: `${photo.left - box.left + store.focusX * photo.width}px`,
-    top: `${photo.top - box.top + store.focusY * photo.height}px`,
-  }
+  const at = (x: number, y: number): Marker => ({
+    left: `${photo.left - box.left + x * photo.width}px`,
+    top: `${photo.top - box.top + y * photo.height}px`,
+  })
+  spotMarkers.value = store.foci.map((spot, index) => ({
+    ...at(spot.x, spot.y),
+    selected: index === store.selectedFocus,
+  }))
+  const occupied = (face: { x: number; y: number }) =>
+    store.foci.some((spot) => Math.abs(spot.x - face.x) < 1e-6 && Math.abs(spot.y - face.y) < 1e-6)
+  faceMarkers.value = store.faces
+    .filter((face) => !occupied(face))
+    .map((face) => at(face.x, face.y))
 }
 
 function placeFocus(event: MouseEvent) {
@@ -71,7 +84,14 @@ const view = computed({
 const shownUrl = computed(() => (showOriginal.value ? store.image?.url : store.previewUrl) ?? null)
 
 watch(
-  () => [store.focusEnabled, store.focusX, store.focusY, shownUrl.value] as const,
+  () =>
+    [
+      store.focusEnabled,
+      JSON.stringify(store.foci),
+      store.selectedFocus,
+      store.faces,
+      shownUrl.value,
+    ] as const,
   () => void nextTick(updateMarker),
 )
 
@@ -90,6 +110,32 @@ const focusHint = computed(() => {
     default:
       return 'Haz clic en la foto para colocarlo.'
   }
+})
+
+const paletteName = ref('')
+
+async function savePalette() {
+  if (await store.saveCurrent(paletteName.value)) paletteName.value = ''
+}
+
+function savedGradient(colors: { shadows: string; midtones: string; highlights: string }): string {
+  return `linear-gradient(to right, ${colors.shadows}, ${colors.midtones} 60%, ${colors.highlights})`
+}
+
+/**
+ * The shape slider is logarithmic so the circle sits in the middle: left stretches the glow
+ * upwards, right stretches it sideways (the store keeps the plain width/height ratio).
+ */
+const shape = computed({
+  get: () => Math.log2(store.focusRatio),
+  set: (value: number) => {
+    store.focusRatio = Math.min(FOCUS_RATIO.max, Math.max(FOCUS_RATIO.min, 2 ** value))
+  },
+})
+const shapeLabel = computed(() => {
+  const ratio = store.focusRatio
+  if (Math.abs(shape.value) < 0.05) return 'redondo'
+  return ratio > 1 ? 'alargado a los lados' : 'alargado hacia arriba'
 })
 
 const intensityLabel = computed(() => `${Math.round(store.intensity * 100)} %`)
@@ -116,6 +162,30 @@ function download() {
   link.download = downloadName.value
   link.click()
 }
+
+const batchInput = useTemplateRef<HTMLInputElement>('batchInput')
+
+function pickBatch(event: Event) {
+  const input = event.target as HTMLInputElement
+  store.addBatchFiles(Array.from(input.files ?? []))
+  input.value = '' // the same photos can be chosen again after removing them
+}
+
+const batchLabel = computed(() => {
+  const count = store.batchFiles.length
+  return count === 1 ? '1 foto' : `${count} fotos`
+})
+
+async function downloadBatch() {
+  const zip = await store.renderBatch()
+  if (zip === null) return
+  const url = URL.createObjectURL(zip)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `efectos-${store.paletteId || 'color'}.zip`
+  link.click()
+  URL.revokeObjectURL(url)
+}
 </script>
 
 <template>
@@ -134,12 +204,23 @@ function download() {
               @click="placeFocus"
             />
             <span
-              v-if="marker && shownUrl"
-              class="focus-marker"
-              :style="marker"
+              v-for="(other, index) in shownUrl ? faceMarkers : []"
+              :key="`face-${index}`"
+              class="focus-marker other"
+              :style="other"
               aria-hidden="true"
             />
-            <p v-else-if="!store.rendering" class="muted">
+            <span
+              v-for="(spot, index) in shownUrl ? spotMarkers : []"
+              :key="`spot-${index}`"
+              class="focus-marker"
+              :class="{ selected: spot.selected && spotMarkers.length > 1 }"
+              :style="{ left: spot.left, top: spot.top }"
+              aria-hidden="true"
+            >
+              <template v-if="spotMarkers.length > 1">{{ index + 1 }}</template>
+            </span>
+            <p v-if="!shownUrl && !store.rendering" class="muted">
               Elige una foto para ver el efecto con la paleta seleccionada.
             </p>
           </div>
@@ -193,6 +274,32 @@ function download() {
             </div>
           </div>
 
+          <div v-if="store.savedPalettes.length > 0" class="field">
+            <span class="label">Mis paletas</span>
+            <ul class="saved" aria-label="Paletas guardadas">
+              <li v-for="saved in store.savedPalettes" :key="saved.id" class="saved-item">
+                <button
+                  type="button"
+                  class="palette"
+                  :class="{ selected: store.activeSavedId === saved.id }"
+                  :aria-pressed="store.activeSavedId === saved.id"
+                  @click="store.select(`saved:${saved.id}`)"
+                >
+                  <span class="swatch" :style="{ background: savedGradient(saved.colors) }" />
+                  <span class="palette-name">{{ saved.name }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="saved-delete"
+                  :aria-label="`Borrar la paleta ${saved.name}`"
+                  @click="store.deleteSaved(saved.id)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+          </div>
+
           <div v-if="store.isCustom" class="field">
             <span class="label">Tus tres colores</span>
             <div class="colors">
@@ -221,6 +328,21 @@ function download() {
                 />
               </label>
             </div>
+            <form class="save-form" @submit.prevent="savePalette">
+              <input
+                v-model="paletteName"
+                class="save-name"
+                type="text"
+                maxlength="40"
+                placeholder="Nombre de la paleta"
+                aria-label="Nombre de la paleta"
+              />
+              <UiButton type="submit" :disabled="paletteName.trim() === ''">Guardar</UiButton>
+            </form>
+            <p v-if="store.saveError" class="error" role="alert">{{ store.saveError }}</p>
+            <p v-else class="muted hint">
+              Guarda estos colores y su intensidad para usarlos también en el editor.
+            </p>
           </div>
 
           <div class="field">
@@ -244,6 +366,33 @@ function download() {
               <span class="label">Foco de luz</span>
             </label>
             <template v-if="store.focusEnabled">
+              <div class="spots" role="group" aria-label="Focos">
+                <button
+                  v-for="(_, index) in store.foci"
+                  :key="index"
+                  type="button"
+                  class="spot"
+                  :class="{ selected: store.selectedFocus === index }"
+                  :aria-pressed="store.selectedFocus === index"
+                  @click="store.selectFocus(index)"
+                >
+                  Foco {{ index + 1 }}
+                </button>
+                <UiButton
+                  variant="ghost"
+                  :disabled="store.foci.length >= MAX_FOCI"
+                  @click="store.addFocus"
+                >
+                  + Añadir
+                </UiButton>
+                <UiButton
+                  v-if="store.foci.length > 1"
+                  variant="ghost"
+                  @click="store.removeFocus(store.selectedFocus)"
+                >
+                  Quitar este
+                </UiButton>
+              </div>
               <p class="muted hint">{{ focusHint }}</p>
               <label for="efecto-focus-size" class="label">
                 Tamaño <span class="muted tabular">{{ Math.round(store.focusSize * 100) }} %</span>
@@ -268,7 +417,21 @@ function download() {
                 max="1"
                 step="0.01"
               />
-              <div>
+              <label for="efecto-focus-shape" class="label">
+                Forma <span class="muted">{{ shapeLabel }}</span>
+              </label>
+              <input
+                id="efecto-focus-shape"
+                v-model.number="shape"
+                type="range"
+                min="-2"
+                max="2"
+                step="0.1"
+              />
+              <div class="focus-actions">
+                <UiButton v-if="store.faces.length > 1" variant="ghost" @click="store.nextFace">
+                  Otra cara ({{ (store.activeFace ?? -1) + 1 || '–' }}/{{ store.faces.length }})
+                </UiButton>
                 <UiButton
                   variant="ghost"
                   :disabled="store.suggestion === null"
@@ -293,6 +456,58 @@ function download() {
           <UiButton variant="primary" :disabled="!store.previewUrl" @click="download">
             Descargar PNG
           </UiButton>
+          <div class="field batch">
+            <span class="label">Varias fotos a la vez</span>
+            <input
+              ref="batchInput"
+              type="file"
+              multiple
+              hidden
+              accept="image/png,image/jpeg,image/webp,image/avif"
+              @change="pickBatch"
+            />
+            <div class="focus-actions">
+              <UiButton :disabled="store.batchBusy" @click="batchInput?.click()">
+                Elegir fotos
+              </UiButton>
+              <UiButton
+                v-if="store.batchFiles.length > 0"
+                variant="ghost"
+                :disabled="store.batchBusy"
+                @click="store.clearBatch"
+              >
+                Vaciar
+              </UiButton>
+            </div>
+            <ul v-if="store.batchFiles.length > 0" class="batch-list" aria-label="Fotos del lote">
+              <li v-for="(file, index) in store.batchFiles" :key="`${file.name}-${index}`">
+                <span class="batch-name">{{ file.name }}</span>
+                <button
+                  type="button"
+                  class="saved-delete"
+                  :aria-label="`Quitar ${file.name} del lote`"
+                  :disabled="store.batchBusy"
+                  @click="store.removeBatchFile(index)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+            <UiButton
+              v-if="store.batchFiles.length > 0"
+              variant="primary"
+              :disabled="store.batchBusy"
+              @click="downloadBatch"
+            >
+              {{ store.batchBusy ? 'Preparando el ZIP…' : `Descargar ZIP (${batchLabel})` }}
+            </UiButton>
+            <p v-if="store.batchError" class="error" role="alert">{{ store.batchError }}</p>
+            <p v-else class="muted hint">
+              Hasta {{ MAX_BATCH }} fotos con la paleta, intensidad y foco actuales; el foco va a la
+              cara principal de cada una.
+            </p>
+          </div>
+
           <p class="muted hint">
             El efecto se calcula al momento con la brillantez de la foto y no se guarda: la descarga
             va directa y conserva el tamaño original.
@@ -361,6 +576,55 @@ function download() {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
   pointer-events: none;
+}
+
+.focus-marker {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: var(--text-xs);
+  text-shadow: 0 0 2px rgb(0 0 0 / 80%);
+}
+
+.focus-marker.selected {
+  border-width: 3px;
+}
+
+.spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.spot {
+  height: 2rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.spot.selected {
+  border-color: var(--color-accent);
+}
+
+.focus-marker.other {
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  border-width: 1px;
+  opacity: 0.7;
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .check {
@@ -510,5 +774,76 @@ input[type='range'] {
   .preview img {
     max-height: 60vh;
   }
+}
+
+.saved {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.saved-delete {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+.saved-delete:hover {
+  color: var(--color-text);
+}
+
+.save-form {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.save-name {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.batch-list {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 10rem;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.batch-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.batch-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
