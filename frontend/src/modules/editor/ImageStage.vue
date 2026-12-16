@@ -8,7 +8,7 @@ import BeforeAfter from './BeforeAfter.vue'
 import ImagePickerButton from './ImagePickerButton.vue'
 import { MAX_FILE_BYTES, MAX_SIDE_PX } from './imageInput'
 
-type ViewMode = 'original' | 'result' | 'compare'
+type ViewMode = 'original' | 'effect' | 'result' | 'compare'
 type Zoom = 'fit' | 'actual'
 
 const editor = useEditorStore()
@@ -28,8 +28,18 @@ watch(resultUrl, (url) => {
   mode.value = url ? 'compare' : 'original'
 })
 
+// The effect's preview on the input photo, while the edit has no result yet.
+const previewUrl = computed(() => editor.effectPreviewUrl)
+watch(previewUrl, (url, old) => {
+  if (resultUrl.value) return
+  // Only the first preview jumps to the view: later ones refresh it without overriding the choice.
+  if (url && !old && mode.value === 'original') mode.value = 'effect'
+  else if (!url && mode.value === 'effect') mode.value = 'original'
+})
+
 const viewOptions = computed(() => [
   { value: 'original' as const, label: 'Original' },
+  ...(previewUrl.value ? [{ value: 'effect' as const, label: 'Con efecto' }] : []),
   { value: 'result' as const, label: 'Resultado', disabled: !resultUrl.value },
   { value: 'compare' as const, label: 'Comparar', disabled: !resultUrl.value },
 ])
@@ -39,9 +49,11 @@ const zoomOptions = computed(() => [
   { value: 'actual' as const, label: '100 %', disabled: mode.value === 'compare' },
 ])
 
-const shownUrl = computed(() =>
-  mode.value === 'result' && resultUrl.value ? resultUrl.value : editor.image?.url,
-)
+const shownUrl = computed(() => {
+  if (mode.value === 'result' && resultUrl.value) return resultUrl.value
+  if (mode.value === 'effect' && previewUrl.value) return previewUrl.value
+  return editor.image?.url
+})
 
 function onDrop(event: DragEvent) {
   dragging.value = false
@@ -86,7 +98,13 @@ function onDrop(event: DragEvent) {
         <img
           v-else
           :src="shownUrl"
-          :alt="mode === 'result' ? 'Imagen editada' : 'Imagen original'"
+          :alt="
+            mode === 'result'
+              ? 'Imagen editada'
+              : mode === 'effect'
+                ? 'Vista previa del efecto'
+                : 'Imagen original'
+          "
           draggable="false"
         />
       </div>

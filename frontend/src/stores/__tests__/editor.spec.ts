@@ -579,6 +579,35 @@ describe('editor store with a colour effect', () => {
     })
   })
 
+  it('previews the effect on the input photo, with the spotlight on its face', async () => {
+    vi.useFakeTimers()
+    try {
+      const render = vi.spyOn(api, 'renderEffect').mockResolvedValue(new Blob(['x']))
+      vi.spyOn(api, 'suggestEffectFocus').mockResolvedValue({
+        x: 0.3,
+        y: 0.2,
+        candidates: [],
+      } as never)
+      const { editor } = await effectEditor()
+      await editor.setEffectEnabled(true)
+      editor.effectFocus = true
+
+      await vi.advanceTimersByTimeAsync(300)
+
+      expect(render).toHaveBeenCalledTimes(1)
+      const payload = render.mock.calls[0]![0]
+      expect(payload.palette).toBe('ambar')
+      expect(payload.foci?.[0]).toMatchObject({ x: 0.3, y: 0.2 })
+      expect(editor.effectPreviewUrl).not.toBeNull()
+
+      await editor.setEffectEnabled(false)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(editor.effectPreviewUrl).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('turning it off sends nothing again', async () => {
     const { editor, engine } = await effectEditor()
     await editor.setEffectEnabled(true)

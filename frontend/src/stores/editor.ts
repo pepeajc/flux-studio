@@ -18,7 +18,7 @@ import {
   type EditorParameterSpec,
   type GenerationParameters,
 } from '@/modules/editor/parameters'
-import { api } from '@/services/api'
+import { api, toApiError } from '@/services/api'
 import {
   effectiveWorkingSide,
   suggestedWorkingSide,
@@ -211,6 +211,80 @@ export const useEditorStore = defineStore('editor', () => {
     if (palette) effectIntensity.value = palette.intensity
   }
 
+  /**
+   * Preview of the effect on the input photo, so the palette can be judged by eye (the real
+   * effect is applied to the engine's result, which is not known yet). The spotlight goes on the
+   * face detected in the input photo, the closest stand-in for the main face of the result.
+   */
+  const effectPreviewUrl = ref<string | null>(null)
+  const effectPreviewBusy = ref(false)
+  const effectPreviewError = ref<string | null>(null)
+  let previewRequest = 0
+  let previewTimer: ReturnType<typeof setTimeout> | null = null
+  const faceCache = new WeakMap<File, { x: number; y: number } | null>()
+
+  function dropEffectPreview() {
+    if (effectPreviewUrl.value !== null) URL.revokeObjectURL(effectPreviewUrl.value)
+    effectPreviewUrl.value = null
+  }
+
+  async function mainFace(file: File): Promise<{ x: number; y: number } | null> {
+    if (faceCache.has(file)) return faceCache.get(file) ?? null
+    let face: { x: number; y: number } | null = null
+    try {
+      const found = await api.suggestEffectFocus(file)
+      face = { x: found.x, y: found.y }
+    } catch {
+      // Without a position the preview simply goes without spotlight.
+    }
+    faceCache.set(file, face)
+    return face
+  }
+
+  async function renderEffectPreview() {
+    const source = image.value
+    const wanted = effect.value
+    const request = ++previewRequest
+    if (!source || !wanted) {
+      dropEffectPreview()
+      effectPreviewBusy.value = false
+      effectPreviewError.value = null
+      return
+    }
+    effectPreviewBusy.value = true
+    effectPreviewError.value = null
+    try {
+      const face = wanted.foci?.length ? await mainFace(source.file) : null
+      if (request !== previewRequest) return
+      const blob = await api.renderEffect({
+        image: source.file,
+        intensity: wanted.intensity,
+        ...(wanted.colors
+          ? { colors: { ...wanted.colors } }
+          : { palette: wanted.palette ?? undefined }),
+        ...(face && wanted.foci
+          ? { foci: wanted.foci.map((spot) => ({ ...spot, x: face.x, y: face.y })) }
+          : {}),
+      })
+      if (request !== previewRequest) return
+      dropEffectPreview()
+      effectPreviewUrl.value = URL.createObjectURL(blob)
+    } catch (error) {
+      if (request === previewRequest) {
+        dropEffectPreview()
+        effectPreviewError.value = toApiError(error).message
+      }
+    } finally {
+      if (request === previewRequest) effectPreviewBusy.value = false
+    }
+  }
+
+  // The sliders fire continuously: wait a moment, and only the latest request may show.
+  watch([effect, image], () => {
+    if (previewTimer !== null) clearTimeout(previewTimer)
+    previewTimer = setTimeout(() => void renderEffectPreview(), 200)
+  })
+
   function clearResult() {
     job.value = { status: 'idle' }
   }
@@ -398,6 +472,9 @@ export const useEditorStore = defineStore('editor', () => {
     effectIntensity,
     effectFocus,
     effect,
+    effectPreviewUrl,
+    effectPreviewBusy,
+    effectPreviewError,
     setEffectEnabled,
     selectEffectPalette,
     usesAngles,

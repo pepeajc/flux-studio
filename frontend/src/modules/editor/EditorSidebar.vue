@@ -222,6 +222,16 @@ const promptLength = computed(() => editor.prompt.length)
             </option>
           </optgroup>
         </select>
+        <p v-if="editor.effectPreviewError" class="muted hint" role="alert">
+          {{ editor.effectPreviewError }}
+        </p>
+        <p v-else class="muted hint">
+          {{
+            editor.effectPreviewBusy
+              ? 'Preparando la vista previa…'
+              : 'Lo ves sobre tu foto en «Con efecto».'
+          }}
+        </p>
         <label for="effect-intensity" class="label row">
           Intensidad
           <span class="tabular">{{ intensityLabel }}</span>
