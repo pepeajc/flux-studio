@@ -127,6 +127,9 @@ export type GenerationLora = Schemas['GenerationLora']
 /** Predefined camera angle of the angle engine (`CameraAngle` in backend/app/schemas/jobs.py). */
 export type CameraAngle = NonNullable<GenerationResponse['angle']>
 
+/** Colour effect applied to an edit's result (`effect` of `POST /generations` and of a generation). */
+export type GenerationEffect = Schemas['GenerationEffectSchema']
+
 // ---- Pronósticos: NBA matchup images — `backend/app/schemas/pronosticos.py`.
 
 /** `PronosticoTeam` in `backend/app/schemas/pronosticos.py`. */

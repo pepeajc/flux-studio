@@ -645,6 +645,11 @@ export interface components {
              * @description Camera angle. Required with `model_preference=angles`, refused otherwise.
              */
             angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            /**
+             * Effect
+             * @description JSON: {palette | colors, intensity, focus}. Colour effect applied to the result, with any engine.
+             */
+            effect?: string | null;
         };
         /** Body_render_effect_api_v1_effects_render_post */
         Body_render_effect_api_v1_effects_render_post: {
@@ -816,6 +821,38 @@ export interface components {
             deleted: number;
         };
         /**
+         * EffectColors
+         * @description Three colours picked by hand, as #RRGGBB.
+         */
+        EffectColors: {
+            /** Shadows */
+            shadows: string;
+            /** Midtones */
+            midtones: string;
+            /** Highlights */
+            highlights: string;
+        };
+        /**
+         * EffectFocusSettings
+         * @description Spotlight of an effect. Without `x` and `y` it goes on the result's main face.
+         */
+        EffectFocusSettings: {
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /**
+             * Size
+             * @default 0.236
+             */
+            size: number;
+            /**
+             * Strength
+             * @default 0.67
+             */
+            strength: number;
+        };
+        /**
          * EffectFocusSuggestion
          * @description Where the spotlight should go by default, as 0..1 of the photo's width and height.
          */
@@ -923,6 +960,21 @@ export interface components {
             items: number;
         };
         /**
+         * GenerationEffectSchema
+         * @description Colour effect applied to an edit's result, with any engine: a palette id or three colours.
+         */
+        GenerationEffectSchema: {
+            /** Palette */
+            palette?: string | null;
+            colors?: components["schemas"]["EffectColors"] | null;
+            /**
+             * Intensity
+             * @default 0.7
+             */
+            intensity: number;
+            focus?: components["schemas"]["EffectFocusSettings"] | null;
+        };
+        /**
          * GenerationLora
          * @description A LoRA adapter applied to an edit (phase 6, ADR 0011). The adapter decides the engine.
          */
@@ -971,6 +1023,7 @@ export interface components {
             lora?: components["schemas"]["GenerationLora"] | null;
             /** Angle */
             angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            effect?: components["schemas"]["GenerationEffectSchema"] | null;
             /** Duration Ms */
             duration_ms: number | null;
             /**

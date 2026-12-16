@@ -4,6 +4,7 @@ import { computed, onMounted } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { LORA_SCALE, MAX_PROMPT_LENGTH, useEditorStore } from '@/stores/editor'
+import { useEffectsStore } from '@/stores/effects'
 import { useLorasStore } from '@/stores/loras'
 import { formatDateTime } from '@/utils/format'
 import { MODEL_PREFERENCES } from './engineResolution'
@@ -20,6 +21,14 @@ import { WORKING_SIDE_PRESETS } from './workingSize'
 
 const editor = useEditorStore()
 const loras = useLorasStore()
+const effects = useEffectsStore()
+
+const intensityLabel = computed(() => `${Math.round(editor.effectIntensity * 100)} %`)
+
+function setEffectIntensity(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (Number.isFinite(value)) editor.effectIntensity = Math.min(1, Math.max(0, value))
+}
 
 onMounted(() => void loras.load())
 
@@ -180,6 +189,54 @@ const promptLength = computed(() => editor.prompt.length)
         </p>
       </div>
     </template>
+
+    <fieldset class="field">
+      <legend class="label">Efecto de color</legend>
+      <label class="check">
+        <input
+          type="checkbox"
+          :checked="editor.effectEnabled"
+          :disabled="editor.isRunning"
+          @change="editor.setEffectEnabled(($event.target as HTMLInputElement).checked)"
+        />
+        Aplicar al resultado
+      </label>
+      <template v-if="editor.effectEnabled">
+        <select
+          class="select"
+          :value="editor.effectPalette"
+          :disabled="editor.isRunning"
+          aria-label="Paleta del efecto"
+          @change="editor.selectEffectPalette(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="palette in effects.palettes" :key="palette.id" :value="palette.id">
+            {{ palette.name }}
+          </option>
+        </select>
+        <label for="effect-intensity" class="label row">
+          Intensidad
+          <span class="tabular">{{ intensityLabel }}</span>
+        </label>
+        <input
+          id="effect-intensity"
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          :value="editor.effectIntensity"
+          :disabled="editor.isRunning"
+          @input="setEffectIntensity"
+        />
+        <label class="check">
+          <input v-model="editor.effectFocus" type="checkbox" :disabled="editor.isRunning" />
+          Foco de luz en la cara principal
+        </label>
+      </template>
+      <p class="hint muted">
+        Se aplica al resultado con cualquier motor. Para ajustar la foto con más detalle, usa
+        Efectos.
+      </p>
+    </fieldset>
 
     <fieldset class="field">
       <legend class="label">Semilla</legend>

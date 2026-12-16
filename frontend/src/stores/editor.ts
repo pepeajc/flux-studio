@@ -31,9 +31,10 @@ import {
   type GenerationResult,
   type JobProgress,
 } from '@/services/generation'
+import { useEffectsStore } from '@/stores/effects'
 import { useLorasStore } from '@/stores/loras'
 import { useModelsStore } from '@/stores/models'
-import type { CameraAngle, GenerationResponse, LoraSummary } from '@/types/api'
+import type { CameraAngle, GenerationEffect, GenerationResponse, LoraSummary } from '@/types/api'
 
 export const MAX_PROMPT_LENGTH = 1000
 
@@ -54,6 +55,7 @@ export type JobState =
 export const useEditorStore = defineStore('editor', () => {
   const models = useModelsStore()
   const loras = useLorasStore()
+  const effects = useEffectsStore()
   const engine = shallowRef<GenerationEngine>(getGenerationEngine())
 
   const image = shallowRef<LoadedImage | null>(null)
@@ -70,6 +72,14 @@ export const useEditorStore = defineStore('editor', () => {
   const loraScale = ref<number>(LORA_SCALE.default)
   /** Camera angle for the angle engine (ADR 0013). */
   const cameraAngle = ref<CameraAngle>('left45')
+  /**
+   * Colour effect applied to the result, whatever the engine. The spotlight has no position
+   * here: the result does not exist yet, so the backend puts it on the result's main face.
+   */
+  const effectEnabled = ref(false)
+  const effectPalette = ref('')
+  const effectIntensity = ref(0.7)
+  const effectFocus = ref(false)
   const job = shallowRef<JobState>({ status: 'idle' })
   let controller: AbortController | null = null
 
@@ -160,6 +170,36 @@ export const useEditorStore = defineStore('editor', () => {
     return null
   })
 
+  /** The effect to send, or null when it is off or no palette is chosen yet. */
+  const effect = computed<GenerationEffect | null>(() => {
+    if (!effectEnabled.value || !effectPalette.value) return null
+    return {
+      palette: effectPalette.value,
+      intensity: effectIntensity.value,
+      // No x/y: the backend finds the main face in the result itself.
+      ...(effectFocus.value
+        ? { focus: { size: effects.focusSize, strength: effects.focusStrength } }
+        : {}),
+    }
+  })
+
+  /** Turning the effect on picks the first palette and its usual intensity. */
+  async function setEffectEnabled(enabled: boolean) {
+    effectEnabled.value = enabled
+    if (!enabled) return
+    await effects.load()
+    if (!effectPalette.value && effects.palettes.length > 0) {
+      selectEffectPalette(effects.palettes[0]!.id)
+    }
+  }
+
+  /** Choosing a palette adopts its usual intensity, as in the Efectos screen. */
+  function selectEffectPalette(id: string) {
+    effectPalette.value = id
+    const palette = effects.palettes.find((item) => item.id === id)
+    if (palette) effectIntensity.value = palette.intensity
+  }
+
   function clearResult() {
     job.value = { status: 'idle' }
   }
@@ -215,6 +255,17 @@ export const useEditorStore = defineStore('editor', () => {
     let nextParameters: GenerationParameters = { ...DEFAULT_PARAMETERS }
     loraId.value = null
     loraScale.value = LORA_SCALE.default
+    // "Repeat" restores the effect; "continue" starts clean so it is not applied twice.
+    effectEnabled.value = false
+    effectFocus.value = false
+    if (mode === 'repeat' && generation.effect?.palette) {
+      effectEnabled.value = true
+      effectPalette.value = generation.effect.palette
+      effectIntensity.value = generation.effect.intensity ?? effectIntensity.value
+      effectFocus.value = !!generation.effect.focus
+      if (generation.effect.colors) notice = 'El efecto usaba colores propios: elige una paleta.'
+      if (generation.effect.colors) effectEnabled.value = false
+    }
 
     if (mode === 'continue') {
       // The angle engine has no instruction and its recipe is fixed: what follows is usually
@@ -270,6 +321,7 @@ export const useEditorStore = defineStore('editor', () => {
           modelPreference: selectedLora.value ? 'auto' : preference.value,
           parameters: { ...parameters.value },
           maxInputSide: workingSide.value ?? undefined,
+          ...(effect.value ? { effect: effect.value } : {}),
           ...(usesAngles.value ? { angle: cameraAngle.value } : {}),
           ...(selectedLora.value
             ? { lora: { adapterId: selectedLora.value.id, scale: loraScale.value } }
@@ -315,6 +367,13 @@ export const useEditorStore = defineStore('editor', () => {
     loraScale,
     selectedLora,
     cameraAngle,
+    effectEnabled,
+    effectPalette,
+    effectIntensity,
+    effectFocus,
+    effect,
+    setEffectEnabled,
+    selectEffectPalette,
     usesAngles,
     job,
     isRunning,

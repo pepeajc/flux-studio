@@ -98,6 +98,14 @@ function hint(kind: string): string {
                 <dt class="muted">Ángulo</dt>
                 <dd>{{ cameraAngleLabel[data.angle] }}</dd>
               </template>
+              <template v-if="data.effect">
+                <dt class="muted">Efecto</dt>
+                <dd>
+                  {{ data.effect.palette ?? 'Colores propios' }} ·
+                  <span class="tabular">{{ Math.round(data.effect.intensity * 100) }} %</span>
+                  <template v-if="data.effect.focus"> · foco de luz</template>
+                </dd>
+              </template>
               <dt class="muted">Semilla</dt>
               <dd class="tabular">
                 {{ data.seed_used ?? data.parameters.seed ?? 'Aleatoria' }}

@@ -6,6 +6,7 @@ import { MAX_PROMPT_LENGTH, useEditorStore } from '../editor'
 import { useLorasStore } from '../loras'
 import { useModelsStore } from '../models'
 import {
+  effectPalettesFixture,
   flux3Fixture,
   generationFixture,
   imageFile,
@@ -531,5 +532,84 @@ describe('editor store reopening a history edit (B-13)', () => {
       editor.loadFromGeneration(generationFixture({ output }), 'continue'),
     ).rejects.toThrow('sin conexión')
     expect(editor.image?.file.name).toBe('actual.png')
+  })
+})
+
+describe('editor store with a colour effect', () => {
+  async function effectEditor() {
+    vi.spyOn(api, 'getEffectPalettes').mockResolvedValue(effectPalettesFixture)
+    return readyEditor()
+  }
+
+  it('sends no effect until it is turned on', async () => {
+    const { editor, engine } = await effectEditor()
+
+    void editor.run()
+
+    expect(engine.lastRequest?.effect).toBeUndefined()
+  })
+
+  it('turning it on picks the first palette and its usual intensity', async () => {
+    const { editor, engine } = await effectEditor()
+
+    await editor.setEffectEnabled(true)
+    void editor.run()
+
+    expect(editor.effectPalette).toBe('ambar')
+    expect(engine.lastRequest?.effect).toEqual({ palette: 'ambar', intensity: 0.66 })
+  })
+
+  it('sends the palette, intensity and an automatic spotlight, with whichever engine', async () => {
+    const { editor, engine } = await effectEditor()
+    await editor.setEffectEnabled(true)
+    editor.selectEffectPalette('indigo')
+    editor.effectFocus = true
+    editor.preference = 'fast'
+
+    void editor.run()
+
+    expect(engine.lastRequest?.modelPreference).toBe('fast')
+    expect(engine.lastRequest?.effect).toEqual({
+      palette: 'indigo',
+      intensity: 0.5,
+      focus: { size: 0.236, strength: 0.67 },
+    })
+  })
+
+  it('turning it off sends nothing again', async () => {
+    const { editor, engine } = await effectEditor()
+    await editor.setEffectEnabled(true)
+    await editor.setEffectEnabled(false)
+
+    void editor.run()
+
+    expect(engine.lastRequest?.effect).toBeUndefined()
+  })
+
+  it('repeat restores the effect of a history edit and continue does not', async () => {
+    const { editor } = await effectEditor()
+    vi.spyOn(api, 'fetchAssetFile').mockImplementation(async (asset) => imageFile(asset.filename))
+    const output = {
+      id: 'out-1',
+      mime_type: 'image/png',
+      width: 1200,
+      height: 800,
+      size_bytes: 1000,
+      filename: 'resultado.png',
+    }
+    const generation = generationFixture({
+      output,
+      effect: { palette: 'indigo', intensity: 0.4, focus: { size: 0.2, strength: 0.5 } },
+    })
+
+    await editor.loadFromGeneration(generation, 'repeat')
+    expect(editor.effect).toEqual({
+      palette: 'indigo',
+      intensity: 0.4,
+      focus: { size: 0.236, strength: 0.67 },
+    })
+
+    await editor.loadFromGeneration(generation, 'continue')
+    expect(editor.effect).toBeNull()
   })
 })

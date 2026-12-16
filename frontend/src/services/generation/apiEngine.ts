@@ -93,6 +93,7 @@ export function createApiEngine(deps: ApiEngineDeps = {}): GenerationEngine {
       form.append('parameters', JSON.stringify(request.parameters))
       if (request.maxInputSide) form.append('max_input_side', String(request.maxInputSide))
       if (request.angle) form.append('angle', request.angle)
+      if (request.effect) form.append('effect', JSON.stringify(request.effect))
       if (request.lora) {
         form.append(
           'lora',

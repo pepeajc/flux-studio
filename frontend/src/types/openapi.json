@@ -1848,6 +1848,18 @@
             ],
             "title": "Angle",
             "description": "Camera angle. Required with `model_preference=angles`, refused otherwise."
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect",
+            "description": "JSON: {palette | colors, intensity, focus}. Colour effect applied to the result, with any engine."
           }
         },
         "type": "object",
@@ -2260,6 +2272,80 @@
         "title": "DeletionResult",
         "description": "How many generations a DELETE removed (with their jobs and asset files)."
       },
+      "EffectColors": {
+        "properties": {
+          "shadows": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Shadows"
+          },
+          "midtones": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Midtones"
+          },
+          "highlights": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Highlights"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shadows",
+          "midtones",
+          "highlights"
+        ],
+        "title": "EffectColors",
+        "description": "Three colours picked by hand, as #RRGGBB."
+      },
+      "EffectFocusSettings": {
+        "properties": {
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "size": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Size",
+            "default": 0.236
+          },
+          "strength": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Strength",
+            "default": 0.67
+          }
+        },
+        "type": "object",
+        "title": "EffectFocusSettings",
+        "description": "Spotlight of an effect. Without `x` and `y` it goes on the result's main face."
+      },
       "EffectFocusSuggestion": {
         "properties": {
           "x": {
@@ -2528,6 +2614,53 @@
         "title": "ExportResult",
         "description": "How many items were written to the mflux layout for training."
       },
+      "GenerationEffectSchema": {
+        "properties": {
+          "palette": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Palette"
+          },
+          "colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EffectColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intensity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Intensity",
+            "default": 0.7
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EffectFocusSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "GenerationEffectSchema",
+        "description": "Colour effect applied to an edit's result, with any engine: a palette id or three colours."
+      },
       "GenerationLora": {
         "properties": {
           "adapter_id": {
@@ -2656,6 +2789,16 @@
               }
             ],
             "title": "Angle"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationEffectSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "duration_ms": {
             "anyOf": [
