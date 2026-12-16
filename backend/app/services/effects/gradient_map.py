@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import io
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 
 from app.core.errors import InvalidInputError
 
@@ -78,12 +79,17 @@ FOCUS_CUTOFF: Final = 1.8
 
 @dataclass(frozen=True, slots=True)
 class Focus:
-    """Spotlight position (0..1 of width and height), size and strength."""
+    """Spotlight position (0..1 of width and height), size, strength and shape.
+
+    `ratio` is the glow's width over its height: 1 is a circle, above 1 an ellipse stretched
+    sideways and below 1 one stretched upwards (the area stays about the same).
+    """
 
     x: float
     y: float
     size: float = DEFAULT_FOCUS_SIZE
     strength: float = DEFAULT_FOCUS_STRENGTH
+    ratio: float = 1.0
 
 
 def find_palette(palette_id: str) -> Palette | None:
@@ -127,6 +133,10 @@ def _focus_mask(size: tuple[int, int], focus: Focus) -> Image.Image:
     width, height = size
     scale = focus.size * max(width, height)
     reach = max(2, round(scale * FOCUS_CUTOFF))
+    # An ellipse keeps its area: the sides stretch by the square root of the ratio.
+    stretch = math.sqrt(focus.ratio)
+    reach_x = max(2, round(reach * stretch))
+    reach_y = max(2, round(reach / stretch))
     # `radial_gradient` is 0 at the centre and 255 at the edge: stretch it over the glow's reach
     # and turn that distance into the falloff with a lookup table.
     profile = [
@@ -135,20 +145,24 @@ def _focus_mask(size: tuple[int, int], focus: Focus) -> Image.Image:
     ]
     glow = (
         Image.radial_gradient("L")
-        .resize((2 * reach, 2 * reach), Image.Resampling.BICUBIC)
+        .resize((2 * reach_x, 2 * reach_y), Image.Resampling.BICUBIC)
         .point(profile)
     )
     mask = Image.new("L", size, 0)
-    mask.paste(glow, (round(focus.x * width) - reach, round(focus.y * height) - reach))
+    mask.paste(glow, (round(focus.x * width) - reach_x, round(focus.y * height) - reach_y))
     return mask
 
 
 def apply_gradient_map(
-    data: bytes, stops: tuple[Stop, ...], intensity: float, focus: Focus | None = None
+    data: bytes,
+    stops: tuple[Stop, ...],
+    intensity: float,
+    foci: Sequence[Focus] = (),
 ) -> bytes:
     """PNG with the gradient map blended over the photo, full size and EXIF-oriented.
 
-    With a `focus`, a white Overlay glow goes on top, as in the original Photoshop file.
+    With `foci`, a white Overlay glow per spotlight goes on top, as in the original Photoshop
+    file; where two overlap the stronger one wins instead of adding up.
     """
     try:
         with Image.open(io.BytesIO(data)) as source:
@@ -163,10 +177,13 @@ def apply_gradient_map(
         "RGB", (brightness.point(red), brightness.point(green), brightness.point(blue))
     )
     result = Image.blend(photo, gradient, intensity)
-    if focus is not None:
+    if foci:
         # Overlay with a white source is `min(1, 2 * base)`; the mask decides where it shows.
         lit = result.point([min(255, 2 * level) for level in range(256)] * 3)
-        result = Image.composite(lit, result, _focus_mask(result.size, focus))
+        mask = _focus_mask(result.size, foci[0])
+        for focus in foci[1:]:
+            mask = ImageChops.lighter(mask, _focus_mask(result.size, focus))
+        result = Image.composite(lit, result, mask)
     buffer = io.BytesIO()
     result.save(buffer, format="PNG")
     return buffer.getvalue()

@@ -191,4 +191,45 @@ describe('EfectosView', () => {
     expect([store.focusX, store.focusY]).toEqual([0.7, 0.5])
     expect(next.text()).toBe('Otra cara (2/2)')
   })
+
+  it('adds spotlights, selects them and shapes the selected one', async () => {
+    const wrapper = await mountView()
+    const store = await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)!
+    expect(wrapper.findAll('.spot')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Quitar este')
+
+    await button('+ Añadir').trigger('click')
+    expect(wrapper.findAll('.spot')).toHaveLength(2)
+    expect(store.selectedFocus).toBe(1)
+    expect(wrapper.text()).toContain('Quitar este')
+
+    await wrapper.get('#efecto-focus-shape').setValue('1')
+    expect(store.focusRatio).toBeCloseTo(2)
+    expect(wrapper.text()).toContain('alargado a los lados')
+    await wrapper.get('#efecto-focus-shape').setValue('0')
+    expect(wrapper.text()).toContain('redondo')
+
+    await wrapper.findAll('.spot')[0]!.trigger('click')
+    expect(store.selectedFocus).toBe(0)
+    expect(store.foci[0]!.ratio).toBe(1)
+
+    await button('Quitar este').trigger('click')
+    expect(store.foci).toHaveLength(1)
+  })
+
+  it('stops offering to add spotlights at the limit', async () => {
+    const wrapper = await mountView()
+    const store = await chooseFile()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    for (let i = 0; i < 4; i++) store.addFocus()
+    await flushPromises()
+
+    const add = wrapper.findAll('button').find((b) => b.text() === '+ Añadir')!
+    expect(wrapper.findAll('.spot')).toHaveLength(5)
+    expect(add.attributes('disabled')).toBeDefined()
+  })
 })

@@ -72,7 +72,7 @@ async def post_generation(
         str | None,
         Form(
             description=(
-                "JSON: {palette | colors, intensity, focus}. Colour effect applied to the "
+                "JSON: {palette | colors, intensity, foci}. Colour effect applied to the "
                 "result, with any engine."
             )
         ),

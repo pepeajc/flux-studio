@@ -1647,7 +1647,7 @@
           "effects"
         ],
         "summary": "Render Effect",
-        "description": "Applies the gradient map, and optionally a spotlight, to a photo. Nothing is stored.",
+        "description": "Applies the gradient map, and optionally spotlights, to a photo. Nothing is stored.",
         "operationId": "render_effect_api_v1_effects_render_post",
         "requestBody": {
           "content": {
@@ -1970,7 +1970,7 @@
               }
             ],
             "title": "Effect",
-            "description": "JSON: {palette | colors, intensity, focus}. Colour effect applied to the result, with any engine."
+            "description": "JSON: {palette | colors, intensity, foci}. Colour effect applied to the result, with any engine."
           }
         },
         "type": "object",
@@ -2042,46 +2042,17 @@
             "title": "Intensity",
             "default": 0.7
           },
-          "focus_x": {
+          "foci": {
             "anyOf": [
               {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Focus X",
-            "description": "Spotlight centre, 0..1 of the width; needs `focus_y`"
-          },
-          "focus_y": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Focus Y"
-          },
-          "focus_size": {
-            "type": "number",
-            "maximum": 1.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Focus Size",
-            "default": 0.236
-          },
-          "focus_strength": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Focus Strength",
-            "default": 0.67
+            "title": "Foci",
+            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height."
           }
         },
         "type": "object",
@@ -2475,6 +2446,13 @@
             "minimum": 0.0,
             "title": "Strength",
             "default": 0.67
+          },
+          "ratio": {
+            "type": "number",
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Ratio",
+            "default": 1.0
           }
         },
         "type": "object",
@@ -2789,15 +2767,13 @@
             "title": "Intensity",
             "default": 0.7
           },
-          "focus": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EffectFocusSettings"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "foci": {
+            "items": {
+              "$ref": "#/components/schemas/EffectFocusSettings"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Foci"
           }
         },
         "type": "object",

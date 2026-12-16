@@ -16,6 +16,13 @@ Hace falta, por tanto, (1) dibujar el foco y (2) encontrar la cara principal. Pa
 nada en el proyecto (Pillow no detecta caras) y la regla 3 de `AGENTS.md` exige medir antes de
 asumir.
 
+> **Actualización 2026-12-16 (B-39):** el foco pasa a ser una **lista de hasta 5 focos**, cada uno con su
+> posición, tamaño, fuerza y **forma** (`ratio` = ancho/alto del resplandor, 0,25–4; el área se
+> conserva). Se combinan quedándose con el más fuerte en cada punto (no se suman, para no quemar la
+> zona donde se solapan). En la API, `foci` sustituye a `focus_x/y/size/strength` en `/effects/render` y a
+> `focus` en el efecto de una edición; las filas guardadas con el formato antiguo se siguen leyendo.
+> Además `/effects/focus` devuelve todas las caras detectadas para poder elegir otra.
+
 ## Alternativas consideradas (detección)
 
 1. **OpenCV** (cascadas Haar o YuNet): dependencia de decenas de MB y las cascadas Haar fallan con

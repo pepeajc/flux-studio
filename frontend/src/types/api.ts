@@ -170,7 +170,7 @@ export type SavedPaletteInput = Schemas['SavedPaletteCreate']
 /** `POST /api/v1/effects/focus` — where the spotlight should go by default. */
 export type EffectFocusSuggestion = Schemas['EffectFocusSuggestion']
 
-/** Spotlight placement: centre as 0..1 of the photo, falloff size and strength. */
+/** Spotlight placement: centre as 0..1 of the photo, falloff size, strength and shape. */
 export interface EffectFocus {
   x: number
   y: number
@@ -178,7 +178,14 @@ export interface EffectFocus {
   size: number
   /** 0 to 1: how much light the centre gets. */
   strength: number
+  /** Glow width over height: 1 is a circle, above 1 an ellipse stretched sideways. */
+  ratio: number
 }
+
+/** Most spotlights one effect can have (`MAX_FOCI` in backend/app/schemas/effects.py). */
+export const MAX_FOCI = 5
+/** Range of a spotlight's shape (`MIN_FOCUS_RATIO`/`MAX_FOCUS_RATIO` in the backend). */
+export const FOCUS_RATIO = { min: 0.25, max: 4 } as const
 
 /** What `POST /api/v1/effects/render` takes besides the photo (multipart form fields). */
 export interface EffectRenderPayload {
@@ -189,6 +196,6 @@ export interface EffectRenderPayload {
   colors?: { shadows: string; midtones: string; highlights: string }
   /** 0 to 1: how much of the gradient is blended over the photo. */
   intensity: number
-  /** Optional spotlight over the result. */
-  focus?: EffectFocus
+  /** Optional spotlights over the result. */
+  foci?: EffectFocus[]
 }

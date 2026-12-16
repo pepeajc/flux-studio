@@ -561,7 +561,7 @@ export interface paths {
         put?: never;
         /**
          * Render Effect
-         * @description Applies the gradient map, and optionally a spotlight, to a photo. Nothing is stored.
+         * @description Applies the gradient map, and optionally spotlights, to a photo. Nothing is stored.
          */
         post: operations["render_effect_api_v1_effects_render_post"];
         delete?: never;
@@ -688,7 +688,7 @@ export interface components {
             angle?: ("left45" | "right45" | "low30" | "high30") | null;
             /**
              * Effect
-             * @description JSON: {palette | colors, intensity, focus}. Colour effect applied to the result, with any engine.
+             * @description JSON: {palette | colors, intensity, foci}. Colour effect applied to the result, with any engine.
              */
             effect?: string | null;
         };
@@ -720,22 +720,10 @@ export interface components {
              */
             intensity: number;
             /**
-             * Focus X
-             * @description Spotlight centre, 0..1 of the width; needs `focus_y`
+             * Foci
+             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height.
              */
-            focus_x?: number | null;
-            /** Focus Y */
-            focus_y?: number | null;
-            /**
-             * Focus Size
-             * @default 0.236
-             */
-            focus_size: number;
-            /**
-             * Focus Strength
-             * @default 0.67
-             */
-            focus_strength: number;
+            foci?: string | null;
         };
         /** Body_suggest_focus_api_v1_effects_focus_post */
         Body_suggest_focus_api_v1_effects_focus_post: {
@@ -904,6 +892,11 @@ export interface components {
              * @default 0.67
              */
             strength: number;
+            /**
+             * Ratio
+             * @default 1
+             */
+            ratio: number;
         };
         /**
          * EffectFocusSuggestion
@@ -1030,7 +1023,8 @@ export interface components {
              * @default 0.7
              */
             intensity: number;
-            focus?: components["schemas"]["EffectFocusSettings"] | null;
+            /** Foci */
+            foci?: components["schemas"]["EffectFocusSettings"][];
         };
         /**
          * GenerationLora

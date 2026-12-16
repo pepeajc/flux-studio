@@ -1,6 +1,7 @@
 """Effects: gradient-map palettes and on-demand rendering of an uploaded photo."""
 
 import io
+import json
 from pathlib import Path
 
 import pytest
@@ -153,7 +154,7 @@ def _brightness(png: bytes, point: tuple[int, int]) -> int:
 def test_spotlight_lights_its_centre_and_fades_with_distance() -> None:
     stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")  # keeps the grey flat
     plain = apply_gradient_map(_grey(), stops, 0.0)
-    lit = apply_gradient_map(_grey(), stops, 0.0, Focus(x=0.25, y=0.5, size=0.1, strength=1.0))
+    lit = apply_gradient_map(_grey(), stops, 0.0, [Focus(x=0.25, y=0.5, size=0.1, strength=1.0)])
 
     assert _brightness(plain, (50, 50)) == 60
     assert _brightness(lit, (50, 50)) == 120  # Overlay with white doubles a dark pixel.
@@ -166,13 +167,13 @@ def test_spotlight_strength_zero_changes_nothing() -> None:
     stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
     plain = apply_gradient_map(_grey(), stops, 0.0)
 
-    assert apply_gradient_map(_grey(), stops, 0.0, Focus(0.5, 0.5, 0.3, 0.0)) == plain
+    assert apply_gradient_map(_grey(), stops, 0.0, [Focus(0.5, 0.5, 0.3, 0.0)]) == plain
 
 
 def test_spotlight_can_sit_on_the_border_without_failing() -> None:
     for x, y in ((0.0, 0.0), (1.0, 1.0), (0.0, 1.0)):
         png = apply_gradient_map(
-            _grey(), custom_stops("#000000", "#808080", "#ffffff"), 0.5, Focus(x, y)
+            _grey(), custom_stops("#000000", "#808080", "#ffffff"), 0.5, [Focus(x, y)]
         )
         assert Image.open(io.BytesIO(png)).size == (200, 100)
 
@@ -188,7 +189,7 @@ def test_render_with_a_spotlight_is_brighter_there(client: TestClient) -> None:
         return response.content
 
     plain = render({"intensity": "0"})
-    lit = render({"intensity": "0", "focus_x": "0.5", "focus_y": "0.5", "focus_size": "0.1"})
+    lit = render({"intensity": "0", "foci": json.dumps([{"x": 0.5, "y": 0.5, "size": 0.1}])})
 
     assert _brightness(lit, (160, 100)) > _brightness(plain, (160, 100))
     assert _brightness(lit, (5, 5)) == _brightness(plain, (5, 5))
@@ -196,7 +197,15 @@ def test_render_with_a_spotlight_is_brighter_there(client: TestClient) -> None:
 
 @pytest.mark.parametrize(
     "extra",
-    [{"focus_x": "0.5"}, {"focus_y": "0.5"}, {"focus_x": "2", "focus_y": "0.5"}],
+    [
+        {"foci": json.dumps([{"x": 0.5}])},
+        {"foci": json.dumps([{"y": 0.5}])},
+        {"foci": json.dumps([{"size": 0.2}])},  # no position: only the editor finds the face
+        {"foci": json.dumps([{"x": 2, "y": 0.5}])},
+        {"foci": json.dumps([{"x": 0.5, "y": 0.5, "ratio": 9}])},
+        {"foci": json.dumps([{"x": 0.5, "y": 0.5}] * 6)},
+        {"foci": "no es json"},
+    ],
 )
 def test_render_rejects_an_incomplete_or_out_of_range_spotlight(
     client: TestClient, extra: dict[str, str]
@@ -208,6 +217,59 @@ def test_render_rejects_an_incomplete_or_out_of_range_spotlight(
     )
 
     assert response.status_code == 422
+
+
+def _level(png: bytes, point: tuple[int, int]) -> int:
+    """Grey level of a pixel (the test photos are flat grey)."""
+    return _brightness(png, point)
+
+
+def test_an_elliptical_spotlight_reaches_further_along_its_long_side() -> None:
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
+    wide = apply_gradient_map(
+        _grey((400, 400)), stops, 0.0, [Focus(0.5, 0.5, 0.15, 1.0, ratio=3.0)]
+    )
+    round_ = apply_gradient_map(_grey((400, 400)), stops, 0.0, [Focus(0.5, 0.5, 0.15, 1.0)])
+
+    # Far along the horizontal axis only the stretched glow still lights the pixel.
+    assert _level(wide, (330, 200)) > _level(round_, (330, 200)) == 60
+    # A little above the centre the circle lights it and the flattened ellipse does not.
+    assert _level(wide, (200, 130)) == 60 < _level(round_, (200, 130))
+    assert _level(wide, (200, 200)) == _level(round_, (200, 200)) == 120
+
+
+def test_several_spotlights_light_each_centre_without_adding_up() -> None:
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
+    spots = [Focus(0.2, 0.5, 0.08, 1.0), Focus(0.8, 0.5, 0.08, 1.0)]
+    both = apply_gradient_map(_grey((400, 200)), stops, 0.0, spots)
+    one = apply_gradient_map(_grey((400, 200)), stops, 0.0, spots[:1])
+
+    assert _level(both, (80, 100)) == 120
+    assert _level(both, (320, 100)) == 120
+    assert _level(one, (320, 100)) == 60
+    assert _level(both, (200, 100)) == 60  # between them: untouched.
+
+
+def test_render_with_two_spotlights(client: TestClient) -> None:
+    foci = [
+        {"x": 0.2, "y": 0.5, "size": 0.08, "strength": 1},
+        {"x": 0.8, "y": 0.5, "size": 0.08, "strength": 1, "ratio": 2},
+    ]
+    response = client.post(
+        f"{URL}/render",
+        files={"image": ("foto.png", _grey((400, 200)), "image/png")},
+        data={
+            "shadows": "#3c3c3c",
+            "midtones": "#3c3c3c",
+            "highlights": "#3c3c3c",
+            "intensity": "0",
+            "foci": json.dumps(foci),
+        },
+    )
+
+    assert response.status_code == 200
+    assert _brightness(response.content, (80, 100)) == 120
+    assert _brightness(response.content, (320, 100)) == 120
 
 
 def test_palettes_publish_the_spotlight_defaults(client: TestClient) -> None:

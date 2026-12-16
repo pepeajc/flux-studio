@@ -183,7 +183,11 @@ export const useEditorStore = defineStore('editor', () => {
       intensity: effectIntensity.value,
       // No x/y: the backend finds the main face in the result itself.
       ...(effectFocus.value
-        ? { focus: { size: effects.focusSize, strength: effects.focusStrength } }
+        ? {
+            foci: [
+              { size: effects.defaultFocusSize, strength: effects.defaultFocusStrength, ratio: 1 },
+            ],
+          }
         : {}),
     }
   })
@@ -285,7 +289,7 @@ export const useEditorStore = defineStore('editor', () => {
         effectEnabled.value = true
         effectPalette.value = palette
         effectIntensity.value = used.intensity ?? effectIntensity.value
-        effectFocus.value = !!used.focus
+        effectFocus.value = (used.foci?.length ?? 0) > 0
       }
     }
 

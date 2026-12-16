@@ -6,45 +6,48 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import ImagePickerButton from '@/modules/editor/ImagePickerButton.vue'
 import { CUSTOM_PALETTE, useEffectsStore } from '@/stores/effects'
-import type { EffectPalette } from '@/types/api'
+import { FOCUS_RATIO, MAX_FOCI, type EffectPalette } from '@/types/api'
 
 const store = useEffectsStore()
 const showOriginal = ref(false)
 const preview = useTemplateRef<HTMLElement>('preview')
 const shown = useTemplateRef<HTMLImageElement>('shown')
 
-// The marker sits over the photo itself, not over the whole preview panel: the photo is
-// letterboxed, so its on-screen box is measured and the 0..1 focus point is mapped onto it.
-const marker = ref<{ left: string; top: string } | null>(null)
-/** Dim rings on the other detected faces, so it is clear where a click will snap to. */
-const faceMarkers = ref<{ left: string; top: string }[]>([])
+// Markers sit over the photo itself, not over the whole preview panel: the photo is
+// letterboxed, so its on-screen box is measured and the 0..1 points are mapped onto it.
+interface Marker {
+  left: string
+  top: string
+  selected?: boolean
+}
+const spotMarkers = ref<Marker[]>([])
+/** Dim rings on detected faces no spotlight sits on, so it is clear where a click snaps to. */
+const faceMarkers = ref<Marker[]>([])
 let resizeObserver: ResizeObserver | null = null
 
 function updateMarker() {
   const img = shown.value
   const panel = preview.value
-  if (!store.focusEnabled || !img || !panel) {
-    marker.value = null
+  const photo = img?.getBoundingClientRect()
+  const box = panel?.getBoundingClientRect()
+  if (!store.focusEnabled || !photo || !box || photo.width === 0 || photo.height === 0) {
+    spotMarkers.value = []
     faceMarkers.value = []
     return
   }
-  const photo = img.getBoundingClientRect()
-  const box = panel.getBoundingClientRect()
-  if (photo.width === 0 || photo.height === 0) {
-    marker.value = null
-    faceMarkers.value = []
-    return
-  }
+  const at = (x: number, y: number): Marker => ({
+    left: `${photo.left - box.left + x * photo.width}px`,
+    top: `${photo.top - box.top + y * photo.height}px`,
+  })
+  spotMarkers.value = store.foci.map((spot, index) => ({
+    ...at(spot.x, spot.y),
+    selected: index === store.selectedFocus,
+  }))
+  const occupied = (face: { x: number; y: number }) =>
+    store.foci.some((spot) => Math.abs(spot.x - face.x) < 1e-6 && Math.abs(spot.y - face.y) < 1e-6)
   faceMarkers.value = store.faces
-    .filter((_, index) => index !== store.activeFace)
-    .map((face) => ({
-      left: `${photo.left - box.left + face.x * photo.width}px`,
-      top: `${photo.top - box.top + face.y * photo.height}px`,
-    }))
-  marker.value = {
-    left: `${photo.left - box.left + store.focusX * photo.width}px`,
-    top: `${photo.top - box.top + store.focusY * photo.height}px`,
-  }
+    .filter((face) => !occupied(face))
+    .map((face) => at(face.x, face.y))
 }
 
 function placeFocus(event: MouseEvent) {
@@ -81,7 +84,14 @@ const view = computed({
 const shownUrl = computed(() => (showOriginal.value ? store.image?.url : store.previewUrl) ?? null)
 
 watch(
-  () => [store.focusEnabled, store.focusX, store.focusY, store.faces, shownUrl.value] as const,
+  () =>
+    [
+      store.focusEnabled,
+      JSON.stringify(store.foci),
+      store.selectedFocus,
+      store.faces,
+      shownUrl.value,
+    ] as const,
   () => void nextTick(updateMarker),
 )
 
@@ -111,6 +121,22 @@ async function savePalette() {
 function savedGradient(colors: { shadows: string; midtones: string; highlights: string }): string {
   return `linear-gradient(to right, ${colors.shadows}, ${colors.midtones} 60%, ${colors.highlights})`
 }
+
+/**
+ * The shape slider is logarithmic so the circle sits in the middle: left stretches the glow
+ * upwards, right stretches it sideways (the store keeps the plain width/height ratio).
+ */
+const shape = computed({
+  get: () => Math.log2(store.focusRatio),
+  set: (value: number) => {
+    store.focusRatio = Math.min(FOCUS_RATIO.max, Math.max(FOCUS_RATIO.min, 2 ** value))
+  },
+})
+const shapeLabel = computed(() => {
+  const ratio = store.focusRatio
+  if (Math.abs(shape.value) < 0.05) return 'redondo'
+  return ratio > 1 ? 'alargado a los lados' : 'alargado hacia arriba'
+})
 
 const intensityLabel = computed(() => `${Math.round(store.intensity * 100)} %`)
 
@@ -155,18 +181,22 @@ function download() {
             />
             <span
               v-for="(other, index) in shownUrl ? faceMarkers : []"
-              :key="index"
+              :key="`face-${index}`"
               class="focus-marker other"
               :style="other"
               aria-hidden="true"
             />
             <span
-              v-if="marker && shownUrl"
+              v-for="(spot, index) in shownUrl ? spotMarkers : []"
+              :key="`spot-${index}`"
               class="focus-marker"
-              :style="marker"
+              :class="{ selected: spot.selected && spotMarkers.length > 1 }"
+              :style="{ left: spot.left, top: spot.top }"
               aria-hidden="true"
-            />
-            <p v-else-if="!store.rendering" class="muted">
+            >
+              <template v-if="spotMarkers.length > 1">{{ index + 1 }}</template>
+            </span>
+            <p v-if="!shownUrl && !store.rendering" class="muted">
               Elige una foto para ver el efecto con la paleta seleccionada.
             </p>
           </div>
@@ -312,6 +342,33 @@ function download() {
               <span class="label">Foco de luz</span>
             </label>
             <template v-if="store.focusEnabled">
+              <div class="spots" role="group" aria-label="Focos">
+                <button
+                  v-for="(_, index) in store.foci"
+                  :key="index"
+                  type="button"
+                  class="spot"
+                  :class="{ selected: store.selectedFocus === index }"
+                  :aria-pressed="store.selectedFocus === index"
+                  @click="store.selectFocus(index)"
+                >
+                  Foco {{ index + 1 }}
+                </button>
+                <UiButton
+                  variant="ghost"
+                  :disabled="store.foci.length >= MAX_FOCI"
+                  @click="store.addFocus"
+                >
+                  + Añadir
+                </UiButton>
+                <UiButton
+                  v-if="store.foci.length > 1"
+                  variant="ghost"
+                  @click="store.removeFocus(store.selectedFocus)"
+                >
+                  Quitar este
+                </UiButton>
+              </div>
               <p class="muted hint">{{ focusHint }}</p>
               <label for="efecto-focus-size" class="label">
                 Tamaño <span class="muted tabular">{{ Math.round(store.focusSize * 100) }} %</span>
@@ -335,6 +392,17 @@ function download() {
                 min="0"
                 max="1"
                 step="0.01"
+              />
+              <label for="efecto-focus-shape" class="label">
+                Forma <span class="muted">{{ shapeLabel }}</span>
+              </label>
+              <input
+                id="efecto-focus-shape"
+                v-model.number="shape"
+                type="range"
+                min="-2"
+                max="2"
+                step="0.1"
               />
               <div class="focus-actions">
                 <UiButton v-if="store.faces.length > 1" variant="ghost" @click="store.nextFace">
@@ -432,6 +500,41 @@ function download() {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
   pointer-events: none;
+}
+
+.focus-marker {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: var(--text-xs);
+  text-shadow: 0 0 2px rgb(0 0 0 / 80%);
+}
+
+.focus-marker.selected {
+  border-width: 3px;
+}
+
+.spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.spot {
+  height: 2rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.spot.selected {
+  border-color: var(--color-accent);
 }
 
 .focus-marker.other {

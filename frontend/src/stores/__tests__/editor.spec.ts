@@ -575,7 +575,7 @@ describe('editor store with a colour effect', () => {
     expect(engine.lastRequest?.effect).toEqual({
       palette: 'indigo',
       intensity: 0.5,
-      focus: { size: 0.236, strength: 0.67 },
+      foci: [{ size: 0.236, strength: 0.67, ratio: 1 }],
     })
   })
 
@@ -602,14 +602,18 @@ describe('editor store with a colour effect', () => {
     }
     const generation = generationFixture({
       output,
-      effect: { palette: 'indigo', intensity: 0.4, focus: { size: 0.2, strength: 0.5 } },
+      effect: {
+        palette: 'indigo',
+        intensity: 0.4,
+        foci: [{ size: 0.2, strength: 0.5, ratio: 1 }],
+      },
     })
 
     await editor.loadFromGeneration(generation, 'repeat')
     expect(editor.effect).toEqual({
       palette: 'indigo',
       intensity: 0.4,
-      focus: { size: 0.236, strength: 0.67 },
+      foci: [{ size: 0.236, strength: 0.67, ratio: 1 }],
     })
 
     await editor.loadFromGeneration(generation, 'continue')

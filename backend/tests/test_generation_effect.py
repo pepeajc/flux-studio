@@ -92,13 +92,15 @@ def test_custom_colours_and_an_automatic_spotlight(client: TestClient) -> None:
     effect = {
         "colors": {"shadows": "#000000", "midtones": "#ff0000", "highlights": "#ffffff"},
         "intensity": 0.5,
-        "focus": {"size": 0.3, "strength": 0.8},
+        "foci": [{"size": 0.3, "strength": 0.8, "ratio": 2.0}, {"x": 0.2, "y": 0.3}],
     }
     body = finished(client, post(client, effect=effect))
 
     assert body["effect"]["colors"]["midtones"] == "#ff0000"
-    assert body["effect"]["focus"]["x"] is None
-    assert body["effect"]["focus"]["size"] == 0.3
+    first, second = body["effect"]["foci"]
+    assert first["x"] is None
+    assert (first["size"], first["ratio"]) == (0.3, 2.0)
+    assert (second["x"], second["y"], second["ratio"]) == (0.2, 0.3, 1.0)
 
 
 def test_the_effect_survives_a_restart(tmp_path: Path) -> None:
@@ -122,7 +124,9 @@ def test_the_effect_survives_a_restart(tmp_path: Path) -> None:
         },
         {"colors": {"shadows": "rojo", "midtones": "#808080", "highlights": "#ffffff"}},
         {"palette": "ambar", "intensity": 1.5},
-        {"palette": "ambar", "focus": {"x": 0.5}},
+        {"palette": "ambar", "foci": [{"x": 0.5}]},
+        {"palette": "ambar", "foci": [{"ratio": 0.1}]},
+        {"palette": "ambar", "foci": [{}] * 6},
     ],
 )
 def test_an_invalid_effect_is_refused_before_queueing(client: TestClient, effect: Any) -> None:
@@ -137,3 +141,15 @@ def test_an_unknown_palette_is_refused(client: TestClient) -> None:
 
     assert response.status_code == 404
     assert client.get("/api/v1/history").json()["total"] == 0
+
+
+def test_an_effect_stored_with_the_old_single_focus_is_still_read(tmp_path: Path) -> None:
+    from app.db.repositories import _effect_from_json
+
+    effect = _effect_from_json(
+        '{"intensity": 0.5, "palette": "ambar", "colors": null,'
+        ' "focus": {"size": 0.2, "strength": 0.6, "x": null, "y": null}}'
+    )
+
+    assert effect is not None
+    assert [(f.size, f.strength, f.ratio) for f in effect.foci] == [(0.2, 0.6, 1.0)]

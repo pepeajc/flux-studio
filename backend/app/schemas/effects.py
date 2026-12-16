@@ -14,6 +14,9 @@ from app.services.effects.gradient_map import (
 )
 
 HEX_COLOR = r"^#[0-9A-Fa-f]{6}$"
+MIN_FOCUS_RATIO = 0.25
+MAX_FOCUS_RATIO = 4.0
+MAX_FOCI = 5
 
 
 class EffectStop(BaseModel):
@@ -77,6 +80,8 @@ class EffectFocusSettings(BaseModel):
     y: float | None = Field(default=None, ge=0, le=1)
     size: float = Field(default=DEFAULT_FOCUS_SIZE, gt=0, le=1)
     strength: float = Field(default=DEFAULT_FOCUS_STRENGTH, ge=0, le=1)
+    # Glow width over height: 1 is a circle, above 1 an ellipse stretched sideways.
+    ratio: float = Field(default=1.0, ge=MIN_FOCUS_RATIO, le=MAX_FOCUS_RATIO)
 
     @model_validator(mode="after")
     def _both_coordinates(self) -> "EffectFocusSettings":
@@ -91,7 +96,8 @@ class GenerationEffectSchema(BaseModel):
     palette: str | None = Field(default=None, min_length=1, max_length=64)
     colors: EffectColors | None = None
     intensity: float = Field(default=DEFAULT_INTENSITY, ge=0, le=1)
-    focus: EffectFocusSettings | None = None
+    # Up to five spotlights; one without `x`/`y` goes on the result's main face.
+    foci: list[EffectFocusSettings] = Field(default_factory=list, max_length=MAX_FOCI)
 
     @model_validator(mode="after")
     def _palette_or_colors(self) -> "GenerationEffectSchema":
@@ -101,31 +107,29 @@ class GenerationEffectSchema(BaseModel):
 
     def to_domain(self) -> GenerationEffect:
         colors = self.colors
-        focus = self.focus
         return GenerationEffect(
             intensity=self.intensity,
             palette=self.palette,
             colors=(colors.shadows, colors.midtones, colors.highlights) if colors else None,
-            focus=EffectFocus(x=focus.x, y=focus.y, size=focus.size, strength=focus.strength)
-            if focus
-            else None,
+            foci=tuple(
+                EffectFocus(x=f.x, y=f.y, size=f.size, strength=f.strength, ratio=f.ratio)
+                for f in self.foci
+            ),
         )
 
     @classmethod
     def from_domain(cls, effect: GenerationEffect) -> "GenerationEffectSchema":
         colors = effect.colors
-        focus = effect.focus
         return cls(
             palette=effect.palette,
             colors=EffectColors(shadows=colors[0], midtones=colors[1], highlights=colors[2])
             if colors
             else None,
             intensity=effect.intensity,
-            focus=EffectFocusSettings(
-                x=focus.x, y=focus.y, size=focus.size, strength=focus.strength
-            )
-            if focus
-            else None,
+            foci=[
+                EffectFocusSettings(x=f.x, y=f.y, size=f.size, strength=f.strength, ratio=f.ratio)
+                for f in effect.foci
+            ],
         )
 
 

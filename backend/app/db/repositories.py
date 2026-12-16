@@ -178,13 +178,15 @@ def _effect_from_json(raw: str | None) -> GenerationEffect | None:
     if not raw:
         return None
     data = json.loads(raw)
-    focus = data.get("focus")
+    # Rows written before several spotlights existed hold a single `focus`.
+    legacy = data.get("focus")
+    foci = data.get("foci") or ([legacy] if legacy else [])
     colors = data.get("colors")
     return GenerationEffect(
         intensity=data["intensity"],
         palette=data.get("palette"),
         colors=(colors[0], colors[1], colors[2]) if colors else None,
-        focus=EffectFocus(**focus) if focus else None,
+        foci=tuple(EffectFocus(**focus) for focus in foci),
     )
 
 

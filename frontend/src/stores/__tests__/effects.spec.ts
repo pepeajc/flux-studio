@@ -174,7 +174,8 @@ describe('effects store', () => {
       expect(store.focusEnabled).toBe(false)
       expect(store.focusSize).toBe(0.236)
       expect(store.focusStrength).toBe(0.67)
-      expect(render.mock.calls[0]![0].focus).toBeUndefined()
+      expect(store.focusRatio).toBe(1)
+      expect(render.mock.calls[0]![0].foci).toBeUndefined()
     })
 
     it('moves to the detected face when a photo is chosen', async () => {
@@ -198,17 +199,14 @@ describe('effects store', () => {
       store.focusEnabled = true
       await vi.advanceTimersByTimeAsync(200)
       expect(render).toHaveBeenCalledTimes(1)
-      expect(render.mock.calls[0]![0].focus).toEqual({
-        x: 0.4,
-        y: 0.2,
-        size: 0.236,
-        strength: 0.67,
-      })
+      expect(render.mock.calls[0]![0].foci).toEqual([
+        { x: 0.4, y: 0.2, size: 0.236, strength: 0.67, ratio: 1 },
+      ])
 
       store.moveFocus(0.7, 0.6)
       await vi.advanceTimersByTimeAsync(200)
       expect(render).toHaveBeenCalledTimes(2)
-      expect(render.mock.calls[1]![0].focus).toMatchObject({ x: 0.7, y: 0.6 })
+      expect(render.mock.calls[1]![0].foci?.[0]).toMatchObject({ x: 0.7, y: 0.6 })
     })
 
     it('does not re-render when the spotlight changes while it is off', async () => {
@@ -246,6 +244,71 @@ describe('effects store', () => {
       expect(store.suggestion).toBeNull()
       expect(store.loadError).toBeNull()
       expect(store.previewUrl).toMatch(/^blob:/)
+    })
+
+    it('adds up to five spotlights, each with its own place, size and shape', async () => {
+      const { store, render } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+      store.focusEnabled = true
+
+      store.addFocus()
+      store.moveFocus(0.8, 0.7)
+      store.focusSize = 0.1
+      store.focusRatio = 2
+      for (let i = 0; i < 6; i++) store.addFocus()
+      expect(store.foci).toHaveLength(5)
+
+      store.selectFocus(1)
+      expect([store.focusX, store.focusY, store.focusSize, store.focusRatio]).toEqual([
+        0.8, 0.7, 0.1, 2,
+      ])
+      store.selectFocus(0)
+      expect([store.focusX, store.focusY, store.focusRatio]).toEqual([0.4, 0.2, 1])
+
+      render.mockClear()
+      store.removeFocus(2)
+      store.removeFocus(2)
+      store.removeFocus(2)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(render.mock.calls[render.mock.calls.length - 1]![0].foci).toEqual([
+        { x: 0.4, y: 0.2, size: 0.236, strength: 0.67, ratio: 1 },
+        { x: 0.8, y: 0.7, size: 0.1, strength: 0.67, ratio: 2 },
+      ])
+    })
+
+    it('keeps at least one spotlight and selects a valid one after removing', async () => {
+      const { store } = await loadedStore()
+      store.removeFocus(0)
+      expect(store.foci).toHaveLength(1)
+
+      store.addFocus()
+      store.addFocus()
+      store.selectFocus(2)
+      store.removeFocus(2)
+      expect(store.selectedFocus).toBe(1)
+
+      store.selectFocus(9)
+      expect(store.selectedFocus).toBe(1)
+    })
+
+    it('the face buttons and the snap act on the selected spotlight only', async () => {
+      const { store, suggest } = await loadedStore()
+      suggest.mockResolvedValue({
+        ...faceSuggestion,
+        candidates: [
+          { x: 0.4, y: 0.2, size: 0.12 },
+          { x: 0.7, y: 0.5, size: 0.1 },
+        ],
+      })
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+      store.addFocus()
+
+      store.nextFace() // the new one was by hand: it goes to the first face
+      expect([store.focusX, store.focusY, store.activeFace]).toEqual([0.4, 0.2, 0])
+      store.selectFocus(0)
+      expect([store.focusX, store.focusY, store.activeFace]).toEqual([0.4, 0.2, 0])
     })
 
     it('lists the detected faces, switches to the next one and goes back to the first', async () => {

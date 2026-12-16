@@ -104,6 +104,8 @@ class EffectFocus:
     strength: float
     x: float | None = None
     y: float | None = None
+    # Glow width over height: 1 is a circle.
+    ratio: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +118,7 @@ class GenerationEffect:
     intensity: float
     palette: str | None = None
     colors: tuple[str, str, str] | None = None
-    focus: EffectFocus | None = None
+    foci: tuple[EffectFocus, ...] = ()
 
 
 @dataclass(slots=True)

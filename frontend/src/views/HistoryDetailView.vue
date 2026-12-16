@@ -103,7 +103,14 @@ function hint(kind: string): string {
                 <dd>
                   {{ data.effect.palette ?? 'Colores propios' }} ·
                   <span class="tabular">{{ Math.round(data.effect.intensity * 100) }} %</span>
-                  <template v-if="data.effect.focus"> · foco de luz</template>
+                  <template v-if="data.effect.foci?.length">
+                    ·
+                    {{
+                      data.effect.foci.length === 1
+                        ? 'foco de luz'
+                        : `${data.effect.foci.length} focos de luz`
+                    }}
+                  </template>
                 </dd>
               </template>
               <dt class="muted">Semilla</dt>

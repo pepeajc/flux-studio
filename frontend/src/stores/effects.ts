@@ -4,7 +4,12 @@ import { defineStore } from 'pinia'
 import { useRemote } from '@/composables/useRemote'
 import { loadImage, releaseImage, type LoadedImage } from '@/modules/editor/imageInput'
 import { api, toApiError } from '@/services/api'
-import type { EffectFocusSuggestion, EffectPalette, SavedPalette } from '@/types/api'
+import {
+  MAX_FOCI,
+  type EffectFocusSuggestion,
+  type EffectPalette,
+  type SavedPalette,
+} from '@/types/api'
 
 /** The "pick the colours by hand" entry sits next to the ready-made palette ids. */
 export const CUSTOM_PALETTE = 'custom'
@@ -36,15 +41,52 @@ export const useEffectsStore = defineStore('effects', () => {
   const intensity = ref(0.7)
   const customColors = ref({ shadows: '#000000', midtones: '#808080', highlights: '#ffffff' })
 
-  // Spotlight: off by default; its size and strength start from the backend's defaults.
+  // Spotlights: off by default, up to MAX_FOCI of them. One is selected at a time and the
+  // controls (focusX, focusSize, …) act on it. Size and strength start from the backend defaults.
+  interface Spotlight {
+    x: number
+    y: number
+    size: number
+    strength: number
+    ratio: number
+    /** Detected face it sits on (index into the candidates), null if placed by hand. */
+    face: number | null
+  }
+  const defaultFocusSize = ref(0.236)
+  const defaultFocusStrength = ref(0.67)
+  function newSpotlight(x = 0.5, y = 0.4): Spotlight {
+    return {
+      x,
+      y,
+      size: defaultFocusSize.value,
+      strength: defaultFocusStrength.value,
+      ratio: 1,
+      face: null,
+    }
+  }
   const focusEnabled = ref(false)
-  const focusX = ref(0.5)
-  const focusY = ref(0.4)
-  const focusSize = ref(0.236)
-  const focusStrength = ref(0.67)
+  const foci = ref<Spotlight[]>([newSpotlight()])
+  const selectedFocus = ref(0)
+  const current = computed(() => foci.value[selectedFocus.value]!)
+  const focusX = computed({ get: () => current.value.x, set: (v) => (current.value.x = v) })
+  const focusY = computed({ get: () => current.value.y, set: (v) => (current.value.y = v) })
+  const focusSize = computed({
+    get: () => current.value.size,
+    set: (v) => (current.value.size = v),
+  })
+  const focusStrength = computed({
+    get: () => current.value.strength,
+    set: (v) => (current.value.strength = v),
+  })
+  const focusRatio = computed({
+    get: () => current.value.ratio,
+    set: (v) => (current.value.ratio = v),
+  })
+  const activeFace = computed({
+    get: () => current.value.face,
+    set: (v) => (current.value.face = v),
+  })
   const suggestion = ref<EffectFocusSuggestion | null>(null)
-  /** Which detected face the spotlight is on (index into the candidates), null if elsewhere. */
-  const activeFace = ref<number | null>(null)
 
   // Saved palettes: picking one loads its colours into the custom picker, so it stays editable.
   const activeSavedId = ref<string | null>(null)
@@ -69,12 +111,8 @@ export const useEffectsStore = defineStore('effects', () => {
   const selectedPalette = computed(
     () => palettes.value.find((palette) => palette.id === paletteId.value) ?? null,
   )
-  /** Changes whenever something that affects the spotlight does, so it can drive one watcher. */
-  const focusKey = computed(() =>
-    focusEnabled.value
-      ? `${focusX.value}|${focusY.value}|${focusSize.value}|${focusStrength.value}`
-      : 'off',
-  )
+  /** Changes whenever something that affects the spotlights does, so one watcher can follow it. */
+  const focusKey = computed(() => (focusEnabled.value ? JSON.stringify(foci.value) : 'off'))
   const canRender = computed(
     () => image.value !== null && (isCustom.value || selectedPalette.value !== null),
   )
@@ -91,8 +129,10 @@ export const useEffectsStore = defineStore('effects', () => {
     if (state.status !== 'success') return
     if (paletteId.value === '' && state.data.palettes.length > 0) {
       select(state.data.palettes[0]!.id)
-      focusSize.value = state.data.default_focus_size
-      focusStrength.value = state.data.default_focus_strength
+      defaultFocusSize.value = state.data.default_focus_size
+      defaultFocusStrength.value = state.data.default_focus_strength
+      foci.value = [newSpotlight()]
+      selectedFocus.value = 0
     }
   }
 
@@ -175,7 +215,7 @@ export const useEffectsStore = defineStore('effects', () => {
     releaseImage(image.value)
     image.value = result.image
     suggestion.value = null
-    activeFace.value = null
+    foci.value = foci.value.map((spot) => ({ ...spot, face: null }))
     void detectFocus(result.image.file)
     await render()
   }
@@ -186,9 +226,11 @@ export const useEffectsStore = defineStore('effects', () => {
       const found = await api.suggestEffectFocus(file)
       if (image.value?.file !== file) return // another photo was chosen meanwhile
       suggestion.value = found
-      focusX.value = found.x
-      focusY.value = found.y
-      activeFace.value = found.candidates && found.candidates.length > 0 ? 0 : null
+      // The detected face is the first spotlight's default place.
+      const first = foci.value[0]!
+      first.x = found.x
+      first.y = found.y
+      first.face = found.candidates && found.candidates.length > 0 ? 0 : null
     } catch {
       // Not essential: the spotlight can still be placed by hand.
     }
@@ -244,6 +286,23 @@ export const useEffectsStore = defineStore('effects', () => {
     }
   }
 
+  /** Adds a spotlight (up to MAX_FOCI) and selects it; place it with a click on the photo. */
+  function addFocus() {
+    if (foci.value.length >= MAX_FOCI) return
+    foci.value.push(newSpotlight())
+    selectedFocus.value = foci.value.length - 1
+  }
+
+  function removeFocus(index: number) {
+    if (foci.value.length < 2 || index < 0 || index >= foci.value.length) return
+    foci.value.splice(index, 1)
+    selectedFocus.value = Math.min(selectedFocus.value, foci.value.length - 1)
+  }
+
+  function selectFocus(index: number) {
+    if (index >= 0 && index < foci.value.length) selectedFocus.value = index
+  }
+
   async function render() {
     if (timer !== null) {
       clearTimeout(timer)
@@ -265,12 +324,13 @@ export const useEffectsStore = defineStore('effects', () => {
         ...(isCustom.value ? { colors: { ...customColors.value } } : { palette: paletteId.value }),
         ...(focusEnabled.value
           ? {
-              focus: {
-                x: focusX.value,
-                y: focusY.value,
-                size: focusSize.value,
-                strength: focusStrength.value,
-              },
+              foci: foci.value.map(({ x, y, size, strength, ratio }) => ({
+                x,
+                y,
+                size,
+                strength,
+                ratio,
+              })),
             }
           : {}),
       })
@@ -334,10 +394,15 @@ export const useEffectsStore = defineStore('effects', () => {
     intensity,
     customColors,
     focusEnabled,
+    foci,
+    selectedFocus,
+    defaultFocusSize,
+    defaultFocusStrength,
     focusX,
     focusY,
     focusSize,
     focusStrength,
+    focusRatio,
     suggestion,
     faces,
     activeFace,
@@ -352,6 +417,9 @@ export const useEffectsStore = defineStore('effects', () => {
     resetFocus,
     moveFocus,
     nextFace,
+    addFocus,
+    removeFocus,
+    selectFocus,
     render,
     release,
   }

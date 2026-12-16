@@ -279,11 +279,8 @@ export const api = {
     } else if (payload.palette) {
       form.append('palette', payload.palette)
     }
-    if (payload.focus) {
-      form.append('focus_x', String(payload.focus.x))
-      form.append('focus_y', String(payload.focus.y))
-      form.append('focus_size', String(payload.focus.size))
-      form.append('focus_strength', String(payload.focus.strength))
+    if (payload.foci && payload.foci.length > 0) {
+      form.append('foci', JSON.stringify(payload.foci))
     }
     return requestBlob('/effects/render', { method: 'POST', body: form }, RENDER_TIMEOUT_MS)
   },

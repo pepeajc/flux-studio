@@ -27,11 +27,14 @@ def apply_effect(png: bytes, effect: GenerationEffect) -> bytes:
             )
         stops = palette.stops
 
-    focus: Focus | None = None
-    if effect.focus is not None:
-        x, y = effect.focus.x, effect.focus.y
+    foci: list[Focus] = []
+    main_face: tuple[float, float] | None = None
+    for spot in effect.foci:
+        x, y = spot.x, spot.y
         if x is None or y is None:
-            point = detect_focus(png)
-            x, y = point.x, point.y
-        focus = Focus(x=x, y=y, size=effect.focus.size, strength=effect.focus.strength)
-    return apply_gradient_map(png, stops, effect.intensity, focus)
+            if main_face is None:  # detected once, however many spotlights ask for it
+                point = detect_focus(png)
+                main_face = (point.x, point.y)
+            x, y = main_face
+        foci.append(Focus(x=x, y=y, size=spot.size, strength=spot.strength, ratio=spot.ratio))
+    return apply_gradient_map(png, stops, effect.intensity, foci)
