@@ -18,7 +18,7 @@ from pathlib import Path
 
 from app.core.errors import AppError, ConflictError
 from app.services.pronosticos.catalog import Team
-from app.services.pronosticos.renderer import matchup_filename, render_matchup
+from app.services.pronosticos.renderer import TextOverlay, matchup_filename, render_matchup
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +40,10 @@ class PronosticoBatch:
     zip_path: Path | None = None
 
 
-def pairs_of(teams: Sequence[Team]) -> list[tuple[Team, Team]]:
-    """Every pair once (A-B, never also B-A), in the order the teams were given."""
+def pairs_of(teams: Sequence[Team], *, both_orders: bool = False) -> list[tuple[Team, Team]]:
+    """Every pair once (A-B), or in both home/away orders (A-B and B-A) with `both_orders`."""
+    if both_orders:
+        return list(itertools.permutations(teams, 2))
     return list(itertools.combinations(teams, 2))
 
 
@@ -61,9 +63,11 @@ class PronosticoBatchManager:
         logos_dir: Path,
         *,
         gradient: bool = False,
+        both_orders: bool = False,
+        overlay: TextOverlay | None = None,
     ) -> PronosticoBatch:
         """Starts a batch. Fails with 409 while another one is still running."""
-        pairs = pairs_of(teams)
+        pairs = pairs_of(teams, both_orders=both_orders)
         with self._lock:
             if self._current is not None and self._current.status is BatchStatus.RUNNING:
                 raise ConflictError("Ya hay un lote en marcha.")
@@ -74,7 +78,7 @@ class PronosticoBatchManager:
             cancel = self._cancel
         thread = threading.Thread(
             target=self._run,
-            args=(batch, pairs, aspect, split, logos_dir, cancel, gradient),
+            args=(batch, pairs, aspect, split, logos_dir, cancel, gradient, overlay),
             name="pronostico-batch",
             daemon=True,
         )
@@ -133,6 +137,7 @@ class PronosticoBatchManager:
         logos_dir: Path,
         cancel: threading.Event,
         gradient: bool,
+        overlay: TextOverlay | None,
     ) -> None:
         directory = self._temp_dir or Path(tempfile.gettempdir()) / "flux-studio-pronosticos"
         directory.mkdir(parents=True, exist_ok=True)
@@ -146,7 +151,13 @@ class PronosticoBatchManager:
                         status = BatchStatus.CANCELLED
                         break
                     png = render_matchup(
-                        left, right, aspect, logos_dir, split=split, gradient=gradient
+                        left,
+                        right,
+                        aspect,
+                        logos_dir,
+                        split=split,
+                        gradient=gradient,
+                        overlay=overlay,
                     )
                     archive.writestr(matchup_filename(left, right, aspect), png)
                     with self._lock:

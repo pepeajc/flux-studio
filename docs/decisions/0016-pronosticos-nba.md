@@ -90,3 +90,13 @@ la fecha y el escudo variable siguen fuera.
 anteriores no cambian). Cada lado pasa del color del equipo aclarado un 22 % arriba al mismo
 color oscurecido un 40 % abajo, con la misma textura encima; vale para una pareja y para el lote.
 Sin colores de fin propios por ahora: sale del color de cada lado.
+
+**Texto central y ambas órdenes (2026-12-17):** texto libre opcional (hasta 3 líneas y 80
+caracteres, p. ej. «VS» y una fecha) centrado sobre el corte y dibujado **encima de los logos**,
+con contorno de contraste y sombra para leerse sobre cualquier color. Se ajusta con tamaño
+(30–300 %), desplazamiento horizontal y vertical (±50 %) y color; si una línea no cabe, se encoge
+hasta el 90 % del ancho. Tipografía: Impact (o Arial Black/Bold) del sistema macOS y, si no
+existen, la de Pillow; no se incluye ninguna fuente en el repositorio. En el lote, el mismo texto
+va en todas las imágenes. La opción `both_orders` genera también B-A (n·(n-1): 870 con los 30
+equipos, 812 con los 29 que tienen logo) con nombres de archivo distintos. Sin dependencias
+nuevas ni migración. Sigue fuera el escudo variable (B-31).

@@ -10,6 +10,15 @@ function pngBlob(): Blob {
   return new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
 }
 
+/** The text fields the store always sends; `text: null` means no text. */
+const NO_TEXT = {
+  text: null,
+  text_size: 1,
+  text_x: 0,
+  text_y: 0,
+  text_color: '#ffffff',
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
 })
@@ -74,6 +83,7 @@ describe('PronosticosView', () => {
       aspect: '16:9',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
 
     await wrapper.get('input[value="3:5"]').setValue()
@@ -84,6 +94,7 @@ describe('PronosticosView', () => {
       aspect: '3:5',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
     expect(wrapper.text()).toContain('1080 × 1800 px')
   })
@@ -110,6 +121,7 @@ describe('PronosticosView', () => {
       aspect: '16:9',
       split: 'zigzag',
       gradient: false,
+      ...NO_TEXT,
     })
 
     await wrapper.get('input[aria-label="Color izquierdo"]').setValue('#ff0000')
@@ -120,6 +132,7 @@ describe('PronosticosView', () => {
       aspect: '16:9',
       split: 'zigzag',
       gradient: false,
+      ...NO_TEXT,
       left_color: '#ff0000',
     })
   })
@@ -194,6 +207,47 @@ describe('PronosticosView batch mode', () => {
 
     expect(start).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('Generando… 0 de 1')
+    wrapper.unmount()
+  })
+})
+
+describe('PronosticosView centre text and both orders', () => {
+  it('shows the text controls only when there is text and can fill «VS»', async () => {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
+    const wrapper = await mountView()
+
+    expect(wrapper.find('input[type="range"]').exists()).toBe(false)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Usar «VS»')!
+      .trigger('click')
+
+    expect((wrapper.get('#pronostico-text').element as HTMLTextAreaElement).value).toBe('VS')
+    expect(wrapper.findAll('input[type="range"]')).toHaveLength(3)
+    expect(wrapper.find('input[aria-label="Color del texto"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('updates the pair count when both orders are included', async () => {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
+    const wrapper = await mountView()
+
+    await wrapper
+      .findAll('input[type="radio"]')
+      .find((r) => r.attributes('value') === 'batch')!
+      .setValue()
+    const boxes = wrapper.findAll('[aria-label="Equipos del lote"] input[type="checkbox"]')
+    await boxes[0]!.setValue(true)
+    await boxes[1]!.setValue(true)
+    expect(wrapper.text()).toContain('2 → 1 parejas')
+
+    const both = wrapper
+      .findAll('input[type="checkbox"]')
+      .find((box) => box.element.parentElement?.textContent?.includes('ambas órdenes'))!
+    await both.setValue(true)
+    expect(wrapper.text()).toContain('2 → 2 parejas')
     wrapper.unmount()
   })
 })

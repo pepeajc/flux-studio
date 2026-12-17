@@ -10,6 +10,15 @@ function pngBlob(): Blob {
   return new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
 }
 
+/** The text fields the store always sends; `text: null` means no text. */
+const NO_TEXT = {
+  text: null,
+  text_size: 1,
+  text_x: 0,
+  text_y: 0,
+  text_color: '#ffffff',
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
 })
@@ -35,6 +44,7 @@ describe('pronosticos store', () => {
       aspect: '16:9',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
     expect(store.previewUrl).toMatch(/^blob:/)
     expect(store.rendering).toBe(false)
@@ -56,6 +66,7 @@ describe('pronosticos store', () => {
       aspect: '1:1',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
   })
 
@@ -77,6 +88,7 @@ describe('pronosticos store', () => {
       aspect: '16:9',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
   })
 
@@ -158,6 +170,7 @@ describe('pronosticos store', () => {
       aspect: '16:9',
       split: 'zigzag',
       gradient: false,
+      ...NO_TEXT,
     })
   })
 
@@ -176,6 +189,7 @@ describe('pronosticos store', () => {
       aspect: '16:9',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
       left_color: '#ff0000',
     })
 
@@ -187,6 +201,7 @@ describe('pronosticos store', () => {
       aspect: '16:9',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
   })
 
@@ -209,6 +224,7 @@ describe('pronosticos store', () => {
       aspect: '16:9',
       split: 'diagonal',
       gradient: false,
+      ...NO_TEXT,
     })
   })
 })
@@ -260,6 +276,8 @@ describe('pronosticos store batch', () => {
         aspect: '1:1',
         split: 'diagonal',
         gradient: false,
+        both_orders: false,
+        ...NO_TEXT,
       })
       expect(store.batchRunning).toBe(true)
 
@@ -351,5 +369,80 @@ describe('pronosticos store gradient', () => {
 
     expect(render).toHaveBeenCalledTimes(2)
     expect(render.mock.calls[1]![0].gradient).toBe(true)
+  })
+})
+
+describe('usePronosticosStore text and both orders', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('sends the centre text after a short pause, not on every change', async () => {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    const render = vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
+    const store = usePronosticosStore()
+    await store.load()
+    await nextTick()
+    render.mockClear()
+
+    store.text = 'V'
+    store.text = ' VS\n17 dic '
+    store.textSize = 150
+    store.textX = 10
+    store.textY = -20
+    store.textColor = '#000000'
+    await vi.advanceTimersByTimeAsync(100)
+    expect(render).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(300)
+    expect(render).toHaveBeenCalledTimes(1)
+    expect(render).toHaveBeenLastCalledWith({
+      left: 'los-angeles-lakers',
+      right: 'boston-celtics',
+      aspect: '16:9',
+      split: 'diagonal',
+      gradient: false,
+      text: 'VS\n17 dic',
+      text_size: 1.5,
+      text_x: 0.1,
+      text_y: -0.2,
+      text_color: '#000000',
+    })
+
+    store.resetTextPosition()
+    expect([store.textSize, store.textX, store.textY]).toEqual([100, 0, 0])
+  })
+
+  it('counts both orders in the batch and sends the option with the text', async () => {
+    vi.spyOn(api, 'getPronosticoTeams').mockResolvedValue(pronosticoTeamsFixture)
+    vi.spyOn(api, 'renderPronostico').mockResolvedValue(pngBlob())
+    const running = { id: 'b1', status: 'running' as const, total: 2, done: 0, error: null }
+    const start = vi.spyOn(api, 'startPronosticoBatch').mockResolvedValue(running)
+    vi.spyOn(api, 'getPronosticoBatch').mockResolvedValue(running)
+    const store = usePronosticosStore()
+    await store.load()
+    store.toggleBatchTeam('boston-celtics')
+    store.toggleBatchTeam('los-angeles-lakers')
+    expect(store.batchPairs).toBe(1)
+
+    store.bothOrders = true
+    store.text = 'VS'
+    expect(store.batchPairs).toBe(2)
+
+    await store.startBatch()
+    expect(start).toHaveBeenCalledWith({
+      teams: ['boston-celtics', 'los-angeles-lakers'],
+      aspect: '16:9',
+      split: 'diagonal',
+      gradient: false,
+      both_orders: true,
+      ...NO_TEXT,
+      text: 'VS',
+    })
+    store.release()
   })
 })

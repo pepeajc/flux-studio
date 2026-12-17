@@ -4014,6 +4014,50 @@
             "type": "boolean",
             "title": "Gradient",
             "default": false
+          },
+          "both_orders": {
+            "type": "boolean",
+            "title": "Both Orders",
+            "default": false
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "text_size": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.3,
+            "title": "Text Size",
+            "default": 1.0
+          },
+          "text_x": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text X",
+            "default": 0.0
+          },
+          "text_y": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text Y",
+            "default": 0.0
+          },
+          "text_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Text Color",
+            "default": "#FFFFFF"
           }
         },
         "type": "object",
@@ -4131,6 +4175,45 @@
             "type": "boolean",
             "title": "Gradient",
             "default": false
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "text_size": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.3,
+            "title": "Text Size",
+            "default": 1.0
+          },
+          "text_x": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text X",
+            "default": 0.0
+          },
+          "text_y": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text Y",
+            "default": 0.0
+          },
+          "text_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Text Color",
+            "default": "#FFFFFF"
           }
         },
         "type": "object",

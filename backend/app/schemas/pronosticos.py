@@ -53,6 +53,13 @@ class PronosticoRenderRequest(BaseModel):
     right_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     # Each side fades from a lighter top to a darker bottom around its colour.
     gradient: bool = False
+    # Optional free text centred on the image (e.g. «VS» and a date); empty means none.
+    # `text_size` multiplies the base size; offsets are fractions of the width/height.
+    text: str | None = Field(default=None, max_length=80)
+    text_size: float = Field(default=1.0, ge=0.3, le=3.0)
+    text_x: float = Field(default=0.0, ge=-0.5, le=0.5)
+    text_y: float = Field(default=0.0, ge=-0.5, le=0.5)
+    text_color: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class PronosticoBatchRequest(BaseModel):
@@ -62,6 +69,15 @@ class PronosticoBatchRequest(BaseModel):
     aspect: PronosticoAspect = "16:9"
     split: PronosticoSplit = "diagonal"
     gradient: bool = False
+    # Also render each pair the other way round (home/away): n·(n-1) images instead of n·(n-1)/2.
+    both_orders: bool = False
+    # Optional free text centred on the image (e.g. «VS» and a date); empty means none.
+    # `text_size` multiplies the base size; offsets are fractions of the width/height.
+    text: str | None = Field(default=None, max_length=80)
+    text_size: float = Field(default=1.0, ge=0.3, le=3.0)
+    text_x: float = Field(default=0.0, ge=-0.5, le=0.5)
+    text_y: float = Field(default=0.0, ge=-0.5, le=0.5)
+    text_color: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class PronosticoBatchResponse(BaseModel):

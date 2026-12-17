@@ -1503,6 +1503,33 @@ export interface components {
              * @default false
              */
             gradient: boolean;
+            /**
+             * Both Orders
+             * @default false
+             */
+            both_orders: boolean;
+            /** Text */
+            text?: string | null;
+            /**
+             * Text Size
+             * @default 1
+             */
+            text_size: number;
+            /**
+             * Text X
+             * @default 0
+             */
+            text_x: number;
+            /**
+             * Text Y
+             * @default 0
+             */
+            text_y: number;
+            /**
+             * Text Color
+             * @default #FFFFFF
+             */
+            text_color: string;
         };
         /**
          * PronosticoBatchResponse
@@ -1550,6 +1577,28 @@ export interface components {
              * @default false
              */
             gradient: boolean;
+            /** Text */
+            text?: string | null;
+            /**
+             * Text Size
+             * @default 1
+             */
+            text_size: number;
+            /**
+             * Text X
+             * @default 0
+             */
+            text_x: number;
+            /**
+             * Text Y
+             * @default 0
+             */
+            text_y: number;
+            /**
+             * Text Color
+             * @default #FFFFFF
+             */
+            text_color: string;
         };
         /**
          * PronosticoSplitInfo

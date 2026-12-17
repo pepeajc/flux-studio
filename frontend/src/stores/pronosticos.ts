@@ -14,6 +14,9 @@ import type {
 // The default matchup: the two most recognisable teams, when their logos are installed.
 const PREFERRED_LEFT = 'los-angeles-lakers'
 const PREFERRED_RIGHT = 'boston-celtics'
+// Text changes (typing, sliders) wait a moment before re-rendering, so a drag is not one request
+// per pixel.
+const TEXT_RENDER_DELAY_MS = 250
 
 /**
  * Pronósticos: pick two teams, a format, a split style and optional background colours, then
@@ -35,6 +38,13 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
   const gradient = ref(false)
   const leftColor = ref('#000000')
   const rightColor = ref('#000000')
+  /** Optional free text in the centre (e.g. «VS» and a date). Empty means no text. */
+  const text = ref('')
+  /** Size in % of the base size; offsets in % of the width/height from the centre. */
+  const textSize = ref(100)
+  const textX = ref(0)
+  const textY = ref(0)
+  const textColor = ref('#ffffff')
 
   const previewUrl = ref<string | null>(null)
   const rendering = ref(false)
@@ -73,6 +83,24 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
 
   function resetColors() {
     syncColors()
+  }
+
+  /** Text fields for the API (`text: null` when there is no text). */
+  function textPayload() {
+    const value = text.value.trim()
+    return {
+      text: value === '' ? null : value,
+      text_size: textSize.value / 100,
+      text_x: textX.value / 100,
+      text_y: textY.value / 100,
+      text_color: textColor.value,
+    }
+  }
+
+  function resetTextPosition() {
+    textSize.value = 100
+    textX.value = 0
+    textY.value = 0
   }
 
   function releasePreview() {
@@ -126,6 +154,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
       aspect: aspect.value,
       split: split.value,
       gradient: gradient.value,
+      ...textPayload(),
     }
     const leftDefault = teamColor(left.value)
     if (leftDefault === null || leftColor.value.toLowerCase() !== leftDefault.toLowerCase()) {
@@ -168,9 +197,11 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
   const batchDownloading = ref(false)
   let pollTimer: ReturnType<typeof setTimeout> | null = null
 
+  /** Also render each pair the other way round (home/away). */
+  const bothOrders = ref(false)
   const batchPairs = computed(() => {
     const n = batchTeams.value.length
-    return (n * (n - 1)) / 2
+    return bothOrders.value ? n * (n - 1) : (n * (n - 1)) / 2
   })
   const batchRunning = computed(() => batch.value?.status === 'running')
 
@@ -211,6 +242,8 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
         aspect: aspect.value,
         split: split.value,
         gradient: gradient.value,
+        both_orders: bothOrders.value,
+        ...textPayload(),
       })
     } catch (error) {
       batch.value = null
@@ -258,8 +291,19 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
   /** Stops following the batch when leaving the screen (the server keeps working on it). */
   function release() {
     stopPolling()
+    if (textTimer !== null) clearTimeout(textTimer)
+    textTimer = null
     releasePreview()
   }
+
+  let textTimer: ReturnType<typeof setTimeout> | null = null
+  watch([text, textSize, textX, textY, textColor], () => {
+    if (textTimer !== null) clearTimeout(textTimer)
+    textTimer = setTimeout(() => {
+      textTimer = null
+      if (!loading) void render()
+    }, TEXT_RENDER_DELAY_MS)
+  })
 
   watch([left, right], syncColors)
   watch([left, right, aspect, split, gradient, leftColor, rightColor], () => {
@@ -276,6 +320,12 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
     gradient,
     leftColor,
     rightColor,
+    text,
+    textSize,
+    textX,
+    textY,
+    textColor,
+    resetTextPosition,
     aspects,
     splits,
     availableTeams,
@@ -290,6 +340,7 @@ export const usePronosticosStore = defineStore('pronosticos', () => {
     releasePreview,
     mode,
     batchTeams,
+    bothOrders,
     batch,
     batchError,
     batchDownloading,

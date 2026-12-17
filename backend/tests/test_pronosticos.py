@@ -318,3 +318,120 @@ def test_gradient_background_is_lighter_on_top_and_darker_at_the_bottom(tmp_path
 
     assert abs(flat_top - flat_bottom) < 40  # flat: only the soft radial light
     assert top - bottom > 60
+
+
+def _render_png(client: TestClient, **extra: object) -> Image.Image:
+    response = client.post(
+        "/api/v1/pronosticos/render",
+        json={"left": "los-angeles-lakers", "right": "boston-celtics", "aspect": "1:1", **extra},
+    )
+    assert response.status_code == 200, response.text
+    return Image.open(io.BytesIO(response.content)).convert("RGB")
+
+
+def _diff_box(a: Image.Image, b: Image.Image) -> tuple[int, int, int, int] | None:
+    from PIL import ImageChops
+
+    return ImageChops.difference(a, b).getbbox()
+
+
+def test_center_text_is_optional_and_draws_in_the_middle(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        plain = _render_png(client)
+        blank = _render_png(client, text="   ")
+        with_text = _render_png(client, text="VS")
+
+    assert _diff_box(plain, blank) is None  # whitespace-only text changes nothing
+    box = _diff_box(plain, with_text)
+    assert box is not None
+    width, height = plain.size
+    assert width * 0.3 < (box[0] + box[2]) / 2 < width * 0.7
+    assert height * 0.3 < (box[1] + box[3]) / 2 < height * 0.7
+
+
+def test_center_text_can_be_resized_moved_and_recoloured(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        base = _render_png(client, text="VS")
+        bigger = _render_png(client, text="VS", text_size=2.0)
+        moved = _render_png(client, text="VS", text_y=0.3)
+        red = _render_png(client, text="VS", text_color="#FF0000")
+        two_lines = _render_png(client, text="VS\n17 dic")
+        plain = _render_png(client)
+
+    def area(image: Image.Image) -> int:
+        box = _diff_box(plain, image)
+        assert box is not None
+        return (box[2] - box[0]) * (box[3] - box[1])
+
+    assert area(bigger) > area(base) * 2
+    moved_box, base_box = _diff_box(plain, moved), _diff_box(plain, base)
+    assert moved_box is not None and base_box is not None
+    assert moved_box[1] > base_box[1] + 200
+    assert _diff_box(base, red) is not None
+    assert area(two_lines) > area(base)
+
+
+def test_center_text_is_deterministic_and_long_text_still_fits(tmp_path: Path) -> None:
+    long_text = "UN TEXTO MUY MUY LARGO PARA PROBAR"
+    with _client(tmp_path) as client:
+        first = _render_png(client, text=long_text, text_size=3.0)
+        second = _render_png(client, text=long_text, text_size=3.0)
+        plain = _render_png(client)
+
+    assert first.tobytes() == second.tobytes()
+    box = _diff_box(plain, first)
+    assert box is not None
+    width = plain.size[0]
+    # The text, border aside, never spills over the image edges.
+    assert box[0] >= 0 and box[2] <= width and box[2] - box[0] <= width * 0.95
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"text": "a\nb\nc\nd"},
+        {"text": "x" * 81},
+        {"text": "VS", "text_size": 9},
+        {"text": "VS", "text_color": "blanco"},
+        {"text": "VS", "text_x": 2},
+    ],
+)
+def test_center_text_rejects_bad_values(tmp_path: Path, extra: dict[str, object]) -> None:
+    with _client(tmp_path) as client:
+        response = client.post(
+            "/api/v1/pronosticos/render",
+            json={"left": "los-angeles-lakers", "right": "boston-celtics", **extra},
+        )
+    assert response.status_code == 422
+
+
+def test_batch_both_orders_doubles_the_images_and_keeps_the_text(tmp_path: Path) -> None:
+    import zipfile
+
+    teams = ("boston-celtics", "los-angeles-lakers", "miami-heat")
+    with _client(tmp_path, logos=teams) as client:
+        started = client.post(
+            "/api/v1/pronosticos/batch",
+            json={"teams": list(teams), "aspect": "1:1", "both_orders": True, "text": "VS"},
+        )
+        assert started.status_code == 202
+        assert started.json()["total"] == 6
+        done = _wait(client, started.json()["id"])
+        assert done["status"] == "completed"
+        assert done["done"] == 6
+
+        download = client.get(f"/api/v1/pronosticos/batch/{started.json()['id']}/download")
+        archive = zipfile.ZipFile(io.BytesIO(download.content))
+        names = archive.namelist()
+        assert "boston-celtics-vs-los-angeles-lakers-1x1.png" in names
+        assert "los-angeles-lakers-vs-boston-celtics-1x1.png" in names
+        assert len(set(names)) == 6
+
+        plain = client.post(
+            "/api/v1/pronosticos/render",
+            json={"left": "boston-celtics", "right": "los-angeles-lakers", "aspect": "1:1"},
+        )
+        with_text = Image.open(archive.open("boston-celtics-vs-los-angeles-lakers-1x1.png"))
+        assert _diff_box(
+            Image.open(io.BytesIO(plain.content)).convert("RGB"), with_text.convert("RGB")
+        )

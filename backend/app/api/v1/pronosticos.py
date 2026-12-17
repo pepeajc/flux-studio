@@ -21,6 +21,7 @@ from app.schemas.pronosticos import (
 from app.services.pronosticos.batch import PronosticoBatch
 from app.services.pronosticos.catalog import Team, all_teams, find_team
 from app.services.pronosticos.renderer import (
+    TextOverlay,
     aspect_info,
     matchup_filename,
     render_matchup,
@@ -111,12 +112,22 @@ def render_pronostico(body: PronosticoRenderRequest, settings: SettingsDep) -> R
         left_color=body.left_color,
         right_color=body.right_color,
         gradient=body.gradient,
+        overlay=_overlay(body),
     )
     filename = matchup_filename(left, right, body.aspect)
     return Response(
         content=png,
         media_type="image/png",
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+def _overlay(body: PronosticoRenderRequest | PronosticoBatchRequest) -> TextOverlay | None:
+    text = (body.text or "").strip()
+    if not text:
+        return None
+    return TextOverlay(
+        text=text, size=body.text_size, x=body.text_x, y=body.text_y, color=body.text_color
     )
 
 
@@ -157,7 +168,13 @@ def start_batch(
             status_code=status.HTTP_409_CONFLICT,
         )
     batch = batches.start(
-        teams, body.aspect, body.split, settings.pronostico_logos_dir, gradient=body.gradient
+        teams,
+        body.aspect,
+        body.split,
+        settings.pronostico_logos_dir,
+        gradient=body.gradient,
+        both_orders=body.both_orders,
+        overlay=_overlay(body),
     )
     return _batch_response(batch)
 

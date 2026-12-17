@@ -267,6 +267,56 @@ function download() {
             </p>
           </div>
 
+          <div class="field">
+            <label for="pronostico-text" class="label">Texto central (opcional)</label>
+            <textarea
+              id="pronostico-text"
+              v-model="store.text"
+              rows="2"
+              maxlength="80"
+              placeholder="VS&#10;17 dic"
+            />
+            <div class="focus-actions">
+              <UiButton variant="ghost" @click="store.text = 'VS'">Usar «VS»</UiButton>
+              <UiButton v-if="store.text !== ''" variant="ghost" @click="store.text = ''">
+                Quitar texto
+              </UiButton>
+            </div>
+            <template v-if="store.text.trim() !== ''">
+              <label class="slider">
+                <span class="muted"
+                  >Tamaño <span class="tabular">{{ store.textSize }} %</span></span
+                >
+                <input v-model.number="store.textSize" type="range" min="30" max="300" step="5" />
+              </label>
+              <label class="slider">
+                <span class="muted">
+                  Horizontal <span class="tabular">{{ store.textX }} %</span>
+                </span>
+                <input v-model.number="store.textX" type="range" min="-50" max="50" step="1" />
+              </label>
+              <label class="slider">
+                <span class="muted"
+                  >Vertical <span class="tabular">{{ store.textY }} %</span></span
+                >
+                <input v-model.number="store.textY" type="range" min="-50" max="50" step="1" />
+              </label>
+              <label class="color">
+                <span class="muted">Color del texto</span>
+                <input v-model="store.textColor" type="color" aria-label="Color del texto" />
+              </label>
+              <div>
+                <UiButton variant="ghost" @click="store.resetTextPosition">
+                  Centrar y tamaño original
+                </UiButton>
+              </div>
+            </template>
+            <p class="muted hint">
+              Una línea por renglón (hasta 3). Se dibuja sobre los logos: ajusta tamaño y posición
+              si los tapa.
+            </p>
+          </div>
+
           <div v-if="store.mode === 'single'" class="field">
             <span class="label">Colores de fondo</span>
             <div class="colors">
@@ -288,6 +338,13 @@ function download() {
           </div>
 
           <template v-if="store.mode === 'batch'">
+            <div class="field">
+              <label class="check">
+                <input v-model="store.bothOrders" type="checkbox" :disabled="store.batchRunning" />
+                <span class="label">Incluir ambas órdenes (local/visitante)</span>
+              </label>
+              <p class="muted hint">Además de A-B se genera B-A: el doble de imágenes.</p>
+            </div>
             <UiButton
               v-if="!store.batchRunning"
               variant="primary"
@@ -307,7 +364,8 @@ function download() {
             </UiButton>
             <p v-if="store.batchError" class="error" role="alert">{{ store.batchError }}</p>
             <p v-else class="muted hint">
-              Una imagen por pareja (A-B, sin repetir B-A), con los colores de cada equipo.
+              Una imagen por pareja{{ store.bothOrders ? ' y orden' : ' (A-B, sin repetir B-A)' }},
+              con los colores de cada equipo.
             </p>
           </template>
           <template v-else>
@@ -451,6 +509,23 @@ select {
 }
 
 .color {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+
+textarea {
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: vertical;
+}
+
+.slider {
   display: grid;
   gap: var(--space-1);
   font-size: var(--text-xs);
