@@ -1567,6 +1567,222 @@
         }
       }
     },
+    "/api/v1/pronosticos/batch": {
+      "post": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Start Batch",
+        "description": "Starts rendering every pair of the chosen teams (once each) into a ZIP; poll the id.",
+        "operationId": "start_batch_api_v1_pronosticos_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PronosticoBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PronosticoBatchResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another batch is running, or a logo is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Repeated team or fewer than two",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pronosticos/batch/{batch_id}": {
+      "get": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Get Batch",
+        "operationId": "get_batch_api_v1_pronosticos_batch__batch_id__get",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PronosticoBatchResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Discard Batch",
+        "description": "Cancels a running batch, or throws away a finished one and its ZIP.",
+        "operationId": "discard_batch_api_v1_pronosticos_batch__batch_id__delete",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pronosticos/batch/{batch_id}/download": {
+      "get": {
+        "tags": [
+          "pronosticos"
+        ],
+        "summary": "Download Batch",
+        "operationId": "download_batch_api_v1_pronosticos_batch__batch_id__download_get",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP of PNGs",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": "Unknown batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The batch is not completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/effects/palettes": {
       "get": {
         "tags": [
@@ -3763,6 +3979,140 @@
         "title": "PronosticoAspectInfo",
         "description": "One output format with the pixel size it produces."
       },
+      "PronosticoBatchRequest": {
+        "properties": {
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 2,
+            "title": "Teams"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "1:1",
+              "3:5"
+            ],
+            "title": "Aspect",
+            "default": "16:9"
+          },
+          "split": {
+            "type": "string",
+            "enum": [
+              "diagonal",
+              "zigzag",
+              "wave"
+            ],
+            "title": "Split",
+            "default": "diagonal"
+          },
+          "gradient": {
+            "type": "boolean",
+            "title": "Gradient",
+            "default": false
+          },
+          "both_orders": {
+            "type": "boolean",
+            "title": "Both Orders",
+            "default": false
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "text_size": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.3,
+            "title": "Text Size",
+            "default": 1.0
+          },
+          "text_x": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text X",
+            "default": 0.0
+          },
+          "text_y": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text Y",
+            "default": 0.0
+          },
+          "text_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Text Color",
+            "default": "#FFFFFF"
+          }
+        },
+        "type": "object",
+        "required": [
+          "teams"
+        ],
+        "title": "PronosticoBatchRequest",
+        "description": "Every pair of the chosen teams, in one format and one cut (team colours as they come)."
+      },
+      "PronosticoBatchResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "total",
+          "done"
+        ],
+        "title": "PronosticoBatchResponse",
+        "description": "Progress of the batch; the ZIP can be downloaded once `status` is `completed`."
+      },
       "PronosticoRenderRequest": {
         "properties": {
           "left": {
@@ -3820,6 +4170,50 @@
               }
             ],
             "title": "Right Color"
+          },
+          "gradient": {
+            "type": "boolean",
+            "title": "Gradient",
+            "default": false
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "text_size": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.3,
+            "title": "Text Size",
+            "default": 1.0
+          },
+          "text_x": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text X",
+            "default": 0.0
+          },
+          "text_y": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Text Y",
+            "default": 0.0
+          },
+          "text_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Text Color",
+            "default": "#FFFFFF"
           }
         },
         "type": "object",

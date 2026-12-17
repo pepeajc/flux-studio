@@ -10,10 +10,12 @@ import hashlib
 import io
 import math
 import random
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 from app.core.errors import AppError, InvalidInputError
 from app.domain.jobs import ErrorKind
@@ -41,12 +43,39 @@ SPLIT_LABELS: Final[dict[str, str]] = {
 LOGO_SCALE: Final[dict[str, float]] = {"16:9": 0.72, "1:1": 0.85, "3:5": 1.0}
 
 REFERENCE_WIDTH = 768
+# Gradient backgrounds fade from a lighter top to a darker bottom around the team colour.
+GRADIENT_LIGHT = 0.22
+GRADIENT_DARK = 0.40
 SPLIT_TOP = 0.435
 SPLIT_BOTTOM = 0.577
 LEFT_CENTER = (0.355, 0.335)
 RIGHT_CENTER = (0.600, 0.665)
 LEFT_BOX = (0.390, 0.476)  # relative to width and height
 RIGHT_BOX = (0.306, 0.429)
+
+
+# Centre text (e.g. "VS" and a date). Bold macOS fonts first; Pillow's built-in one as fallback.
+FONT_CANDIDATES: Final[tuple[str, ...]] = (
+    "/System/Library/Fonts/Supplemental/Impact.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Black.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+)
+TEXT_BASE_HEIGHT = 0.11  # of the shorter side, at size 1.0
+TEXT_MAX_LINES = 3
+TEXT_MAX_WIDTH = 0.9  # of the canvas width: longer lines shrink to fit
+# The split boundary crosses the canvas middle a bit right of centre.
+TEXT_CENTER = ((SPLIT_TOP + SPLIT_BOTTOM) / 2, 0.5)
+
+
+@dataclass(frozen=True, slots=True)
+class TextOverlay:
+    """Free text centred on the image. `x` and `y` shift it, as a fraction of width/height."""
+
+    text: str
+    size: float = 1.0
+    x: float = 0.0
+    y: float = 0.0
+    color: str = "#FFFFFF"
 
 
 def aspect_info() -> list[tuple[str, str, int, int]]:
@@ -73,6 +102,8 @@ def render_matchup(
     split: str = "diagonal",
     left_color: str | None = None,
     right_color: str | None = None,
+    gradient: bool = False,
+    overlay: TextOverlay | None = None,
 ) -> bytes:
     """Renders the matchup as PNG bytes. Raises InvalidInputError or a not-installed AppError."""
     if aspect not in ASPECT_SIZES:
@@ -81,6 +112,11 @@ def render_matchup(
         raise InvalidInputError(f"Corte desconocido: {split}.")
     if left.slug == right.slug:
         raise InvalidInputError("Elige dos equipos distintos.")
+
+    if overlay is not None and len([ln for ln in overlay.text.split("\n") if ln.strip()]) > (
+        TEXT_MAX_LINES
+    ):
+        raise InvalidInputError(f"El texto admite como máximo {TEXT_MAX_LINES} líneas.")
 
     left_logo = _require_logo(left, logos_dir)
     right_logo = _require_logo(right, logos_dir)
@@ -96,6 +132,8 @@ def render_matchup(
         left_color,
         right_color,
         LOGO_SCALE[aspect],
+        gradient,
+        overlay,
     )
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
@@ -201,11 +239,21 @@ def _split_mask(size: tuple[int, int], split: str) -> Image.Image:
     return mask
 
 
-def _textured(color: tuple[int, int, int], size: tuple[int, int], seed: int) -> Image.Image:
-    """Flat colour plus soft noise and a radial light, so the background is not dead flat."""
+def _vertical_gradient(color: tuple[int, int, int], size: tuple[int, int]) -> Image.Image:
+    """The colour, lighter at the top and darker at the bottom (the mid-point is the colour)."""
+    top = Image.new("RGB", size, _lighten(color, GRADIENT_LIGHT))
+    bottom = Image.new("RGB", size, _darken(color, GRADIENT_DARK))
+    ramp = Image.linear_gradient("L").resize(size, Image.Resampling.BILINEAR)
+    return Image.composite(bottom, top, ramp)
+
+
+def _textured(
+    color: tuple[int, int, int], size: tuple[int, int], seed: int, gradient: bool = False
+) -> Image.Image:
+    """Flat colour (or a soft vertical gradient of it) plus noise and a radial light."""
     width, height = size
     scale = width / REFERENCE_WIDTH
-    base = Image.new("RGB", size, color)
+    base = _vertical_gradient(color, size) if gradient else Image.new("RGB", size, color)
 
     # Python's RNG with a fixed seed: deterministic noise (Pillow's effect_noise advances a
     # global C state, so two renders of the same matchup would differ).
@@ -276,6 +324,8 @@ def _build(
     left_color: str | None,
     right_color: str | None,
     logo_scale: float,
+    gradient: bool = False,
+    overlay: TextOverlay | None = None,
 ) -> Image.Image:
     width, height = size
     scale = width / REFERENCE_WIDTH
@@ -291,8 +341,8 @@ def _build(
         left_rgb = _parse_hex(left_color) if left_color is not None else left.bg
         right_rgb = _parse_hex(right_color) if right_color is not None else right.bg
 
-    left_canvas = _textured(left_rgb, size, _seed(left, right, "left"))
-    right_canvas = _textured(right_rgb, size, _seed(left, right, "right"))
+    left_canvas = _textured(left_rgb, size, _seed(left, right, "left"), gradient)
+    right_canvas = _textured(right_rgb, size, _seed(left, right, "right"), gradient)
 
     canvas = Image.composite(left_canvas, right_canvas, _split_mask(size, split))
 
@@ -309,6 +359,9 @@ def _build(
         y = round(height * center[1])
         canvas.paste(piece, (x - piece.width // 2, y - piece.height // 2), piece)
 
+    if overlay is not None:
+        _draw_text(canvas, overlay, scale)
+
     draw = ImageDraw.Draw(canvas)
     draw.rectangle([0, 0, width - 1, height - 1], outline=(12, 12, 12), width=border)
     draw.rectangle(
@@ -317,3 +370,65 @@ def _build(
         width=inner_line,
     )
     return canvas
+
+
+@lru_cache(maxsize=32)
+def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for candidate in FONT_CANDIDATES:
+        if Path(candidate).is_file():
+            return ImageFont.truetype(candidate, size)
+    return ImageFont.load_default(size)
+
+
+def _draw_text(canvas: Image.Image, overlay: TextOverlay, scale: float) -> None:
+    """Centred text with a contrasting outline and a soft shadow, so it reads on any colour."""
+    lines = [line.strip() for line in overlay.text.split("\n") if line.strip()]
+    if not lines:
+        return
+    width, height = canvas.size
+    fill = _parse_hex(overlay.color)
+    outline = (12, 12, 12) if _luminance(fill) > 0.5 else (245, 245, 245)
+
+    font_size = max(8, round(min(width, height) * TEXT_BASE_HEIGHT * overlay.size))
+    font = _font(font_size)
+    stroke = max(2, round(font_size * 0.06))
+    text = "\n".join(lines)
+    spacing = round(font_size * 0.15)
+
+    # Shrink until the widest line fits, so long text never runs off the image.
+    probe = ImageDraw.Draw(canvas)
+    box = probe.multiline_textbbox((0, 0), text, font=font, stroke_width=stroke, spacing=spacing)
+    limit = width * TEXT_MAX_WIDTH
+    if box[2] - box[0] > limit:
+        font_size = max(8, round(font_size * limit / (box[2] - box[0])))
+        font = _font(font_size)
+        stroke = max(2, round(font_size * 0.06))
+        spacing = round(font_size * 0.15)
+
+    center = (
+        round(width * (TEXT_CENTER[0] + overlay.x)),
+        round(height * (TEXT_CENTER[1] + overlay.y)),
+    )
+    options = {"font": font, "anchor": "mm", "align": "center", "spacing": spacing}
+
+    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    offset = max(2, round(6 * scale))
+    ImageDraw.Draw(shadow).multiline_text(
+        (center[0], center[1] + offset),
+        text,
+        fill=(0, 0, 0, 150),
+        stroke_width=stroke,
+        stroke_fill=(0, 0, 0, 150),
+        **options,  # type: ignore[arg-type]
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(max(2, offset * 0.8)))
+    canvas.paste(shadow, (0, 0), shadow)
+
+    ImageDraw.Draw(canvas).multiline_text(
+        center,
+        text,
+        fill=fill,
+        stroke_width=stroke,
+        stroke_fill=outline,
+        **options,  # type: ignore[arg-type]
+    )

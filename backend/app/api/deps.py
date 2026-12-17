@@ -6,6 +6,7 @@ from app.core.config import Settings
 from app.db.database import Database
 from app.services.inference.registry import ProviderRegistry
 from app.services.jobs.manager import JobManager
+from app.services.pronosticos.batch import PronosticoBatchManager
 from app.services.storage.files import FileStore
 
 
@@ -30,8 +31,13 @@ def get_job_manager(request: Request) -> JobManager:
     return cast(JobManager, request.app.state.jobs)
 
 
+def get_pronostico_batches(request: Request) -> PronosticoBatchManager:
+    return cast(PronosticoBatchManager, request.app.state.pronostico_batches)
+
+
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 DatabaseDep = Annotated[Database, Depends(get_database)]
 FileStoreDep = Annotated[FileStore, Depends(get_file_store)]
 ProvidersDep = Annotated[ProviderRegistry, Depends(get_providers)]
 JobManagerDep = Annotated[JobManager, Depends(get_job_manager)]
+PronosticoBatchDep = Annotated[PronosticoBatchManager, Depends(get_pronostico_batches)]
