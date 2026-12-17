@@ -92,7 +92,10 @@ def test_custom_colours_and_an_automatic_spotlight(client: TestClient) -> None:
     effect = {
         "colors": {"shadows": "#000000", "midtones": "#ff0000", "highlights": "#ffffff"},
         "intensity": 0.5,
-        "foci": [{"size": 0.3, "strength": 0.8, "ratio": 2.0}, {"x": 0.2, "y": 0.3}],
+        "foci": [
+            {"size": 0.3, "strength": 0.8, "ratio": 2.0, "color": "#ff8800"},
+            {"x": 0.2, "y": 0.3},
+        ],
     }
     body = finished(client, post(client, effect=effect))
 
@@ -101,6 +104,7 @@ def test_custom_colours_and_an_automatic_spotlight(client: TestClient) -> None:
     assert first["x"] is None
     assert (first["size"], first["ratio"]) == (0.3, 2.0)
     assert (second["x"], second["y"], second["ratio"]) == (0.2, 0.3, 1.0)
+    assert (first["color"], second["color"]) == ("#ff8800", "#FFFFFF")
 
 
 def test_the_effect_survives_a_restart(tmp_path: Path) -> None:
@@ -153,3 +157,16 @@ def test_an_effect_stored_with_the_old_single_focus_is_still_read(tmp_path: Path
 
     assert effect is not None
     assert [(f.size, f.strength, f.ratio) for f in effect.foci] == [(0.2, 0.6, 1.0)]
+    assert effect.foci[0].color == "#FFFFFF"  # rows from before coloured spotlights are white
+    assert effect.protect_subject == 0.0  # and from before the player protection: none
+
+
+def test_the_player_protection_is_kept_with_the_effect(client: TestClient) -> None:
+    body = finished(client, post(client, effect={**EFFECT, "protect_subject": 0.6}))
+
+    assert body["effect"]["protect_subject"] == 0.6
+    assert finished(client, post(client, effect=EFFECT))["effect"]["protect_subject"] == 0.0
+
+
+def test_an_out_of_range_protection_is_refused(client: TestClient) -> None:
+    assert post(client, effect={**EFFECT, "protect_subject": 1.5}).status_code == 422

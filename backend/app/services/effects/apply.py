@@ -36,5 +36,14 @@ def apply_effect(png: bytes, effect: GenerationEffect) -> bytes:
                 point = detect_focus(png)
                 main_face = (point.x, point.y)
             x, y = main_face
-        foci.append(Focus(x=x, y=y, size=spot.size, strength=spot.strength, ratio=spot.ratio))
-    return apply_gradient_map(png, stops, effect.intensity, foci)
+        foci.append(
+            Focus(
+                x=x,
+                y=y,
+                size=spot.size,
+                strength=spot.strength,
+                ratio=spot.ratio,
+                color=spot.color,
+            )
+        )
+    return apply_gradient_map(png, stops, effect.intensity, foci, effect.protect_subject)

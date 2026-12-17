@@ -307,6 +307,7 @@ export const api = {
     if (payload.foci && payload.foci.length > 0) {
       form.append('foci', JSON.stringify(payload.foci))
     }
+    if (payload.protect_subject) form.append('protect_subject', String(payload.protect_subject))
     return requestBlob('/effects/render', { method: 'POST', body: form }, RENDER_TIMEOUT_MS)
   },
   /**
@@ -325,6 +326,7 @@ export const api = {
       form.append('palette', payload.palette)
     }
     if (payload.spotlight) form.append('foci', JSON.stringify([payload.spotlight]))
+    if (payload.protect_subject) form.append('protect_subject', String(payload.protect_subject))
     return requestBlob(
       '/effects/render-batch',
       { method: 'POST', body: form, headers: { Accept: 'application/zip' } },

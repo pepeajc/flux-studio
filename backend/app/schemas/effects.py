@@ -82,6 +82,8 @@ class EffectFocusSettings(BaseModel):
     strength: float = Field(default=DEFAULT_FOCUS_STRENGTH, ge=0, le=1)
     # Glow width over height: 1 is a circle, above 1 an ellipse stretched sideways.
     ratio: float = Field(default=1.0, ge=MIN_FOCUS_RATIO, le=MAX_FOCUS_RATIO)
+    # Colour of the glow, `#RRGGBB`; white is the classic soft light.
+    color: str = Field(default="#FFFFFF", pattern=HEX_COLOR)
 
     @model_validator(mode="after")
     def _both_coordinates(self) -> "EffectFocusSettings":
@@ -98,6 +100,8 @@ class GenerationEffectSchema(BaseModel):
     intensity: float = Field(default=DEFAULT_INTENSITY, ge=0, le=1)
     # Up to five spotlights; one without `x`/`y` goes on the result's main face.
     foci: list[EffectFocusSettings] = Field(default_factory=list, max_length=MAX_FOCI)
+    # How much of its original colours the main subject (the player) keeps; 0 = no protection.
+    protect_subject: float = Field(default=0.0, ge=0, le=1)
 
     @model_validator(mode="after")
     def _palette_or_colors(self) -> "GenerationEffectSchema":
@@ -111,8 +115,11 @@ class GenerationEffectSchema(BaseModel):
             intensity=self.intensity,
             palette=self.palette,
             colors=(colors.shadows, colors.midtones, colors.highlights) if colors else None,
+            protect_subject=self.protect_subject,
             foci=tuple(
-                EffectFocus(x=f.x, y=f.y, size=f.size, strength=f.strength, ratio=f.ratio)
+                EffectFocus(
+                    x=f.x, y=f.y, size=f.size, strength=f.strength, ratio=f.ratio, color=f.color
+                )
                 for f in self.foci
             ),
         )
@@ -126,8 +133,11 @@ class GenerationEffectSchema(BaseModel):
             if colors
             else None,
             intensity=effect.intensity,
+            protect_subject=effect.protect_subject,
             foci=[
-                EffectFocusSettings(x=f.x, y=f.y, size=f.size, strength=f.strength, ratio=f.ratio)
+                EffectFocusSettings(
+                    x=f.x, y=f.y, size=f.size, strength=f.strength, ratio=f.ratio, color=f.color
+                )
                 for f in effect.foci
             ],
         )

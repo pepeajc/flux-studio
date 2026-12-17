@@ -16,6 +16,7 @@ from typing import Final
 from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 
 from app.core.errors import InvalidInputError
+from app.services.effects.subject import main_subject_mask
 
 # Stops are `(position 0..1, "#RRGGBB")`, ordered by position, from shadows to highlights.
 Stop = tuple[float, str]
@@ -90,6 +91,8 @@ class Focus:
     size: float = DEFAULT_FOCUS_SIZE
     strength: float = DEFAULT_FOCUS_STRENGTH
     ratio: float = 1.0
+    # Colour of the glow, `#RRGGBB`. White is the original soft light; any other colour tints it.
+    color: str = "#FFFFFF"
 
 
 def find_palette(palette_id: str) -> Palette | None:
@@ -128,6 +131,22 @@ def _channel_luts(stops: tuple[Stop, ...]) -> list[list[int]]:
     return luts
 
 
+def _overlay_luts(color: str) -> list[int]:
+    """Three tables (R, G, B) for Overlay with a flat `color` as the source layer.
+
+    Overlay is `2 * base * source` on the dark half and `1 - 2 * (1 - base) * (1 - source)` on
+    the light half. With white it gives `min(255, 2 * base)`, the soft light of the original file.
+    """
+    luts: list[int] = []
+    for channel in _rgb(color):
+        source = channel / 255
+        for level in range(256):
+            dark = 2 * level * source
+            light = 255 - 2 * (255 - level) * (1 - source)
+            luts.append(round(dark if level <= 127 else light))
+    return luts
+
+
 def _focus_mask(size: tuple[int, int], focus: Focus) -> Image.Image:
     """8-bit mask of the glow: 255 * strength at the centre, falling off with the distance."""
     width, height = size
@@ -158,11 +177,17 @@ def apply_gradient_map(
     stops: tuple[Stop, ...],
     intensity: float,
     foci: Sequence[Focus] = (),
+    protect_subject: float = 0.0,
 ) -> bytes:
     """PNG with the gradient map blended over the photo, full size and EXIF-oriented.
 
-    With `foci`, a white Overlay glow per spotlight goes on top, as in the original Photoshop
-    file; where two overlap the stronger one wins instead of adding up.
+    With `foci`, an Overlay glow per spotlight goes on top, white as in the original Photoshop
+    file or tinted with the spotlight's colour. Spotlights of one colour overlap by keeping the
+    stronger one instead of adding up; with different colours each one is blended over the last.
+
+    `protect_subject` (0..1) gives the main subject (the player) that share of its original
+    colours back; 0 leaves the effect on the whole photo. The spotlights go on top of that, so
+    they still light the player. Where nobody is found there is nothing to protect.
     """
     try:
         with Image.open(io.BytesIO(data)) as source:
@@ -177,13 +202,23 @@ def apply_gradient_map(
         "RGB", (brightness.point(red), brightness.point(green), brightness.point(blue))
     )
     result = Image.blend(photo, gradient, intensity)
-    if foci:
-        # Overlay with a white source is `min(1, 2 * base)`; the mask decides where it shows.
-        lit = result.point([min(255, 2 * level) for level in range(256)] * 3)
+    if protect_subject > 0:
+        subject = main_subject_mask(data)
+        if subject is not None:
+            keep = subject.point([round(level * min(1.0, protect_subject)) for level in range(256)])
+            result = Image.composite(photo, result, keep)
+    if foci and len({focus.color.upper() for focus in foci}) == 1:
+        # One colour: the glows merge into one mask (the stronger wins) and light the photo once.
+        lit = result.point(_overlay_luts(foci[0].color))
         mask = _focus_mask(result.size, foci[0])
         for focus in foci[1:]:
             mask = ImageChops.lighter(mask, _focus_mask(result.size, focus))
         result = Image.composite(lit, result, mask)
+    elif foci:
+        # Different colours: each spotlight is an Overlay of its own colour over what is below.
+        for focus in foci:
+            lit = result.point(_overlay_luts(focus.color))
+            result = Image.composite(lit, result, _focus_mask(result.size, focus))
     buffer = io.BytesIO()
     result.save(buffer, format="PNG")
     return buffer.getvalue()

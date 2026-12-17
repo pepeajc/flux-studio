@@ -20,6 +20,8 @@ export const SAVED_PREFIX = 'saved:'
 const MAX_PALETTE_NAME = 40
 
 const RENDER_DELAY_MS = 150
+/** A spotlight starts white: the classic soft light. */
+const WHITE = '#ffffff'
 
 /**
  * Efectos: upload a photo, pick a palette (or three colours) and an intensity, and the backend
@@ -40,6 +42,8 @@ export const useEffectsStore = defineStore('effects', () => {
   const loadError = ref<string | null>(null)
   const paletteId = ref<string>('')
   const intensity = ref(0.7)
+  /** How much of its colours the main subject (the player) keeps: 0 = the effect covers all. */
+  const protectSubject = ref(0)
   const customColors = ref({ shadows: '#000000', midtones: '#808080', highlights: '#ffffff' })
 
   // Spotlights: off by default, up to MAX_FOCI of them. One is selected at a time and the
@@ -50,6 +54,8 @@ export const useEffectsStore = defineStore('effects', () => {
     size: number
     strength: number
     ratio: number
+    /** Colour of the glow; white is the classic soft light. */
+    color: string
     /** Detected face it sits on (index into the candidates), null if placed by hand. */
     face: number | null
   }
@@ -62,6 +68,7 @@ export const useEffectsStore = defineStore('effects', () => {
       size: defaultFocusSize.value,
       strength: defaultFocusStrength.value,
       ratio: 1,
+      color: WHITE,
       face: null,
     }
   }
@@ -82,6 +89,10 @@ export const useEffectsStore = defineStore('effects', () => {
   const focusRatio = computed({
     get: () => current.value.ratio,
     set: (v) => (current.value.ratio = v),
+  })
+  const focusColor = computed({
+    get: () => current.value.color,
+    set: (v) => (current.value.color = v),
   })
   const activeFace = computed({
     get: () => current.value.face,
@@ -323,14 +334,16 @@ export const useEffectsStore = defineStore('effects', () => {
         image: source.file,
         intensity: intensity.value,
         ...(isCustom.value ? { colors: { ...customColors.value } } : { palette: paletteId.value }),
+        ...(protectSubject.value > 0 ? { protect_subject: protectSubject.value } : {}),
         ...(focusEnabled.value
           ? {
-              foci: foci.value.map(({ x, y, size, strength, ratio }) => ({
+              foci: foci.value.map(({ x, y, size, strength, ratio, color }) => ({
                 x,
                 y,
                 size,
                 strength,
                 ratio,
+                color,
               })),
             }
           : {}),
@@ -353,7 +366,9 @@ export const useEffectsStore = defineStore('effects', () => {
     timer = setTimeout(() => void render(), RENDER_DELAY_MS)
   }
 
-  watch([paletteId, intensity, customColors, focusKey], scheduleRender, { deep: true })
+  watch([paletteId, intensity, customColors, focusKey, protectSubject], scheduleRender, {
+    deep: true,
+  })
 
   // Touching a colour makes it a new look: it is no longer the saved palette that was loaded.
   watch(
@@ -407,8 +422,16 @@ export const useEffectsStore = defineStore('effects', () => {
         images: batchFiles.value,
         intensity: intensity.value,
         ...(isCustom.value ? { colors: { ...customColors.value } } : { palette: paletteId.value }),
+        ...(protectSubject.value > 0 ? { protect_subject: protectSubject.value } : {}),
         ...(spot
-          ? { spotlight: { size: spot.size, strength: spot.strength, ratio: spot.ratio } }
+          ? {
+              spotlight: {
+                size: spot.size,
+                strength: spot.strength,
+                ratio: spot.ratio,
+                color: spot.color,
+              },
+            }
           : {}),
       })
     } catch (error) {
@@ -451,6 +474,8 @@ export const useEffectsStore = defineStore('effects', () => {
     focusSize,
     focusStrength,
     focusRatio,
+    focusColor,
+    protectSubject,
     suggestion,
     faces,
     activeFace,

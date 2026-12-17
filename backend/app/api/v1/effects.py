@@ -111,7 +111,14 @@ def _parse_foci(raw: str | None) -> list[Focus]:
         if spot.x is None or spot.y is None:
             raise InvalidInputError("Indica las dos coordenadas del foco: horizontal y vertical.")
         spots.append(
-            Focus(x=spot.x, y=spot.y, size=spot.size, strength=spot.strength, ratio=spot.ratio)
+            Focus(
+                x=spot.x,
+                y=spot.y,
+                size=spot.size,
+                strength=spot.strength,
+                ratio=spot.ratio,
+                color=spot.color,
+            )
         )
     return spots
 
@@ -180,17 +187,31 @@ async def render_effect(
         str | None,
         Form(
             description=(
-                "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` "
-                "(0..1 of the photo) are required here; `ratio` is the glow's width over height."
+                "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio, color}. `x` and "
+                "`y` (0..1 of the photo) are required here; `ratio` is the glow's width over "
+                "height and `color` a #RRGGBB (white by default)."
             )
         ),
     ] = None,
+    protect_subject: Annotated[
+        float,
+        Form(
+            ge=0,
+            le=1,
+            description=(
+                "How much of its original colours the main subject (the player) keeps: 0 = the "
+                "effect covers everything, 1 = the player stays untouched (macOS Vision)."
+            ),
+        ),
+    ] = 0.0,
 ) -> Response:
     """Applies the gradient map, and optionally spotlights, to a photo. Nothing is stored."""
     stops = _resolve_stops(palette, shadows, midtones, highlights)
     spots = _parse_foci(foci)
     data = await _read_image(image, settings)
-    png = await asyncio.to_thread(apply_gradient_map, data, stops, intensity, spots)
+    png = await asyncio.to_thread(
+        apply_gradient_map, data, stops, intensity, spots, protect_subject
+    )
     return Response(
         content=png,
         media_type="image/png",
@@ -212,7 +233,8 @@ def _parse_batch_foci(raw: str | None) -> tuple[EffectFocus, ...]:
     if len(parsed) > MAX_FOCI:
         raise InvalidInputError(f"Se admiten como mucho {MAX_FOCI} focos.")
     return tuple(
-        EffectFocus(size=s.size, strength=s.strength, x=s.x, y=s.y, ratio=s.ratio) for s in parsed
+        EffectFocus(size=s.size, strength=s.strength, x=s.x, y=s.y, ratio=s.ratio, color=s.color)
+        for s in parsed
     )
 
 
@@ -263,11 +285,22 @@ async def render_effect_batch(
         str | None,
         Form(
             description=(
-                "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and "
-                "`y` out to put the spotlight on each photo's main face."
+                "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio, color}. "
+                "Leave `x` and `y` out to put the spotlight on each photo's main face."
             )
         ),
     ] = None,
+    protect_subject: Annotated[
+        float,
+        Form(
+            ge=0,
+            le=1,
+            description=(
+                "How much of its original colours the main subject (the player) keeps: 0 = the "
+                "effect covers everything, 1 = the player stays untouched (macOS Vision)."
+            ),
+        ),
+    ] = 0.0,
 ) -> Response:
     """The same effect on several photos, returned as one ZIP of PNGs. Nothing is stored."""
     if not images:
@@ -277,9 +310,16 @@ async def render_effect_batch(
     _resolve_stops(palette, shadows, midtones, highlights)  # same validation as /render
     spots = _parse_batch_foci(foci)
     effect = (
-        GenerationEffect(intensity=intensity, colors=(shadows, midtones, highlights), foci=spots)  # type: ignore[arg-type]
+        GenerationEffect(
+            intensity=intensity,
+            colors=(shadows, midtones, highlights),  # type: ignore[arg-type]
+            foci=spots,
+            protect_subject=protect_subject,
+        )
         if any((shadows, midtones, highlights))
-        else GenerationEffect(intensity=intensity, palette=palette, foci=spots)
+        else GenerationEffect(
+            intensity=intensity, palette=palette, foci=spots, protect_subject=protect_subject
+        )
     )
     photos: list[bytes] = []
     for image in images:

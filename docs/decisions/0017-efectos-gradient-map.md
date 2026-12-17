@@ -59,9 +59,26 @@ Al inspeccionarlos:
 - Respuesta en décimas de segundo y resultado reproducible, en cualquier equipo donde arranque el
   backend; sin memoria de GPU ni pesos.
 - La calidad frente a sus retoques es «casi idéntica» en 5 de 6 pares; el par 2 queda más lejos y
-  puede necesitar curvas u otra opacidad (B-39).
+  puede necesitar curvas u otra opacidad (B-39; ver la actualización del final: es un foco, no la paleta).
 - No hay galería ni lote: una foto cada vez, como Pronósticos.
 - El efecto no usa máscaras ni distingue jugadores de fondo; si algún día hace falta, es trabajo
   nuevo (composición o un modelo de segmentación).
 - Tests: backend (paletas, extremos del degradado, intensidad 0, determinismo, tamaño, colores
   propios y entradas inválidas) y frontend (store con debounce y último resultado, pantalla).
+
+## Actualización (B-39, 2026-12-17): el par 2 no es un problema de paleta
+
+Medido con `scripts/b39_pair2_focus.py` (fotos a 310 px de ancho, error medio sobre 255):
+
+- Para cada par se ajustó el **mejor degradado posible** (una tabla libre de 256 entradas por
+  opacidad de mezcla). Las paletas actuales están a 0,1–0,7 de ese mínimo en los seis pares (par 2:
+  15,72 frente a 15,58). Cambiar paradas, curvas u opacidad no puede bajar de ahí: **la paleta
+  del par 2 ya es la mejor posible**, y por eso no se toca.
+- Lo que falta es un **foco**: la retocada tiene una neblina clara alrededor del jugador. Con un
+  foco blanco en (0,44; 0,24), tamaño 0,14 y fuerza 0,67 el error baja de 15,7 a **10,4**. Es más
+  pequeño que el foco del PSD (0,236) y está algo a la izquierda de la cara detectada (0,50; 0,30).
+- En los otros cinco pares el foco por defecto **empeora** el resultado (de 6–10 a 16–22): sus
+  retocadas no llevan ese resplandor, o es mucho más pequeño. El valor por defecto (0,236; 0,67)
+  se queda como está, apagado por defecto.
+- Queda sin explicar un error de ~10 en ese par (retoque manual local); no hay un parámetro
+  global que lo capture.

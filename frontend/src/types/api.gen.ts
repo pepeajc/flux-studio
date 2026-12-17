@@ -799,9 +799,15 @@ export interface components {
             intensity: number;
             /**
              * Foci
-             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height.
+             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio, color}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height and `color` a #RRGGBB (white by default).
              */
             foci?: string | null;
+            /**
+             * Protect Subject
+             * @description How much of its original colours the main subject (the player) keeps: 0 = the effect covers everything, 1 = the player stays untouched (macOS Vision).
+             * @default 0
+             */
+            protect_subject: number;
         };
         /** Body_render_effect_batch_api_v1_effects_render_batch_post */
         Body_render_effect_batch_api_v1_effects_render_batch_post: {
@@ -831,9 +837,15 @@ export interface components {
             intensity: number;
             /**
              * Foci
-             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and `y` out to put the spotlight on each photo's main face.
+             * @description JSON list (up to 5) of spotlights: {x, y, size, strength, ratio, color}. Leave `x` and `y` out to put the spotlight on each photo's main face.
              */
             foci?: string | null;
+            /**
+             * Protect Subject
+             * @description How much of its original colours the main subject (the player) keeps: 0 = the effect covers everything, 1 = the player stays untouched (macOS Vision).
+             * @default 0
+             */
+            protect_subject: number;
         };
         /** Body_suggest_focus_api_v1_effects_focus_post */
         Body_suggest_focus_api_v1_effects_focus_post: {
@@ -1007,6 +1019,11 @@ export interface components {
              * @default 1
              */
             ratio: number;
+            /**
+             * Color
+             * @default #FFFFFF
+             */
+            color: string;
         };
         /**
          * EffectFocusSuggestion
@@ -1135,6 +1152,11 @@ export interface components {
             intensity: number;
             /** Foci */
             foci?: components["schemas"]["EffectFocusSettings"][];
+            /**
+             * Protect Subject
+             * @default 0
+             */
+            protect_subject: number;
         };
         /**
          * GenerationLora

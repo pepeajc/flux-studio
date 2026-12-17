@@ -200,13 +200,51 @@ describe('effects store', () => {
       await vi.advanceTimersByTimeAsync(200)
       expect(render).toHaveBeenCalledTimes(1)
       expect(render.mock.calls[0]![0].foci).toEqual([
-        { x: 0.4, y: 0.2, size: 0.236, strength: 0.67, ratio: 1 },
+        { x: 0.4, y: 0.2, size: 0.236, strength: 0.67, ratio: 1, color: '#ffffff' },
       ])
 
       store.moveFocus(0.7, 0.6)
       await vi.advanceTimersByTimeAsync(200)
       expect(render).toHaveBeenCalledTimes(2)
       expect(render.mock.calls[1]![0].foci?.[0]).toMatchObject({ x: 0.7, y: 0.6 })
+    })
+
+    it('starts white and sends its own colour per spotlight, even in the batch', async () => {
+      const { store, render } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(0)
+      expect(store.focusColor).toBe('#ffffff')
+
+      store.focusEnabled = true
+      store.focusColor = '#ff8800'
+      store.addFocus()
+      await vi.advanceTimersByTimeAsync(200)
+      const foci = render.mock.calls[render.mock.calls.length - 1]![0].foci
+      expect(foci?.map((spot) => spot.color)).toEqual(['#ff8800', '#ffffff'])
+
+      store.selectFocus(0)
+      expect(store.focusColor).toBe('#ff8800')
+
+      const batch = vi.spyOn(api, 'renderEffectBatch').mockResolvedValue(new Blob(['zip']))
+      store.addBatchFiles([photo()])
+      await store.renderBatch()
+      expect(batch.mock.calls[0]![0].spotlight?.color).toBe('#ff8800')
+    })
+
+    it('sends the player protection only when it is on, and re-renders when it changes', async () => {
+      const { store, render } = await loadedStore()
+      await store.setFile(photo())
+      await vi.advanceTimersByTimeAsync(200)
+      expect(render.mock.calls[render.mock.calls.length - 1]![0].protect_subject).toBeUndefined()
+
+      store.protectSubject = 0.8
+      await vi.advanceTimersByTimeAsync(200)
+      expect(render.mock.calls[render.mock.calls.length - 1]![0].protect_subject).toBe(0.8)
+
+      const batch = vi.spyOn(api, 'renderEffectBatch').mockResolvedValue(new Blob(['zip']))
+      store.addBatchFiles([photo()])
+      await store.renderBatch()
+      expect(batch.mock.calls[0]![0].protect_subject).toBe(0.8)
     })
 
     it('does not re-render when the spotlight changes while it is off', async () => {
@@ -272,8 +310,8 @@ describe('effects store', () => {
       store.removeFocus(2)
       await vi.advanceTimersByTimeAsync(200)
       expect(render.mock.calls[render.mock.calls.length - 1]![0].foci).toEqual([
-        { x: 0.4, y: 0.2, size: 0.236, strength: 0.67, ratio: 1 },
-        { x: 0.8, y: 0.7, size: 0.1, strength: 0.67, ratio: 2 },
+        { x: 0.4, y: 0.2, size: 0.236, strength: 0.67, ratio: 1, color: '#ffffff' },
+        { x: 0.8, y: 0.7, size: 0.1, strength: 0.67, ratio: 2, color: '#ffffff' },
       ])
     })
 
@@ -494,6 +532,7 @@ describe('effects store batch', () => {
       size: store.focusSize,
       strength: store.focusStrength,
       ratio: 1,
+      color: '#ffffff',
     })
   })
 

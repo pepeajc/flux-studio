@@ -106,6 +106,8 @@ class EffectFocus:
     y: float | None = None
     # Glow width over height: 1 is a circle.
     ratio: float = 1.0
+    # Colour of the glow (#RRGGBB); white is the classic soft light.
+    color: str = "#FFFFFF"
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +121,8 @@ class GenerationEffect:
     palette: str | None = None
     colors: tuple[str, str, str] | None = None
     foci: tuple[EffectFocus, ...] = ()
+    # How much of its original colours the main subject keeps (0 = the effect covers everything).
+    protect_subject: float = 0.0
 
 
 @dataclass(slots=True)
