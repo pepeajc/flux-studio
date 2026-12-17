@@ -3,7 +3,7 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-17 (B-38: texto central y ambas órdenes)
+**Última actualización:** 2026-12-17 (B-39 y B-38 verificados)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
@@ -178,4 +178,5 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-17 | B-38: la persona usuaria verifica en el navegador el lote de pronósticos con ZIP. Sin cambios de código; queda «VS»/fecha y las dos órdenes local/visitante. |
 | 2026-12-17 | B-38: texto central opcional (`text`, `text_size`, `text_x`, `text_y`, `text_color`; Impact del sistema con contorno y sombra, se encoge si no cabe) en `/pronosticos/render` y `/batch`, y `both_orders` en el lote. Controles en la pantalla (texto, 3 deslizadores, color, «Usar «VS»», casilla de ambas órdenes). Sin dependencias ni migración. Tests: backend +9 / frontend +4; `make check` en verde. Verificado por la persona usuaria en el navegador. |
 | 2026-12-17 | B-39 restos: medido el par 2 (la paleta ya es la mejor posible; falta un foco, ADR 0017) y foco de color (`color` en el foco, Superponer con ese color, selector en `/efectos`, ADR 0018). Pelicans añadido a los logos (30 de 30). Proteger al jugador principal (`services/effects/subject.py`, Vision, caché de 8 fotos; `protect_subject` en `/effects/render`, `render-batch` y el efecto de la edición; deslizador en `/efectos` y casilla en el editor). Tests: backend +17 / frontend +6; `make check` en verde. Sin verificar en el navegador. |
+| 2026-12-17 | La persona usuaria verifica en el navegador B-39 (efectos: foco de color, proteger al jugador) y B-38 (texto central, ambas órdenes); pasan a «Hechas» en el backlog. Sin cambios de código. Siguiente: Fase 7 (B-31 espera ejemplos de encabezado; B-30 espera un estilo). |
 | 2026-12-13 | Verificados en el navegador (motor simulado, almacenamiento temporal) B-27 (motor primero, LoRA en «Ajustes avanzados», «Quitar LoRA») y B-13 («Seguir editando» y «Repetir con otros ajustes»). Corregido un «.:» sobrante en el aviso de LoRA cuando el motor compatible no está instalado. Tests: 208 backend / 222 frontend (+1); `make check` en verde. |
