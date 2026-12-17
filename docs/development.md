@@ -156,7 +156,8 @@ cd backend && uv run ../scripts/sync_pronostico_logos.py
   escalada, no a su tamaño de exportación. El panel usa una fila de grid de altura fija; si la
   fila crece con la altura intrínseca de la imagen, la recorta.
 - Un equipo sin logo se lista con `has_logo=false` y el render responde 409 `not_installed`.
-  New Orleans Pelicans no tiene archivo; el logo disponible de Cavaliers es una «C».
+  Los 30 equipos tienen logo (Pelicans se rasterizó desde su SVG con Chrome en modo headless y
+  fondo transparente; el de Cavaliers es la «C» suelta, y es el que se quiere).
 - Sin persistencia: el PNG vuelve en `POST /pronosticos/render` y no se guarda en `storage/` ni en
   el historial. La descarga la hace el navegador desde el mismo blob de la vista previa.
 - El catálogo (30 equipos) y los colores de fondo están en

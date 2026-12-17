@@ -55,6 +55,6 @@ plugins = ["pydantic.mypy"]
 
 # ML libraries and PyObjC ship no type stubs; they are imported lazily behind typed wrappers.
 [[tool.mypy.overrides]]
-module = ["mflux.*", "mlx.*", "Vision", "Vision.*"]
+module = ["mflux.*", "mlx.*", "Vision", "Vision.*", "Quartz", "Quartz.*", "Foundation", "Foundation.*"]
 ignore_missing_imports = true
 follow_imports = "skip"

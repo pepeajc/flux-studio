@@ -250,6 +250,10 @@ const promptLength = computed(() => editor.prompt.length)
           <input v-model="editor.effectFocus" type="checkbox" :disabled="editor.isRunning" />
           Foco de luz en la cara principal
         </label>
+        <label class="check">
+          <input v-model="editor.effectProtect" type="checkbox" :disabled="editor.isRunning" />
+          Proteger al jugador principal
+        </label>
       </template>
       <p class="hint muted">
         Se aplica al resultado con cualquier motor. Para ajustar la foto con más detalle, usa

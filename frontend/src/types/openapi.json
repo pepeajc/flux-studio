@@ -2326,7 +2326,15 @@
               }
             ],
             "title": "Foci",
-            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height."
+            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio, color}. `x` and `y` (0..1 of the photo) are required here; `ratio` is the glow's width over height and `color` a #RRGGBB (white by default)."
+          },
+          "protect_subject": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Protect Subject",
+            "description": "How much of its original colours the main subject (the player) keeps: 0 = the effect covers everything, 1 = the player stays untouched (macOS Vision).",
+            "default": 0.0
           }
         },
         "type": "object",
@@ -2410,7 +2418,15 @@
               }
             ],
             "title": "Foci",
-            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio}. Leave `x` and `y` out to put the spotlight on each photo's main face."
+            "description": "JSON list (up to 5) of spotlights: {x, y, size, strength, ratio, color}. Leave `x` and `y` out to put the spotlight on each photo's main face."
+          },
+          "protect_subject": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Protect Subject",
+            "description": "How much of its original colours the main subject (the player) keeps: 0 = the effect covers everything, 1 = the player stays untouched (macOS Vision).",
+            "default": 0.0
           }
         },
         "type": "object",
@@ -2811,6 +2827,12 @@
             "minimum": 0.25,
             "title": "Ratio",
             "default": 1.0
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "default": "#FFFFFF"
           }
         },
         "type": "object",
@@ -3132,6 +3154,13 @@
             "type": "array",
             "maxItems": 5,
             "title": "Foci"
+          },
+          "protect_subject": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Protect Subject",
+            "default": 0.0
           }
         },
         "type": "object",

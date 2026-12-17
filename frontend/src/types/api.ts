@@ -186,6 +186,8 @@ export interface EffectFocus {
   strength: number
   /** Glow width over height: 1 is a circle, above 1 an ellipse stretched sideways. */
   ratio: number
+  /** Glow colour as #RRGGBB; white is the classic soft light. */
+  color: string
 }
 
 /** Most spotlights one effect can have (`MAX_FOCI` in backend/app/schemas/effects.py). */
@@ -203,7 +205,9 @@ export interface EffectBatchPayload {
   colors?: { shadows: string; midtones: string; highlights: string }
   intensity: number
   /** One spotlight without position: it goes on each photo's main face. */
-  spotlight?: { size: number; strength: number; ratio: number }
+  spotlight?: { size: number; strength: number; ratio: number; color: string }
+  /** 0 to 1: how much of its original colours the main subject keeps (0 or absent: none). */
+  protect_subject?: number
 }
 
 /** What `POST /api/v1/effects/render` takes besides the photo (multipart form fields). */
@@ -217,4 +221,6 @@ export interface EffectRenderPayload {
   intensity: number
   /** Optional spotlights over the result. */
   foci?: EffectFocus[]
+  /** 0 to 1: how much of its original colours the main subject keeps (0 or absent: none). */
+  protect_subject?: number
 }

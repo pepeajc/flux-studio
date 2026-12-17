@@ -80,6 +80,8 @@ export const useEditorStore = defineStore('editor', () => {
   const effectPalette = ref('')
   const effectIntensity = ref(0.7)
   const effectFocus = ref(false)
+  /** The main subject (the player) keeps its own colours. */
+  const effectProtect = ref(false)
   const job = shallowRef<JobState>({ status: 'idle' })
   let controller: AbortController | null = null
 
@@ -181,11 +183,18 @@ export const useEditorStore = defineStore('editor', () => {
     return {
       ...(saved ? { colors: { ...saved.colors } } : { palette: effectPalette.value }),
       intensity: effectIntensity.value,
+      protect_subject: effectProtect.value ? 1 : 0,
       // No x/y: the backend finds the main face in the result itself.
       ...(effectFocus.value
         ? {
             foci: [
-              { size: effects.defaultFocusSize, strength: effects.defaultFocusStrength, ratio: 1 },
+              {
+                size: effects.defaultFocusSize,
+                strength: effects.defaultFocusStrength,
+                ratio: 1,
+                // The editor's automatic spotlight is the classic white soft light.
+                color: '#ffffff',
+              },
             ],
           }
         : {}),
@@ -259,6 +268,7 @@ export const useEditorStore = defineStore('editor', () => {
       const blob = await api.renderEffect({
         image: source.file,
         intensity: wanted.intensity,
+        ...(wanted.protect_subject ? { protect_subject: wanted.protect_subject } : {}),
         ...(wanted.colors
           ? { colors: { ...wanted.colors } }
           : { palette: wanted.palette ?? undefined }),
@@ -343,6 +353,7 @@ export const useEditorStore = defineStore('editor', () => {
     // "Repeat" restores the effect; "continue" starts clean so it is not applied twice.
     effectEnabled.value = false
     effectFocus.value = false
+    effectProtect.value = false
     if (mode === 'repeat' && generation.effect) {
       const used = generation.effect
       let palette = used.palette ?? ''
@@ -364,6 +375,7 @@ export const useEditorStore = defineStore('editor', () => {
         effectPalette.value = palette
         effectIntensity.value = used.intensity ?? effectIntensity.value
         effectFocus.value = (used.foci?.length ?? 0) > 0
+        effectProtect.value = (used.protect_subject ?? 0) > 0
       }
     }
 
@@ -471,6 +483,7 @@ export const useEditorStore = defineStore('editor', () => {
     effectPalette,
     effectIntensity,
     effectFocus,
+    effectProtect,
     effect,
     effectPreviewUrl,
     effectPreviewBusy,

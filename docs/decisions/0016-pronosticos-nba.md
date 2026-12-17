@@ -98,5 +98,5 @@ con contorno de contraste y sombra para leerse sobre cualquier color. Se ajusta 
 hasta el 90 % del ancho. Tipografía: Impact (o Arial Black/Bold) del sistema macOS y, si no
 existen, la de Pillow; no se incluye ninguna fuente en el repositorio. En el lote, el mismo texto
 va en todas las imágenes. La opción `both_orders` genera también B-A (n·(n-1): 870 con los 30
-equipos, 812 con los 29 que tienen logo) con nombres de archivo distintos. Sin dependencias
+equipos; hasta el 2026-12-17 eran 812, con los 29 que tenían logo) con nombres de archivo distintos. Sin dependencias
 nuevas ni migración. Sigue fuera el escudo variable (B-31).

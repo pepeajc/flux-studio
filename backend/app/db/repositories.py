@@ -187,6 +187,7 @@ def _effect_from_json(raw: str | None) -> GenerationEffect | None:
         palette=data.get("palette"),
         colors=(colors[0], colors[1], colors[2]) if colors else None,
         foci=tuple(EffectFocus(**focus) for focus in foci),
+        protect_subject=data.get("protect_subject", 0.0),
     )
 
 

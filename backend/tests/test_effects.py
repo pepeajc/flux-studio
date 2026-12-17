@@ -22,6 +22,7 @@ from app.services.effects.focus import (
 from app.services.effects.gradient_map import (
     PALETTES,
     Focus,
+    _overlay_luts,
     apply_gradient_map,
     custom_stops,
 )
@@ -506,3 +507,172 @@ def test_render_batch_names_the_photo_that_is_not_an_image(client: TestClient) -
 
     assert response.status_code == 422
     assert "rota.png" in response.json()["error"]["message"]
+
+
+def _rgb_at(png: bytes, point: tuple[int, int]) -> tuple[int, int, int]:
+    pixel = Image.open(io.BytesIO(png)).convert("RGB").getpixel(point)
+    assert isinstance(pixel, tuple)
+    return int(pixel[0]), int(pixel[1]), int(pixel[2])
+
+
+def test_a_white_spotlight_is_the_classic_soft_light_for_every_level() -> None:
+    red, green, blue = (_overlay_luts("#FFFFFF")[i * 256 : (i + 1) * 256] for i in range(3))
+    expected = [min(255, 2 * level) for level in range(256)]
+
+    assert red == green == blue == expected
+
+
+def test_a_coloured_spotlight_tints_its_centre_and_leaves_the_rest() -> None:
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
+    red = Focus(x=0.25, y=0.5, size=0.1, strength=1.0, color="#ff0000")
+    lit = apply_gradient_map(_grey(), stops, 0.0, [red])
+
+    # Overlay on a dark pixel is 2 * base * source: red doubles, green and blue go to black.
+    assert _rgb_at(lit, (50, 50)) == (120, 0, 0)
+    assert _rgb_at(lit, (190, 50)) == (60, 60, 60)
+
+
+def test_spotlights_of_different_colours_each_keep_their_own() -> None:
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
+    spots = [
+        Focus(0.2, 0.5, 0.08, 1.0, color="#ff0000"),
+        Focus(0.8, 0.5, 0.08, 1.0, color="#0000ff"),
+    ]
+    both = apply_gradient_map(_grey((400, 200)), stops, 0.0, spots)
+
+    assert _rgb_at(both, (80, 100)) == (120, 0, 0)
+    assert _rgb_at(both, (320, 100)) == (0, 0, 120)
+    assert _rgb_at(both, (200, 100)) == (60, 60, 60)
+
+
+def test_render_accepts_a_spotlight_colour_and_rejects_a_bad_one(client: TestClient) -> None:
+    def render(color: str) -> int:
+        spot = {"x": 0.5, "y": 0.5, "size": 0.1, "strength": 1.0, "color": color}
+        response = client.post(
+            f"{URL}/render",
+            files={"image": ("foto.png", _grey((320, 200)), "image/png")},
+            data={
+                "shadows": "#3c3c3c",
+                "midtones": "#3c3c3c",
+                "highlights": "#3c3c3c",
+                "intensity": "0",
+                "foci": json.dumps([spot]),
+            },
+        )
+        if response.status_code == 200:
+            assert _rgb_at(response.content, (160, 100)) == (0, 120, 0)
+        return response.status_code
+
+    assert render("#00ff00") == 200
+    assert render("verde") == 422
+
+
+def _left_half_mask(size: tuple[int, int]) -> Image.Image:
+    mask = Image.new("L", size, 0)
+    mask.paste(255, (0, 0, size[0] // 2, size[1]))
+    return mask
+
+
+def test_protecting_the_subject_gives_its_original_colours_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.services.effects.gradient_map.main_subject_mask",
+        lambda data: _left_half_mask((200, 100)),
+    )
+    stops = custom_stops("#ff0000", "#ff0000", "#ff0000")  # everything turns red
+    photo = _grey(level=90)
+
+    plain = apply_gradient_map(photo, stops, 1.0)
+    full = apply_gradient_map(photo, stops, 1.0, protect_subject=1.0)
+    half = apply_gradient_map(photo, stops, 1.0, protect_subject=0.5)
+
+    assert _rgb_at(plain, (50, 50)) == _rgb_at(plain, (150, 50)) == (255, 0, 0)
+    assert _rgb_at(full, (50, 50)) == (90, 90, 90)  # the subject keeps its colours
+    assert _rgb_at(full, (150, 50)) == (255, 0, 0)  # the background still gets the effect
+    red, green, blue = _rgb_at(half, (50, 50))
+    assert 160 < red < 180 and 40 < green < 50 and green == blue  # half way
+
+
+def test_without_a_subject_or_without_protection_the_effect_covers_everything(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stops = custom_stops("#ff0000", "#ff0000", "#ff0000")
+    photo = _grey(level=90)
+    plain = apply_gradient_map(photo, stops, 1.0)
+
+    def never(_: bytes) -> Image.Image:
+        raise AssertionError("the segmentation must not run with protection off")
+
+    monkeypatch.setattr("app.services.effects.gradient_map.main_subject_mask", never)
+    assert apply_gradient_map(photo, stops, 1.0, protect_subject=0.0) == plain
+
+    monkeypatch.setattr("app.services.effects.gradient_map.main_subject_mask", lambda data: None)
+    assert apply_gradient_map(photo, stops, 1.0, protect_subject=1.0) == plain
+
+
+def test_a_spotlight_still_lights_the_protected_subject(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "app.services.effects.gradient_map.main_subject_mask",
+        lambda data: _left_half_mask((200, 100)),
+    )
+    stops = custom_stops("#3c3c3c", "#3c3c3c", "#3c3c3c")
+    spot = Focus(x=0.25, y=0.5, size=0.1, strength=1.0)
+    lit = apply_gradient_map(_grey(), stops, 0.0, [spot], protect_subject=1.0)
+
+    assert _brightness(lit, (50, 50)) == 120
+
+
+def test_render_protects_the_subject_and_validates_the_amount(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "app.services.effects.gradient_map.main_subject_mask",
+        lambda data: _left_half_mask((200, 100)),
+    )
+
+    def render(amount: str) -> tuple[int, bytes]:
+        response = client.post(
+            f"{URL}/render",
+            files={"image": ("foto.png", _grey(level=90), "image/png")},
+            data={
+                "shadows": "#ff0000",
+                "midtones": "#ff0000",
+                "highlights": "#ff0000",
+                "intensity": "1",
+                "protect_subject": amount,
+            },
+        )
+        return response.status_code, response.content
+
+    status, png = render("1")
+    assert status == 200
+    assert _rgb_at(png, (50, 50)) == (90, 90, 90)
+    assert _rgb_at(png, (150, 50)) == (255, 0, 0)
+    assert render("1.5")[0] == 422
+
+
+def test_render_batch_accepts_the_protection(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import zipfile
+
+    monkeypatch.setattr(
+        "app.services.effects.gradient_map.main_subject_mask",
+        lambda data: _left_half_mask((200, 100)),
+    )
+    response = client.post(
+        f"{URL}/render-batch",
+        files=[("images", ("a.png", _grey(level=90), "image/png"))],
+        data={
+            "shadows": "#ff0000",
+            "midtones": "#ff0000",
+            "highlights": "#ff0000",
+            "intensity": "1",
+            "protect_subject": "1",
+        },
+    )
+
+    assert response.status_code == 200
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    assert _rgb_at(archive.read(archive.namelist()[0]), (50, 50)) == (90, 90, 90)

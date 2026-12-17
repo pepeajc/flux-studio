@@ -118,6 +118,34 @@ describe('EfectosView', () => {
     expect(wrapper.find('#efecto-focus-strength').exists()).toBe(true)
   })
 
+  it('has a slider to protect the main player', async () => {
+    const wrapper = await mountView()
+    const store = useEffectsStore()
+
+    expect(store.protectSubject).toBe(0)
+    await wrapper.get('#efecto-protect').setValue('0.6')
+
+    expect(store.protectSubject).toBe(0.6)
+    expect(wrapper.text()).toContain('Proteger al jugador')
+    expect(wrapper.text()).toContain('60 %')
+  })
+
+  it('changes the spotlight colour and goes back to white', async () => {
+    const wrapper = await mountView()
+    const store = useEffectsStore()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+
+    const white = wrapper.findAll('button').find((item) => item.text() === 'Blanco')!
+    expect(white.attributes('disabled')).toBeDefined()
+
+    await wrapper.get('input[aria-label="Color del foco"]').setValue('#ff0000')
+    expect(store.focusColor).toBe('#ff0000')
+    expect(white.attributes('disabled')).toBeUndefined()
+
+    await white.trigger('click')
+    expect(store.focusColor).toBe('#ffffff')
+  })
+
   it('explains that the spotlight sits on the main face and lets you go back to it', async () => {
     const wrapper = await mountView()
     await chooseFile()

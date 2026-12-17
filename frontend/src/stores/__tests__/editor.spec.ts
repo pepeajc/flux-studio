@@ -559,7 +559,11 @@ describe('editor store with a colour effect', () => {
     void editor.run()
 
     expect(editor.effectPalette).toBe('ambar')
-    expect(engine.lastRequest?.effect).toEqual({ palette: 'ambar', intensity: 0.66 })
+    expect(engine.lastRequest?.effect).toEqual({
+      palette: 'ambar',
+      intensity: 0.66,
+      protect_subject: 0,
+    })
   })
 
   it('sends the palette, intensity and an automatic spotlight, with whichever engine', async () => {
@@ -575,7 +579,8 @@ describe('editor store with a colour effect', () => {
     expect(engine.lastRequest?.effect).toEqual({
       palette: 'indigo',
       intensity: 0.5,
-      foci: [{ size: 0.236, strength: 0.67, ratio: 1 }],
+      protect_subject: 0,
+      foci: [{ size: 0.236, strength: 0.67, ratio: 1, color: '#ffffff' }],
     })
   })
 
@@ -634,19 +639,23 @@ describe('editor store with a colour effect', () => {
       effect: {
         palette: 'indigo',
         intensity: 0.4,
-        foci: [{ size: 0.2, strength: 0.5, ratio: 1 }],
+        protect_subject: 1,
+        foci: [{ size: 0.2, strength: 0.5, ratio: 1, color: '#ffffff' }],
       },
     })
 
     await editor.loadFromGeneration(generation, 'repeat')
+    expect(editor.effectProtect).toBe(true)
     expect(editor.effect).toEqual({
       palette: 'indigo',
       intensity: 0.4,
-      foci: [{ size: 0.236, strength: 0.67, ratio: 1 }],
+      protect_subject: 1,
+      foci: [{ size: 0.236, strength: 0.67, ratio: 1, color: '#ffffff' }],
     })
 
     await editor.loadFromGeneration(generation, 'continue')
     expect(editor.effect).toBeNull()
+    expect(editor.effectProtect).toBe(false)
   })
 
   it('sends a saved palette as its three colours and its intensity', async () => {
@@ -662,6 +671,7 @@ describe('editor store with a colour effect', () => {
     expect(engine.lastRequest?.effect).toEqual({
       colors: { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' },
       intensity: 0.55,
+      protect_subject: 0,
     })
   })
 
@@ -680,7 +690,7 @@ describe('editor store with a colour effect', () => {
     const colors = { shadows: '#112233', midtones: '#aa5500', highlights: '#ffeedd' }
 
     await editor.loadFromGeneration(
-      generationFixture({ output, effect: { colors, intensity: 0.55 } }),
+      generationFixture({ output, effect: { colors, intensity: 0.55, protect_subject: 0 } }),
       'repeat',
     )
     expect(editor.effectPalette).toBe('saved:mia-1')
@@ -689,7 +699,7 @@ describe('editor store with a colour effect', () => {
     await editor.loadFromGeneration(
       generationFixture({
         output,
-        effect: { colors: { ...colors, midtones: '#000000' }, intensity: 0.5 },
+        effect: { colors: { ...colors, midtones: '#000000' }, intensity: 0.5, protect_subject: 0 },
       }),
       'repeat',
     )

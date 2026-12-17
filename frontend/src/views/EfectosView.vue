@@ -361,6 +361,25 @@ async function downloadBatch() {
           </div>
 
           <div class="field">
+            <label for="efecto-protect" class="label">
+              Proteger al jugador
+              <span class="muted tabular">{{ Math.round(store.protectSubject * 100) }} %</span>
+            </label>
+            <input
+              id="efecto-protect"
+              v-model.number="store.protectSubject"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+            />
+            <p class="muted hint">
+              El jugador principal conserva sus colores y el efecto solo cambia el resto. Si no se
+              detecta a nadie, se aplica a toda la foto. El foco de luz sí lo ilumina.
+            </p>
+          </div>
+
+          <div class="field">
             <label class="check">
               <input v-model="store.focusEnabled" type="checkbox" />
               <span class="label">Foco de luz</span>
@@ -428,6 +447,19 @@ async function downloadBatch() {
                 max="2"
                 step="0.1"
               />
+              <div class="color-row">
+                <label class="color">
+                  <span class="muted">Color del foco</span>
+                  <input v-model="store.focusColor" type="color" aria-label="Color del foco" />
+                </label>
+                <UiButton
+                  variant="ghost"
+                  :disabled="store.focusColor.toLowerCase() === '#ffffff'"
+                  @click="store.focusColor = '#ffffff'"
+                >
+                  Blanco
+                </UiButton>
+              </div>
               <div class="focus-actions">
                 <UiButton v-if="store.faces.length > 1" variant="ghost" @click="store.nextFace">
                   Otra cara ({{ (store.activeFace ?? -1) + 1 || '–' }}/{{ store.faces.length }})
@@ -716,6 +748,16 @@ async function downloadBatch() {
   display: block;
   height: 1.25rem;
   border-radius: 3px;
+}
+
+.color-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.color-row .color {
+  flex: 1;
 }
 
 .colors {
