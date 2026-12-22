@@ -23,11 +23,11 @@ src/
   main.ts                bootstrap (Pinia + Router)
   App.vue                shell: AppRail + topbar (EngineStatus) + RouterView; sondeo de /health
   router/                rutas con meta.title; vistas con lazy import
-  views/                 vistas de ruta finas (Editor, History, Pronósticos, Datasets, DatasetDetail, Trainings, Models, Settings)
-  modules/<feature>/     componentes y helpers de cada dominio (editor/, history/, lora/, models/, system/)
+  views/                 vistas de ruta finas (Editor, History, Pronósticos, Efectos, Batches, BatchDetail, Presets, Datasets, DatasetDetail, Trainings, Models, Settings)
+  modules/<feature>/     componentes y helpers de cada dominio (editor/, history/, lora/, models/, system/, batches/)
   components/ui/         primitivas: UiButton, UiBadge, UiPanel, UiSegmented, AsyncState
   components/layout/     AppRail, EngineStatus, AppIcon
-  stores/                Pinia setup stores: system, models, editor (sesión de edición, LoRA), history, datasets, trainings (SSE), loras, pronosticos
+  stores/                Pinia setup stores: system, models, editor (sesión de edición, LoRA), history, datasets, trainings (SSE), loras, pronosticos, effects, presets, batches (sondeo)
   composables/           useRemote: máquina de estados de datos remotos
   services/api.ts        ÚNICO punto de acceso a la API (fetch tipado, ApiError)
   services/generation/   GenerationEngine (contrato de jobs) + apiEngine (POST /generations + SSE)

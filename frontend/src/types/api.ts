@@ -224,3 +224,32 @@ export interface EffectRenderPayload {
   /** 0 to 1: how much of its original colours the main subject keeps (0 or absent: none). */
   protect_subject?: number
 }
+
+// ---- Presets and batches for ContentCreator — `backend/app/schemas/batches.py` (B-40, ADR 0019).
+
+/** What is done to an image: a camera angle, a colour effect, or both. */
+export type Treatment = Schemas['TreatmentSchema']
+
+/** Body of `POST /presets` and `PUT /presets/{id}`. */
+export type PresetInput = Schemas['PresetBody']
+
+/** A saved preset, with its estimate per image on the M4. */
+export type Preset = Schemas['PresetResponse']
+
+/** The copy of a preset a batch keeps (editing the preset does not change it). */
+export type PresetSnapshot = Schemas['PresetSnapshotSchema']
+
+export type BatchStatus = Schemas['BatchStatus']
+export type BatchItemStatus = Schemas['BatchItemStatus']
+
+/** One image of a batch, with its result once completed. */
+export type BatchItem = Schemas['BatchItemResponse']
+
+/** `GET /api/v1/batches/{id}`. */
+export type Batch = Schemas['BatchResponse']
+
+/** `GET /api/v1/batches`. */
+export type BatchPage = Schemas['BatchPage']
+
+/** Most images one batch takes (`MAX_BATCH_IMAGES` in backend/app/schemas/batches.py). */
+export const MAX_BATCH_IMAGES = 50

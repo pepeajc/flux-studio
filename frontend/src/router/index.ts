@@ -44,6 +44,25 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/EfectosView.vue'),
   },
   {
+    // Batches sent by ContentCreator and processed with a preset (B-40, ADR 0019).
+    path: '/lotes',
+    name: 'lotes',
+    meta: { title: 'Lotes' },
+    component: () => import('@/views/BatchesView.vue'),
+  },
+  {
+    path: '/lotes/:id',
+    name: 'lote',
+    meta: { title: 'Lotes' },
+    component: () => import('@/views/BatchDetailView.vue'),
+  },
+  {
+    path: '/presets',
+    name: 'presets',
+    meta: { title: 'Presets' },
+    component: () => import('@/views/PresetsView.vue'),
+  },
+  {
     // The LoRA Studio: datasets to train on and the training runs themselves.
     path: '/lora',
     redirect: '/lora/trainings',

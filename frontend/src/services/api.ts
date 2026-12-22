@@ -1,5 +1,11 @@
 import type {
   AssetInfo,
+  Batch,
+  BatchItem,
+  BatchPage,
+  Preset,
+  PresetInput,
+  Treatment,
   CleanupResult,
   DatasetCreatePayload,
   DatasetItemResponse,
@@ -339,4 +345,53 @@ export const api = {
     form.append('image', image)
     return request<EffectFocusSuggestion>('/effects/focus', { method: 'POST', body: form })
   },
+
+  /** Saved presets (`angle?` + `effect?`), by name (B-40). */
+  getPresets: () => request<Preset[]>('/presets'),
+  createPreset: (body: PresetInput) =>
+    request<Preset>('/presets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  /** Replaces a preset; batches already created keep their copy. */
+  updatePreset: (presetId: string, body: PresetInput) =>
+    request<Preset>(`/presets/${encodeURIComponent(presetId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  deletePreset: async (presetId: string) => {
+    await send(`/presets/${encodeURIComponent(presetId)}`, { method: 'DELETE' })
+  },
+
+  getBatches: (limit: number, offset: number) =>
+    request<BatchPage>(`/batches?limit=${limit}&offset=${offset}`),
+  getBatch: (batchId: string) => request<Batch>(`/batches/${encodeURIComponent(batchId)}`),
+  /** Queues every image with a copy of the preset; `refs` pairs each image with its id. */
+  createBatch: (payload: { presetId: string; images: File[]; refs: string[]; label?: string }) => {
+    const form = new FormData()
+    form.append('preset_id', payload.presetId)
+    for (const image of payload.images) form.append('images', image)
+    form.append('refs', JSON.stringify(payload.refs))
+    if (payload.label) form.append('label', payload.label)
+    form.append('source', 'flux-studio')
+    return request<Batch>('/batches', { method: 'POST', body: form }, BATCH_TIMEOUT_MS)
+  },
+  /** Cancels the queued images; the running one stops at its next checkpoint. */
+  cancelBatch: (batchId: string) =>
+    request<Batch>(`/batches/${encodeURIComponent(batchId)}/cancel`, { method: 'POST' }),
+  /** Runs one image again: with `override` for it only, or with the batch's preset (null). */
+  rerunBatchItem: (batchId: string, itemId: string, override: Treatment | null) =>
+    request<BatchItem>(
+      `/batches/${encodeURIComponent(batchId)}/items/${encodeURIComponent(itemId)}/rerun`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(override ?? {}),
+      },
+    ),
+  /** Deletes the batch with its files. Refused with 409 while it runs. */
+  deleteBatch: (batchId: string) =>
+    request<DeletionResult>(`/batches/${encodeURIComponent(batchId)}`, { method: 'DELETE' }),
 }

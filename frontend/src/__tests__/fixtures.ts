@@ -6,6 +6,9 @@ import {
 } from '@/services/generation'
 import type {
   AssetInfo,
+  Batch,
+  BatchItem,
+  Preset,
   DatasetItemResponse,
   DatasetResponse,
   GenerationResponse,
@@ -481,4 +484,68 @@ export const effectPalettesFixture: EffectPalettesResponse = {
   default_intensity: 0.7,
   default_focus_size: 0.236,
   default_focus_strength: 0.67,
+}
+
+// ---- Presets and batches (B-40).
+
+export function presetFixture(overrides: Partial<Preset> = {}): Preset {
+  return {
+    id: 'preset-1',
+    name: 'Portada NBA',
+    angle: null,
+    effect: { palette: 'ambar', colors: null, intensity: 0.66, foci: [], protect_subject: 0 },
+    uses_angle_engine: false,
+    estimated_seconds_per_image: 2,
+    created_at: '2026-12-22T10:00:00Z',
+    updated_at: '2026-12-22T10:00:00Z',
+    ...overrides,
+  }
+}
+
+export function batchItemFixture(overrides: Partial<BatchItem> = {}): BatchItem {
+  return {
+    id: 'item-1',
+    position: 1,
+    external_ref: 'cc-img-1',
+    status: 'completed',
+    step: null,
+    total_steps: null,
+    error_kind: null,
+    error_message: null,
+    input_asset_id: 'in-1',
+    input_thumbnail_id: 'in-thumb-1',
+    output_asset_id: 'out-1',
+    output_thumbnail_id: 'out-thumb-1',
+    generation_id: null,
+    override: null,
+    updated_at: '2026-12-22T10:01:00Z',
+    ...overrides,
+  }
+}
+
+export function batchFixture(overrides: Partial<Batch> = {}): Batch {
+  const preset = presetFixture()
+  return {
+    id: 'batch-1',
+    label: 'Artículo 42',
+    source: 'contentcreator',
+    status: 'completed',
+    preset: {
+      preset_id: preset.id,
+      name: preset.name,
+      angle: preset.angle,
+      effect: preset.effect,
+      uses_angle_engine: false,
+      estimated_seconds_per_image: 2,
+    },
+    total: 1,
+    done: 1,
+    failed: 0,
+    estimated_seconds_remaining: null,
+    editor_path: '/lotes/batch-1',
+    items: [batchItemFixture()],
+    created_at: '2026-12-22T10:00:00Z',
+    finished_at: '2026-12-22T10:01:00Z',
+    ...overrides,
+  }
 }
