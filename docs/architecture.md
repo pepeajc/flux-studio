@@ -53,6 +53,7 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | Trabajos | `app/services/jobs/{manager,work}.py` | Cola, worker, cancelación, emisión a los suscriptores SSE y política de reinicio; el protocolo `JobWork` separa lo que hace cada tipo de trabajo (`GenerationWork`, `TrainingWork`). Mientras haya trabajos en cola o en marcha, mantiene el Mac despierto con `SleepGuard` (`services/system/sleep_guard.py`: `caffeinate -i -w <pid>`, B-22) y no lo suelta hasta 2 min después de vaciarse la cola, para cubrir el hueco entre trabajos encadenados (B-25) |
 | Ediciones | `app/services/generations.py` | Crear una edición (validar, guardar, encolar) y leer el historial; guarda el original y fija el tamaño de la copia de trabajo (`max_input_side`, ADR 0014) |
 | Datasets | `app/services/datasets.py`, `app/services/maintenance.py` | Gestor de datasets (crear, llenar, exportar al layout de mflux) y limpieza de `storage/` que respeta lo que los datasets referencian (ADR 0009) |
+| Presets y lotes | `app/services/{presets,batches}.py`, `app/domain/batches.py` | B-40 (ADR 0019): presets con nombre (`angle?` + `effect?`) y lotes de imágenes subidas con `external_ref`; cada imagen es un trabajo de la cola única (`BatchItemWork`): con ángulo, una `Generation` que corre `GenerationWork` y queda en el historial; sin él, `apply_effect` y el resultado como asset. El estado del lote y de cada imagen sale de sus jobs; `rerun` sustituye el resultado de una imagen |
 | Entrenamiento | `app/services/training.py`, `app/services/training_runner.py` | Lanzar/reanudar/borrar runs, catálogo de bases entrenables y el subproceso que ejecuta mflux (protocolo JSON por stdout, SIGTERM → checkpoint) |
 
 ### Endpoints
@@ -102,6 +103,16 @@ Monolito modular en un solo proceso; el entrenamiento corre en un subproceso apa
 | GET | `/pronosticos/batch/{id}/download` | ZIP | `pronosticos.zip` con `<local>-vs-<visitante>-<formato>.png`; 409 si no está completo |
 | DELETE | `/pronosticos/batch/{id}` | 204 | Cancela un lote en marcha o descarta el terminado y su ZIP (en la carpeta temporal del sistema; también se borra al apagar la app) |
 | POST | `/pronosticos/render` | PNG | `{left, right, aspect, split, left_color?, right_color?, gradient?, text?, text_size?, text_x?, text_y?, text_color?}` con `aspect` `16:9` (1920×1080), `1:1` (1080×1080) o `3:5` (1080×1800), `split` `diagonal`/`zigzag`/`wave` y colores `#RRGGBB` opcionales (sin ellos se ajusta el contraste); `gradient` (por defecto `false`) hace que cada lado pase de un tono más claro arriba a uno más oscuro abajo; `text` (opcional, hasta 3 líneas y 80 caracteres) se dibuja centrado sobre los logos, con `text_size` (×0,3–3), `text_x`/`text_y` (±0,5 del ancho/alto) y `text_color`. Sin persistencia: el PNG vuelve en la respuesta con `Content-Disposition`; 404 equipo desconocido, 409 `not_installed` sin logo, 422 mismo equipo, formato/corte inválido o color mal formado |
+| GET | `/presets` | `PresetResponse[]` | Presets por nombre (sin mayúsculas ni tildes). Cada uno con `angle`, `effect`, `uses_angle_engine` y `estimated_seconds_per_image` (780 con ángulo; 2 sin él, medidos en el M4) (B-40) |
+| POST | `/presets` | 201 `PresetResponse` | JSON `{name (1–60), angle?, effect?}`; 422 sin ángulo ni efecto o efecto mal formado; 404 paleta desconocida; 409 si otro preset tiene el mismo nombre (sin distinguir mayúsculas ni tildes) |
+| PUT | `/presets/{id}` | `PresetResponse` | Mismo cuerpo; los lotes ya creados conservan su copia. 404/409/422 como al crear |
+| DELETE | `/presets/{id}` | 204 | 404 si no existe; los lotes conservan su copia |
+| POST | `/batches` | 202 `BatchResponse` | Multipart: `preset_id`, `images` (1–50), `refs` (lista JSON del mismo tamaño, cada una de 1–200 caracteres), `label?` (≤120) y `source?` (≤60). Valida todas las imágenes antes de guardar ninguna. 404 preset; 409 `not_installed` si el preset usa ángulo y no hay motor; 413 y 422 nombran la imagen; 422 si `refs` no cuadra |
+| GET | `/batches?limit&offset` | `BatchPage` | Más recientes primero, con sus imágenes |
+| GET | `/batches/{id}` | `BatchResponse` | `status` (`queued`/`running`/`completed`/`partial`/`failed`/`cancelled`), copia del preset, `total`/`done`/`failed`, `estimated_seconds_remaining`, `editor_path` (`/lotes/{id}`) e `items` con `external_ref`, estado, paso del motor, error, ids de entrada, miniatura y resultado, `generation_id` (con ángulo) y `override` |
+| POST | `/batches/{id}/cancel` | 202 `BatchResponse` | Cancela lo que sigue en cola; lo que está en marcha para en su siguiente punto de control |
+| POST | `/batches/{id}/items/{item_id}/rerun` | 202 `BatchItemResponse` | Cuerpo opcional `{angle?, effect?}`: sustituye al preset solo en esa imagen (vacío = otra vez con el preset). Borra el resultado, el job y la edición anteriores. 409 si la imagen sigue en marcha o falta el motor de ángulos |
+| DELETE | `/batches/{id}` | `DeletionResult` | 409 si sigue en marcha; borra imágenes, resultados, jobs y las ediciones de ángulo del historial |
 
 OpenAPI en `http://127.0.0.1:8000/docs`.
 
@@ -123,6 +134,32 @@ worker
 arranque
   todo trabajo no terminal → failed `interrupted` (no se relanza). ADR 0006
 ```
+
+### Ciclo de vida de un lote (B-40, ADR 0019)
+
+```text
+POST /batches
+  preset existe (404) → si usa ángulo, motor de ángulos (409) → todas las imágenes: tamaño (413)
+  y contenido (422, con su nombre) → por imagen: entrada + miniatura, Job(queued) y, con ángulo,
+  Generation (comparte la entrada) → lote + ítems en una transacción → copia del preset → cola
+worker (BatchItemWork, una imagen)
+  con ángulo: GenerationWork (motor de ángulos + efecto) → el ítem apunta al resultado de la edición
+  sin ángulo: preparing → running → apply_effect (foco sin posición = cara principal de esa imagen)
+  → saving → resultado PNG + miniatura
+estado
+  ítem = su job (preparing/loading/running/saving → running); lote = combinación de los ítems
+  (`partial` si terminó con alguna completada y otras falladas o canceladas)
+rerun
+  ítem terminado → job nuevo (y edición nueva si hay ángulo) → se borran job, edición y resultado
+  anteriores (la entrada se conserva)
+arranque
+  imágenes sin terminar → failed `interrupted`; se relanzan una a una con rerun
+```
+
+Las ediciones de un lote comparten la entrada con su imagen: el historial no las borra
+(`DELETE /history/{id}` da 409 y «Borrar todas» las salta) y se van al borrar el lote. La limpieza
+de `storage/` cuenta `batch_items` como referencias y espera a que no haya ediciones ni imágenes de
+lote en marcha.
 
 ### Ciclo de vida de un entrenamiento (Fase 6)
 
@@ -154,7 +191,7 @@ almacenamiento
 Cada base entrenable registra su repositorio y revisión de HF (verificadas contra la API de HF,
 2026-12-07) y cada adaptador hereda base, revisión, modo, rank y licencia (plan §7).
 
-### Esquema SQLite (migraciones 1 a 4)
+### Esquema SQLite (migraciones 1 a 7)
 
 Migración 1: `assets` (id, kind, rel_path, mime_type, size_bytes, width, height, sha256, filename, created_at) · `jobs` (id, status, step, total_steps, error_kind, error_message, created_at, started_at, finished_at) · `generations` (id, job_id, input_asset_id, input_thumbnail_id, output_asset_id, output_thumbnail_id, prompt, model_preference, parameters_json, engine_id, engine_name, simulated, seed_used, duration_ms, created_at).
 
@@ -167,6 +204,8 @@ Migración 4: `generations.angle`, el ángulo de cámara de una edición del mot
 Migración 5: `generations.effect_json`, el efecto de color aplicado al resultado (B-39; `NULL` si no hubo; el JSON admite `foci[].color` y `protect_subject`, que faltan en las filas antiguas y se leen como blanco y 0). `GenerationWork` lo aplica con `services/effects/apply.py` entre el motor y el guardado; solo se guarda la imagen con el efecto.
 
 Migración 6: `effect_palettes` (id, name, shadows, midtones, highlights, intensity, created_at), las paletas guardadas (B-39). El editor manda una paleta guardada como sus tres `colors`, sin referencia a la tabla: borrarla no cambia el historial.
+
+Migración 7 (B-40): `presets` (id, name, angle, effect_json, created_at, updated_at; índice único sobre `name COLLATE NOCASE`, y el servicio además compara sin tildes) · `batches` (id, label, source, preset_json con la copia del preset, created_at) · `batch_items` (id, batch_id, position, external_ref, job_id, input/output asset y miniatura, generation_id sin clave foránea, override_json, created_at, updated_at). `jobs.kind` gana `batch_item` (imágenes solo con efecto; las de ángulo son `generation`).
 
 ## Motores reales (mflux/MLX)
 
@@ -271,11 +310,11 @@ ejecutar FAST en Cloudflare Workers AI. No usa `ResidentSlot` ni mflux:
 | Capa | Archivos | Responsabilidad |
 |---|---|---|
 | Shell | `App.vue`, `components/layout/` | Riel (resaltado también en las subpáginas), barra superior con `EngineStatus` y sondeo de `/health` |
-| Rutas | `router/index.ts` | `/editor` (`fullBleed`), `/history`, `/history/:id`, `/pronosticos` (`fullBleed`), `/efectos` (`fullBleed`), `/models`, `/settings` |
+| Rutas | `router/index.ts` | `/editor` (`fullBleed`), `/history`, `/history/:id`, `/pronosticos` (`fullBleed`), `/efectos` (`fullBleed`), `/lotes`, `/lotes/:id`, `/presets`, `/models`, `/settings` |
 | Editor | `modules/editor/` | `ImageStage`, `BeforeAfter`, `EditorSidebar`, `JobStatusBar` y lógica pura (`imageInput`, `engineResolution`, `workingSize`, `parameters`, `labels`) |
 | Historial | `modules/history/`, `views/History*View.vue` | Hoja de contactos con miniaturas y detalle con comparador, datos y descarga |
 | Motor | `services/generation/` | `GenerationEngine` + `EngineError{kind}`; `apiEngine`: subida, SSE (`job`), cancelación confirmada y reconexión tolerante (se rinde tras 3 errores seguidos) |
-| Estado | `stores/{system,models,editor,history,datasets,trainings,loras,pronosticos,effects}.ts` | Pinia; `history` pagina con «Cargar más» y descarta duplicados; `pronosticos` guarda la selección y el object URL del PNG |
+| Estado | `stores/{system,models,editor,history,datasets,trainings,loras,pronosticos,effects,presets,batches}.ts` | Pinia; `batches` sondea cada 2 s el lote abierto (y la lista) mientras quede algo en marcha; `history` pagina con «Cargar más» y descarta duplicados; `pronosticos` guarda la selección y el object URL del PNG |
 | API | `services/api.ts`, `types/api.ts` | Único acceso a la red; `ApiError{kind, status, serverKind}`; `assetUrl(id, download?)`, `jobEventsUrl(id)` y `pronosticoLogoUrl(slug)` |
 ### Pantallas
 
@@ -286,6 +325,8 @@ ejecutar FAST en Cloudflare Workers AI. No usa `ResidentSlot` ni mflux:
 | Detalle | Comparador o imagen original, error con solución, motor, semilla, parámetros, duración y descarga. «Seguir editando el resultado» (el resultado pasa a ser la entrada; tras un ángulo, motor Fast) y «Repetir con otros ajustes» (el original con su instrucción, motor, ángulo, LoRA si sigue existiendo y parámetros; la semilla vuelve a aleatoria) | `/history/{id}`; `/assets/{id}` para descargar la imagen y pasarla al editor |
 | Efectos | Subir una foto, elegir una paleta (o «Personalizada» con tres colores) e intensidad; casilla «Foco de luz» con tamaño y fuerza, marcador sobre la foto y clic para moverlo (arranca en la cara principal detectada); vista previa con «Resultado/Original» y «Descargar PNG». Se regenera tras una pausa de 150 ms (solo gana la última petición); validación de la foto con `imageInput` | `/effects/palettes`, `/effects/focus` y `/effects/render` (blob) |
 | Pronósticos | Vista previa grande del enfrentamiento, dos selectores con logo, «Intercambiar lados», formato (16:9, 1:1, 3:5) y «Descargar PNG». La imagen se regenera al cambiar la selección (solo la última petición gana); los equipos sin logo no aparecen | `/pronosticos/teams`, `/pronosticos/render` (blob), `/pronosticos/logos/{slug}` y, en modo «Lote» (equipos marcados, progreso y «Descargar ZIP»), `/pronosticos/batch*` |
+| Lotes | Lista (nombre o preset, n/total, estado, fecha) y «Nuevo lote» (preset, imágenes y nombre; las referencias son los nombres de archivo). El detalle muestra la copia del preset, estado, n/total, fallos, tiempo restante estimado y, por imagen, antes y después, `external_ref`, estado, paso del motor, error, «Descargar», «En el historial» (con ángulo) y «Retocar esta imagen» (los mismos controles del preset, con «Aplicar a esta imagen» o «Repetir con el preset»); «Cancelar lote» / «Borrar lote» en dos pasos | `/batches*`, `/presets`, `/effects/palettes`, `/effects/saved-palettes`, `/assets/{id}` |
+| Presets | Lista con resumen («Ángulo … · Ámbar 66 % · foco de luz»), tiempo por imagen e insignia «Ángulo»; crear y editar con `TreatmentFields` (ángulo, paleta o «Mis paletas», intensidad, un foco en la cara principal con tamaño, fuerza y color, proteger al jugador); borrar en dos pasos | `/presets`, `/effects/palettes`, `/effects/saved-palettes` |
 | Modelos / Ajustes | Sin cambios desde la Fase 1 | `/models`, `/system/resources`, `/health` |
 
 ## Contratos FE ↔ BE

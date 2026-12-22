@@ -40,6 +40,7 @@ describe('App shell', () => {
       'Historial',
       'Pronósticos',
       'Efectos',
+      'Lotes',
       'LoRA',
       'Modelos',
       'Ajustes',

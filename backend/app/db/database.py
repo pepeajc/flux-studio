@@ -140,6 +140,50 @@ MIGRATIONS: tuple[str, ...] = (
         created_at TEXT NOT NULL
     );
     """,
+    # 7 — presets and batches for ContentCreator (B-40, ADR 0019). A batch keeps a JSON copy of
+    # its preset, so it has no foreign key to `presets`; `generation_id` has none either, like
+    # the LoRA columns of migration 3.
+    """
+    CREATE TABLE presets (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        angle       TEXT,
+        effect_json TEXT,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+
+    CREATE UNIQUE INDEX presets_name ON presets (name COLLATE NOCASE);
+
+    CREATE TABLE batches (
+        id          TEXT PRIMARY KEY,
+        label       TEXT,
+        source      TEXT,
+        preset_json TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+    );
+
+    CREATE INDEX batches_created_at ON batches (created_at DESC);
+
+    CREATE TABLE batch_items (
+        id                   TEXT PRIMARY KEY,
+        batch_id             TEXT NOT NULL REFERENCES batches (id),
+        position             INTEGER NOT NULL,
+        external_ref         TEXT NOT NULL,
+        job_id               TEXT NOT NULL REFERENCES jobs (id),
+        input_asset_id       TEXT NOT NULL REFERENCES assets (id),
+        input_thumbnail_id   TEXT NOT NULL REFERENCES assets (id),
+        output_asset_id      TEXT REFERENCES assets (id),
+        output_thumbnail_id  TEXT REFERENCES assets (id),
+        generation_id        TEXT,
+        override_json        TEXT,
+        created_at           TEXT NOT NULL,
+        updated_at           TEXT NOT NULL,
+        UNIQUE (batch_id, position)
+    );
+
+    CREATE INDEX batch_items_batch ON batch_items (batch_id, position);
+    """,
 )
 
 

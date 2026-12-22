@@ -12,7 +12,7 @@ from pathlib import Path
 
 from app.core.errors import ConflictError
 from app.db.database import Database
-from app.domain.jobs import TERMINAL_STATUSES
+from app.domain.jobs import TERMINAL_STATUSES, JobKind
 from app.services.storage.files import SUBDIRS, FileStore
 
 # Every column of `generations` that can reference an asset.
@@ -31,10 +31,14 @@ DATASET_ITEM_ASSET_COLUMNS = (
     "target_thumbnail_id",
 )
 
+# Images of a batch (B-40) and their results.
+BATCH_ITEM_ASSET_COLUMNS = GENERATION_ASSET_COLUMNS
+
 # (table, asset-reference columns) pairs that keep an asset alive.
 REFERENCE_SOURCES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("generations", GENERATION_ASSET_COLUMNS),
     ("dataset_items", DATASET_ITEM_ASSET_COLUMNS),
+    ("batch_items", BATCH_ITEM_ASSET_COLUMNS),
 )
 
 
@@ -111,9 +115,10 @@ def _assert_no_running_jobs(db: Database) -> None:
     with db.connect() as c:
         placeholders = ",".join("?" for _ in terminal)
         running: int = c.execute(
-            f"""SELECT COUNT(*) FROM generations g JOIN jobs j ON j.id = g.job_id
-                WHERE j.status NOT IN ({placeholders})""",
-            terminal,
+            # Edits and batch images write assets; training runs do not.
+            f"""SELECT COUNT(*) FROM jobs
+                WHERE kind != ? AND status NOT IN ({placeholders})""",
+            (JobKind.TRAINING.value, *terminal),
         ).fetchone()[0]
     if running:
         raise ConflictError("Hay ediciones en marcha; cancéralas o espera antes de limpiar.")

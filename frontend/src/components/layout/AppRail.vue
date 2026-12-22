@@ -3,11 +3,13 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import AppIcon, { type IconName } from './AppIcon.vue'
 
-const items: { to: string; label: string; icon: IconName }[] = [
+const items: { to: string; label: string; icon: IconName; also?: string[] }[] = [
   { to: '/editor', label: 'Editor', icon: 'editor' },
   { to: '/history', label: 'Historial', icon: 'history' },
   { to: '/pronosticos', label: 'Pronósticos', icon: 'pronosticos' },
   { to: '/efectos', label: 'Efectos', icon: 'efectos' },
+  // Presets belong to the batches: they are what a batch is processed with (B-40).
+  { to: '/lotes', label: 'Lotes', icon: 'lotes', also: ['/presets'] },
   { to: '/lora', label: 'LoRA', icon: 'lora' },
   { to: '/models', label: 'Modelos', icon: 'models' },
   { to: '/settings', label: 'Ajustes', icon: 'settings' },
@@ -15,7 +17,8 @@ const items: { to: string; label: string; icon: IconName }[] = [
 
 const route = useRoute()
 /** A section stays highlighted on its sub-pages too (e.g. /history/:id). */
-const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
+const matches = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
+const isActive = (item: (typeof items)[number]) => [item.to, ...(item.also ?? [])].some(matches)
 </script>
 
 <template>
@@ -26,8 +29,8 @@ const isActive = (to: string) => route.path === to || route.path.startsWith(`${t
       :key="item.to"
       :to="item.to"
       class="item"
-      :class="{ active: isActive(item.to) }"
-      :aria-current="isActive(item.to) ? 'page' : undefined"
+      :class="{ active: isActive(item) }"
+      :aria-current="isActive(item) ? 'page' : undefined"
     >
       <AppIcon :name="item.icon" />
       <span>{{ item.label }}</span>

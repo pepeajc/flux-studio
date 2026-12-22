@@ -29,10 +29,11 @@ app/
   core/            config.py (Settings), errors.py (AppError → {"error": {kind, message}})
   api/deps.py      dependencias: SettingsDep, DatabaseDep, FileStoreDep, ProvidersDep, JobManagerDep
   api/v1/          routers finos: health, system, models, generations, jobs (SSE), history, assets,
-                   maintenance, datasets, trainings, loras, pronosticos
+                   maintenance, datasets, trainings, loras, pronosticos, effects,
+                   presets, batches
   schemas/         contratos Pydantic (health, system, models, jobs, maintenance, datasets)
                    + error_responses()
-  domain/          entidades y enums sin framework (models.py, jobs.py, datasets.py)
+  domain/          entidades y enums sin framework (models.py, jobs.py, datasets.py, batches.py)
   db/              database.py (sqlite3, migraciones en user_version), repositories.py (funciones sync)
   services/
     storage/       files.py (FileStore, safe_stem), images.py (Pillow: validar, miniaturas)
@@ -43,7 +44,8 @@ app/
     generations.py crear y leer ediciones
     datasets.py    gestor de datasets + export al layout de mflux
     training.py    TrainingRun (subproceso mflux-train) · loras.py: adaptadores para el editor
-    maintenance.py limpieza de storage (respeta lo referenciado por datasets)
+    presets.py / batches.py  presets y lotes para ContentCreator (B-40): BatchItemWork en la cola
+    maintenance.py limpieza de storage (respeta lo referenciado por datasets y lotes)
     system/        resources.py (RAM, chip), sleep_guard.py (caffeinate mientras hay trabajos)
     models/
     pronosticos/   catalog.py (equipos y colores) y renderer.py (Pillow, sin persistencia)

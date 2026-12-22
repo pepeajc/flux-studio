@@ -689,6 +689,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Presets
+         * @description Saved presets (`angle?` + `effect?`), by name.
+         */
+        get: operations["list_presets_api_v1_presets_get"];
+        put?: never;
+        /**
+         * Post Preset
+         * @description Saves a preset. It needs an angle, an effect or both; names are unique (case ignored).
+         */
+        post: operations["post_preset_api_v1_presets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Preset
+         * @description Replaces a preset. Batches already created keep their own copy.
+         */
+        put: operations["put_preset_api_v1_presets__preset_id__put"];
+        post?: never;
+        /**
+         * Delete Preset
+         * @description Deletes a preset. Batches keep their copy.
+         */
+        delete: operations["delete_preset_api_v1_presets__preset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Batches
+         * @description Batches, newest first, with the state of each image.
+         */
+        get: operations["list_batches_api_v1_batches_get"];
+        put?: never;
+        /**
+         * Post Batch
+         * @description Queues every image with a copy of the preset. Poll `GET /batches/{id}` for the state and
+         *     download each result with `GET /assets/{output_asset_id}`.
+         */
+        post: operations["post_batch_api_v1_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch */
+        get: operations["get_batch_api_v1_batches__batch_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Batch
+         * @description Deletes the batch with its images, results and the history entries of its angle edits.
+         */
+        delete: operations["remove_batch_api_v1_batches__batch_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Cancel
+         * @description Cancels the queued images; the running one stops at its next checkpoint.
+         */
+        post: operations["post_cancel_api_v1_batches__batch_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batches/{batch_id}/items/{item_id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Rerun
+         * @description Runs one image again. `{angle?, effect?}` replaces the preset for this image only; no
+         *     body (or an empty one) uses the batch's preset. The new result replaces the previous one.
+         */
+        post: operations["post_rerun_api_v1_batches__batch_id__items__item_id__rerun_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -710,6 +845,115 @@ export interface components {
             size_bytes: number;
             /** Filename */
             filename: string;
+        };
+        /** BatchItemResponse */
+        BatchItemResponse: {
+            /** Id */
+            id: string;
+            /** Position */
+            position: number;
+            /** External Ref */
+            external_ref: string;
+            status: components["schemas"]["BatchItemStatus"];
+            /** Step */
+            step: number | null;
+            /** Total Steps */
+            total_steps: number | null;
+            error_kind: components["schemas"]["ErrorKind"] | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Input Asset Id */
+            input_asset_id: string;
+            /** Input Thumbnail Id */
+            input_thumbnail_id: string;
+            /** Output Asset Id */
+            output_asset_id: string | null;
+            /** Output Thumbnail Id */
+            output_thumbnail_id: string | null;
+            /** Generation Id */
+            generation_id: string | null;
+            override: components["schemas"]["TreatmentSchema"] | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * BatchItemStatus
+         * @enum {string}
+         */
+        BatchItemStatus: "queued" | "running" | "completed" | "failed" | "cancelled";
+        /** BatchPage */
+        BatchPage: {
+            /** Items */
+            items: components["schemas"]["BatchResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** BatchResponse */
+        BatchResponse: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string | null;
+            /** Source */
+            source: string | null;
+            status: components["schemas"]["BatchStatus"];
+            preset: components["schemas"]["PresetSnapshotSchema"];
+            /** Total */
+            total: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+            /** Estimated Seconds Remaining */
+            estimated_seconds_remaining: number | null;
+            /** Editor Path */
+            editor_path: string;
+            /** Items */
+            items: components["schemas"]["BatchItemResponse"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * BatchStatus
+         * @enum {string}
+         */
+        BatchStatus: "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
+        /** Body_post_batch_api_v1_batches_post */
+        Body_post_batch_api_v1_batches_post: {
+            /**
+             * Preset Id
+             * @description Id from GET /presets
+             */
+            preset_id: string;
+            /**
+             * Images
+             * @description PNG, JPEG, WebP or AVIF; 1 to 50
+             */
+            images: string[];
+            /**
+             * Refs
+             * @description JSON list of the client's id for each image, same order and length as `images`; each one 1-200 characters
+             */
+            refs: string;
+            /** Label */
+            label?: string | null;
+            /**
+             * Source
+             * @description e.g. `contentcreator`
+             */
+            source?: string | null;
         };
         /** Body_post_dataset_item_api_v1_datasets__dataset_id__items_post */
         Body_post_dataset_item_api_v1_datasets__dataset_id__items_post: {
@@ -1264,7 +1508,7 @@ export interface components {
          * @description What a job produces: an edit (generation) or a LoRA adapter (training, phase 6).
          * @enum {string}
          */
-        JobKind: "generation" | "training";
+        JobKind: "generation" | "training" | "batch_item";
         /** JobResponse */
         JobResponse: {
             /** Id */
@@ -1483,6 +1727,58 @@ export interface components {
             apple_silicon: boolean;
             /** Python Version */
             python_version: string;
+        };
+        /**
+         * PresetBody
+         * @description `POST /presets` and `PUT /presets/{id}`. At least one of `angle` and `effect`.
+         */
+        PresetBody: {
+            /** Angle */
+            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            effect?: components["schemas"]["GenerationEffectSchema"] | null;
+            /** Name */
+            name: string;
+        };
+        /** PresetResponse */
+        PresetResponse: {
+            /** Angle */
+            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            effect?: components["schemas"]["GenerationEffectSchema"] | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Uses Angle Engine */
+            uses_angle_engine: boolean;
+            /** Estimated Seconds Per Image */
+            estimated_seconds_per_image: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PresetSnapshotSchema
+         * @description Copy of the preset a batch was created with; editing or deleting the preset keeps it.
+         */
+        PresetSnapshotSchema: {
+            /** Angle */
+            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            effect?: components["schemas"]["GenerationEffectSchema"] | null;
+            /** Preset Id */
+            preset_id: string;
+            /** Name */
+            name: string;
+            /** Uses Angle Engine */
+            uses_angle_engine: boolean;
+            /** Estimated Seconds Per Image */
+            estimated_seconds_per_image: number;
         };
         /**
          * PronosticoAspectInfo
@@ -1835,6 +2131,17 @@ export interface components {
             updated_at: string;
             latest_checkpoint: components["schemas"]["CheckpointInfo"] | null;
             adapter: components["schemas"]["LoraAdapterInfo"] | null;
+        };
+        /**
+         * TreatmentSchema
+         * @description What is done to an image: a camera angle, a colour effect, or both.
+         *
+         *     A spotlight of the effect without `x`/`y` goes on the main face of each image.
+         */
+        TreatmentSchema: {
+            /** Angle */
+            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            effect?: components["schemas"]["GenerationEffectSchema"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3462,6 +3769,443 @@ export interface operations {
             };
             /** @description Unknown palette */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_presets_api_v1_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetResponse"][];
+                };
+            };
+        };
+    };
+    post_preset_api_v1_presets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetResponse"];
+                };
+            };
+            /** @description Unknown preset or palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another preset has that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No angle nor effect, or an invalid effect */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_preset_api_v1_presets__preset_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetResponse"];
+                };
+            };
+            /** @description Unknown preset or palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another preset has that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No angle nor effect, or an invalid effect */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_preset_api_v1_presets__preset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown preset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_batches_api_v1_batches_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_batch_api_v1_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_post_batch_api_v1_batches_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            /** @description Unknown preset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The preset uses the angle engine and it is not installed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An image is too large (the message names it) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `refs` does not match `images`, or an image cannot be read (the message names it) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_batch_api_v1_batches__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            /** @description Unknown batch */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_batch_api_v1_batches__batch_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionResult"];
+                };
+            };
+            /** @description Unknown batch */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The batch is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_cancel_api_v1_batches__batch_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            /** @description Unknown batch */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_rerun_api_v1_batches__batch_id__items__item_id__rerun_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TreatmentSchema"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchItemResponse"];
+                };
+            };
+            /** @description Unknown batch, image or palette */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The image is still running, or no angle engine */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
