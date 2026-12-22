@@ -6,10 +6,12 @@ code, never directly on the event loop.
 
 import json
 import sqlite3
+import unicodedata
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
 from app.db.database import Database
+from app.domain.batches import Batch, BatchItem, Preset, PresetSnapshot, Treatment
 from app.domain.datasets import Dataset, DatasetItem, DatasetMode
 from app.domain.effects import SavedPalette
 from app.domain.jobs import (
@@ -147,6 +149,15 @@ def get_job(db: Database, job_id: str) -> Job | None:
     with db.connect() as c:
         row = c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     return _job(row) if row else None
+
+
+def get_jobs(db: Database, job_ids: list[str]) -> dict[str, Job]:
+    if not job_ids:
+        return {}
+    placeholders = ",".join("?" for _ in job_ids)
+    with db.connect() as c:
+        rows = c.execute(f"SELECT * FROM jobs WHERE id IN ({placeholders})", job_ids).fetchall()
+    return {row["id"]: _job(row) for row in rows}
 
 
 def mark_interrupted_jobs(db: Database) -> int:
@@ -713,3 +724,254 @@ def delete_saved_palette(db: Database, palette_id: str) -> bool:
     """True if a palette was deleted."""
     with db.connect() as c:
         return c.execute("DELETE FROM effect_palettes WHERE id = ?", (palette_id,)).rowcount > 0
+
+
+# ------------------------------------------------------------- presets and batches (B-40)
+
+
+def _treatment_to_dict(treatment: Treatment) -> dict[str, object]:
+    return {
+        "angle": treatment.angle,
+        "effect": asdict(treatment.effect) if treatment.effect else None,
+    }
+
+
+def _treatment_from_dict(data: dict[str, object]) -> Treatment:
+    effect = data.get("effect")
+    angle = data.get("angle")
+    return Treatment(
+        angle=angle if isinstance(angle, str) else None,
+        effect=_effect_from_json(json.dumps(effect)) if effect else None,
+    )
+
+
+def insert_preset(db: Database, preset: Preset) -> None:
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO presets (id, name, angle, effect_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                preset.id,
+                preset.name,
+                preset.treatment.angle,
+                _effect_to_json(preset.treatment.effect),
+                _iso(preset.created_at),
+                _iso(preset.updated_at),
+            ),
+        )
+
+
+def update_preset(db: Database, preset: Preset) -> None:
+    with db.connect() as c:
+        c.execute(
+            """UPDATE presets SET name = ?, angle = ?, effect_json = ?, updated_at = ?
+               WHERE id = ?""",
+            (
+                preset.name,
+                preset.treatment.angle,
+                _effect_to_json(preset.treatment.effect),
+                _iso(preset.updated_at),
+                preset.id,
+            ),
+        )
+
+
+def _preset(row: sqlite3.Row) -> Preset:
+    return Preset(
+        id=row["id"],
+        name=row["name"],
+        treatment=Treatment(angle=row["angle"], effect=_effect_from_json(row["effect_json"])),
+        created_at=datetime.fromisoformat(row["created_at"]),
+        updated_at=datetime.fromisoformat(row["updated_at"]),
+    )
+
+
+def get_preset(db: Database, preset_id: str) -> Preset | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM presets WHERE id = ?", (preset_id,)).fetchone()
+    return _preset(row) if row else None
+
+
+def name_key(name: str) -> str:
+    """How preset names compare and sort: no case, no accents («Ángulo» = «angulo»).
+
+    SQLite's NOCASE only folds ASCII, so this is done here.
+    """
+    decomposed = unicodedata.normalize("NFKD", name.casefold())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def list_presets(db: Database) -> list[Preset]:
+    """By name, ignoring case and accents."""
+    with db.connect() as c:
+        rows = c.execute("SELECT * FROM presets").fetchall()
+    return sorted((_preset(row) for row in rows), key=lambda p: (name_key(p.name), p.id))
+
+
+def preset_name_taken(db: Database, name: str, except_id: str | None = None) -> bool:
+    key = name_key(name)
+    return any(p.id != except_id and name_key(p.name) == key for p in list_presets(db))
+
+
+def delete_preset(db: Database, preset_id: str) -> bool:
+    with db.connect() as c:
+        return c.execute("DELETE FROM presets WHERE id = ?", (preset_id,)).rowcount > 0
+
+
+def _snapshot_to_json(snapshot: PresetSnapshot) -> str:
+    return json.dumps(
+        {"preset_id": snapshot.preset_id, "name": snapshot.name}
+        | _treatment_to_dict(snapshot.treatment)
+    )
+
+
+def _batch(row: sqlite3.Row) -> Batch:
+    data = json.loads(row["preset_json"])
+    return Batch(
+        id=row["id"],
+        label=row["label"],
+        source=row["source"],
+        preset=PresetSnapshot(
+            preset_id=data["preset_id"], name=data["name"], treatment=_treatment_from_dict(data)
+        ),
+        created_at=datetime.fromisoformat(row["created_at"]),
+    )
+
+
+def _item_values(item: BatchItem) -> tuple[object, ...]:
+    return (
+        item.job_id,
+        item.output_asset_id,
+        item.output_thumbnail_id,
+        item.generation_id,
+        json.dumps(_treatment_to_dict(item.override)) if item.override else None,
+        _iso(item.updated_at),
+    )
+
+
+def insert_batch(db: Database, batch: Batch, items: list[BatchItem]) -> None:
+    """The batch and its items in one transaction (their jobs and assets already exist)."""
+    with db.connect() as c:
+        c.execute(
+            """INSERT INTO batches (id, label, source, preset_json, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                batch.id,
+                batch.label,
+                batch.source,
+                _snapshot_to_json(batch.preset),
+                _iso(batch.created_at),
+            ),
+        )
+        c.executemany(
+            """INSERT INTO batch_items (id, batch_id, position, external_ref, input_asset_id,
+                                        input_thumbnail_id, created_at, job_id,
+                                        output_asset_id, output_thumbnail_id, generation_id,
+                                        override_json, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                (
+                    item.id,
+                    item.batch_id,
+                    item.position,
+                    item.external_ref,
+                    item.input_asset_id,
+                    item.input_thumbnail_id,
+                    _iso(item.created_at),
+                    *_item_values(item),
+                )
+                for item in items
+            ],
+        )
+
+
+def update_batch_item(db: Database, item: BatchItem) -> None:
+    """Stores what changes after creation: the job, the output and the override."""
+    with db.connect() as c:
+        c.execute(
+            """UPDATE batch_items SET job_id = ?, output_asset_id = ?, output_thumbnail_id = ?,
+                 generation_id = ?, override_json = ?, updated_at = ?
+               WHERE id = ?""",
+            (*_item_values(item), item.id),
+        )
+
+
+def _batch_item(row: sqlite3.Row) -> BatchItem:
+    override = row["override_json"]
+    return BatchItem(
+        id=row["id"],
+        batch_id=row["batch_id"],
+        position=row["position"],
+        external_ref=row["external_ref"],
+        job_id=row["job_id"],
+        input_asset_id=row["input_asset_id"],
+        input_thumbnail_id=row["input_thumbnail_id"],
+        output_asset_id=row["output_asset_id"],
+        output_thumbnail_id=row["output_thumbnail_id"],
+        generation_id=row["generation_id"],
+        override=_treatment_from_dict(json.loads(override)) if override else None,
+        created_at=datetime.fromisoformat(row["created_at"]),
+        updated_at=datetime.fromisoformat(row["updated_at"]),
+    )
+
+
+def get_batch(db: Database, batch_id: str) -> Batch | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM batches WHERE id = ?", (batch_id,)).fetchone()
+    return _batch(row) if row else None
+
+
+@dataclass(frozen=True, slots=True)
+class BatchPage:
+    items: list[Batch]
+    total: int
+
+
+def list_batches(db: Database, limit: int, offset: int) -> BatchPage:
+    """Newest first."""
+    with db.connect() as c:
+        total: int = c.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
+        rows = c.execute(
+            "SELECT * FROM batches ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        ).fetchall()
+    return BatchPage(items=[_batch(row) for row in rows], total=total)
+
+
+def list_batch_items(db: Database, batch_ids: list[str]) -> dict[str, list[BatchItem]]:
+    """Items of each batch, in position order."""
+    found: dict[str, list[BatchItem]] = {batch_id: [] for batch_id in batch_ids}
+    if not batch_ids:
+        return found
+    placeholders = ",".join("?" for _ in batch_ids)
+    with db.connect() as c:
+        rows = c.execute(
+            f"""SELECT * FROM batch_items WHERE batch_id IN ({placeholders})
+                ORDER BY batch_id, position""",
+            batch_ids,
+        ).fetchall()
+    for row in rows:
+        found[row["batch_id"]].append(_batch_item(row))
+    return found
+
+
+def get_batch_item(db: Database, batch_id: str, item_id: str) -> BatchItem | None:
+    with db.connect() as c:
+        row = c.execute(
+            "SELECT * FROM batch_items WHERE batch_id = ? AND id = ?", (batch_id, item_id)
+        ).fetchone()
+    return _batch_item(row) if row else None
+
+
+def get_batch_item_by_job(db: Database, job_id: str) -> BatchItem | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM batch_items WHERE job_id = ?", (job_id,)).fetchone()
+    return _batch_item(row) if row else None
+
+
+def generation_in_batch(db: Database, generation_id: str) -> bool:
+    with db.connect() as c:
+        row = c.execute(
+            "SELECT 1 FROM batch_items WHERE generation_id = ?", (generation_id,)
+        ).fetchone()
+    return row is not None

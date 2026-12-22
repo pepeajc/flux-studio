@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     assets,
+    batches,
     datasets,
     effects,
     generations,
@@ -11,6 +12,7 @@ from app.api.v1 import (
     loras,
     maintenance,
     models,
+    presets,
     pronosticos,
     system,
     trainings,
@@ -30,3 +32,5 @@ api_router.include_router(trainings.router)
 api_router.include_router(loras.router)
 api_router.include_router(pronosticos.router)
 api_router.include_router(effects.router)
+api_router.include_router(presets.router)
+api_router.include_router(batches.router)

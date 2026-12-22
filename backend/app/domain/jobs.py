@@ -28,6 +28,9 @@ class JobKind(StrEnum):
 
     GENERATION = "generation"
     TRAINING = "training"
+    # One image of a batch with only a colour effect (B-40). A batch image with an angle runs
+    # as a generation, because it also goes to the history.
+    BATCH_ITEM = "batch_item"
 
 
 class ErrorKind(StrEnum):

@@ -8,6 +8,7 @@ from app.core.config import Settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.db.database import Database
 from app.db.repositories import (
+    generation_in_batch,
     get_assets,
     get_generation,
     get_job,
@@ -214,6 +215,9 @@ def delete_generation(db: Database, files: FileStore, generation_id: str) -> int
     job = get_job(db, generation.job_id)
     if job is not None and not job.status.is_terminal:
         raise ConflictError("Esta edición está en marcha; cancérala o espera a que termine.")
+    if generation_in_batch(db, generation.id):
+        # It shares its images with a batch image (B-40): deleting them here would break it.
+        raise ConflictError("Esta edición es parte de un lote; se borra al borrar el lote.")
     asset_ids = _asset_ids(generation)
     assets = list(get_assets(db, asset_ids).values())
     _delete_rows(db, [generation.id], [generation.job_id], asset_ids)
@@ -225,7 +229,7 @@ def clear_history(db: Database, files: FileStore) -> int:
     """Deletes every finished generation (completed, failed or cancelled) with their files.
 
     Refuses while anything is queued or running: the worker would keep writing into assets
-    we just deleted.
+    we just deleted. Edits of a batch (B-40) stay: they go with their batch.
     """
     terminal = tuple(s.value for s in TERMINAL_STATUSES)
     with db.connect() as c:
@@ -241,7 +245,9 @@ def clear_history(db: Database, files: FileStore) -> int:
         rows = c.execute(
             """SELECT g.id, g.job_id, g.input_asset_id, g.input_thumbnail_id,
                       g.output_asset_id, g.output_thumbnail_id
-               FROM generations g"""
+               FROM generations g
+               WHERE g.id NOT IN (SELECT generation_id FROM batch_items
+                                  WHERE generation_id IS NOT NULL)"""
         ).fetchall()
         generation_ids = [row["id"] for row in rows]
         job_ids = [row["job_id"] for row in rows]
