@@ -1,6 +1,6 @@
 # 0019 — Lotes con preset para que ContentCreator edite las imágenes de sus artículos
 
-- **Estado:** Propuesto (contrato acordado con la persona usuaria el 2026-12-22; se acepta al implementarlo en B-40)
+- **Estado:** Aceptado (contrato acordado con la persona usuaria el 2026-12-22 e implementado en B-40 el mismo día; ver «Ajustes al implementar»)
 - **Fecha:** 2026-12-22
 - **Fase:** B-40
 
@@ -115,6 +115,34 @@ BatchItemResponse {
   existen (ángulo, paleta, intensidad, focos, proteger al jugador).
 - `/lotes` y `/lotes/{id}`: lista y detalle de los lotes, con antes y después por imagen, progreso y
   «Retocar esta imagen» (abre los controles con el preset del lote y llama a `rerun`).
+
+## Ajustes al implementar (2026-12-22)
+
+Cambios **aditivos** o de detalle sobre el contrato de arriba; la fuente final son
+`backend/app/schemas/batches.py` y el OpenAPI:
+
+- **Nombres de preset únicos**, sin distinguir mayúsculas ni tildes: `POST`/`PUT /presets` dan 409
+  si ya existe («Portada» = «pórtada»). ContentCreator muestra los nombres y dos iguales confundían.
+- **Estimados medidos en el M4:** `estimated_seconds_per_image` = 780 con ángulo (la edición del
+  benchmark, 782 s; desde el editor se midieron 13–26 min) y **2 sin él** (efecto con foco y
+  proteger al jugador: 0,2–1,4 s por foto de hasta 2048 px, redondeado hacia arriba por el guardado).
+  `estimated_seconds_remaining` suma lo de cada imagen pendiente y descuenta los pasos ya hechos.
+- **`BatchItemResponse.input_thumbnail_id`** se añade (la pantalla lo necesita para el «antes»).
+- **`rerun` sin cuerpo o con `{}`** vuelve a usar el preset del lote y quita el `override`. Borra el
+  job, la edición del historial y el resultado anteriores; la entrada se conserva.
+- **Edición e imagen comparten archivos**: con ángulo, la `Generation` usa la misma entrada que la
+  imagen del lote y su resultado es el de la imagen. Por eso el historial no la borra por su cuenta
+  (`DELETE /history/{id}` → 409, «Borrar todas» la salta); se va con el lote.
+- **`jobs.kind = batch_item`** para las imágenes solo con efecto; las de ángulo son `generation`.
+  La limpieza de `storage/` cuenta `batch_items` como referencias y espera a cualquier trabajo que
+  no sea un entrenamiento.
+- `failed` cuenta las imágenes falladas; las canceladas no. Un lote sin ninguna completada y con
+  alguna fallada es `failed`; solo con canceladas, `cancelled`.
+- `/lotes` también permite **crear un lote a mano** (preset + imágenes; las referencias son los
+  nombres de archivo y `source=flux-studio`), para probar sin ContentCreator.
+- Los formularios de preset y de retoque editan **un solo foco**, sin posición (va a la cara
+  principal de cada imagen). Un preset creado por API con varios focos o con posición se puede
+  usar, pero al editarlo en la pantalla se queda solo el primero.
 
 ## Alternativas consideradas
 
