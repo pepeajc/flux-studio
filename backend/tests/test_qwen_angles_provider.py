@@ -20,6 +20,7 @@ from app.services.inference.qwen_angles import (
     QwenAnglesProvider,
     output_size,
     patch_modulation_mapping,
+    skip_unused_negative_noise,
 )
 from app.services.inference.registry import ProviderRegistry
 from tests.conftest import make_settings
@@ -206,6 +207,37 @@ def test_patch_adds_the_modulation_linears_once(monkeypatch: pytest.MonkeyPatch)
     assert img.possible_down_patterns == [
         "diffusion_model.transformer_blocks.{block}.img_mod.1.lora_A.weight"
     ]
+
+
+class _Unread:
+    """A lazy prediction: using it in any arithmetic fails the test."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"the negative noise was read ({name})")
+
+
+def test_negative_noise_is_not_read_with_the_recipe_guidance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_fake_mflux(monkeypatch)
+    qwen_image = sys.modules["mflux.models.qwen.variants.txt2img.qwen_image"].QwenImage
+
+    skip_unused_negative_noise()
+    skip_unused_negative_noise()
+
+    assert qwen_image.compute_guided_noise(3.0, _Unread(), 1.0) == 3.0
+    assert qwen_image.compute_guided_noise(3.0, 1.0, 0.5) == 2.0  # other guidance: untouched
+
+
+def test_loading_the_engine_skips_the_negative_noise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_fake_mflux(monkeypatch)
+
+    run(_provider(tmp_path).edit(_request(), RecordingProgress(), lambda: False))
+
+    qwen_image = sys.modules["mflux.models.qwen.variants.txt2img.qwen_image"].QwenImage
+    assert qwen_image.compute_guided_noise(3.0, _Unread(), 1.0) == 3.0
 
 
 def test_output_size_is_capped_at_one_megapixel() -> None:

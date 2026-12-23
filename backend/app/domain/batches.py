@@ -11,11 +11,12 @@ from enum import StrEnum
 
 from app.domain.jobs import GenerationEffect, Job, JobStatus
 
-# Seconds one image takes on the M4. With an angle: the angle engine's benchmark edit (782 s,
-# ADR 0013; real edits from the editor took 13-26 min). Without one: the colour effect with a
-# spotlight and subject protection took 0.2-1.4 s per photo up to 2048 px (2026-12-22),
+# Seconds one image takes on the M4. With an angle: 14 real edits of 0.6-1 MP averaged ~23 min
+# before B-42, which measured 35 % less time on the benchmark photo (507 s); 900 s is that saving
+# applied to the average, still to be confirmed with real batches. Without one: the colour effect
+# with a spotlight and subject protection took 0.2-1.4 s per photo up to 2048 px (2026-12-22),
 # rounded up to cover storing the PNG and its thumbnail.
-ANGLE_SECONDS_PER_IMAGE = 780
+ANGLE_SECONDS_PER_IMAGE = 900
 EFFECT_SECONDS_PER_IMAGE = 2
 
 

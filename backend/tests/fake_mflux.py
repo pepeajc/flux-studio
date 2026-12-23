@@ -280,6 +280,8 @@ def install_fake_mflux(monkeypatch: pytest.MonkeyPatch) -> None:
     qwen_variants = module("mflux.models.qwen.variants")
     qwen_edit = module("mflux.models.qwen.variants.edit")
     qwen_edit_module = module("mflux.models.qwen.variants.edit.qwen_image_edit")
+    qwen_txt2img = module("mflux.models.qwen.variants.txt2img")
+    qwen_image = module("mflux.models.qwen.variants.txt2img.qwen_image")
     qwen_weights = module("mflux.models.qwen.weights")
     qwen_mapping = module("mflux.models.qwen.weights.qwen_lora_mapping")
     lora = module("mflux.models.common.lora")
@@ -299,6 +301,8 @@ def install_fake_mflux(monkeypatch: pytest.MonkeyPatch) -> None:
     qwen.variants = qwen_variants
     qwen_variants.edit = qwen_edit
     qwen_edit.qwen_image_edit = qwen_edit_module
+    qwen_variants.txt2img = qwen_txt2img
+    qwen_txt2img.qwen_image = qwen_image
     qwen.weights = qwen_weights
     qwen_weights.qwen_lora_mapping = qwen_mapping
     common.lora = lora
@@ -330,6 +334,11 @@ def install_fake_mflux(monkeypatch: pytest.MonkeyPatch) -> None:
     # A fresh class per test: the provider patches `get_mapping` in place.
     qwen_mapping.QwenLoRAMapping = type(
         "QwenLoRAMapping", (), {"get_mapping": staticmethod(FakeQwenLoRAMapping.get_mapping)}
+    )
+    qwen_image.QwenImage = type(
+        "QwenImage",
+        (),
+        {"compute_guided_noise": staticmethod(lambda pos, neg, g: neg + g * (pos - neg))},
     )
     lora_mapping.LoRATarget = FakeLoRATarget
     monkeypatch.setattr("app.services.inference.mflux_engine.ml_available", lambda: True)

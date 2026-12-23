@@ -56,7 +56,7 @@ class PresetBody(TreatmentSchema):
 class PresetResponse(TreatmentSchema):
     id: str
     name: str
-    # The angle engine takes ~13 min per image on the M4; the UI warns about it.
+    # The angle engine takes minutes per image on the M4; the UI warns about it.
     uses_angle_engine: bool
     estimated_seconds_per_image: int
     created_at: datetime

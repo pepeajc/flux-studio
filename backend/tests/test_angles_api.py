@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 from typing import Any, get_args
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.schemas.jobs import CameraAngle
+from app.services.batches import ANGLE_LABELS
 from app.services.inference.qwen_angles import ANGLES
 from tests.conftest import make_settings
 from tests.images import image_bytes
@@ -41,7 +43,7 @@ def post_angle(
 
 
 def test_the_api_angles_are_the_engine_angles() -> None:
-    assert set(get_args(CameraAngle)) == set(ANGLES)
+    assert set(get_args(CameraAngle)) == set(ANGLES) == set(ANGLE_LABELS)
 
 
 def test_an_angle_edit_runs_and_keeps_its_angle_in_the_history(client: TestClient) -> None:
@@ -110,3 +112,13 @@ def test_without_the_engine_angle_edits_are_refused(tmp_path: Path) -> None:
 
     assert response.status_code == 409
     assert response.json()["error"]["kind"] == "not_installed"
+
+
+@pytest.mark.parametrize("angle", ["high60", "left45low30", "right45low30", "left45high30"])
+def test_combined_and_high_angles_are_accepted(client: TestClient, angle: str) -> None:
+    response = post_angle(client, angle=angle)
+    assert response.status_code == 202
+    assert response.json()["angle"] == angle
+
+    preset = client.post("/api/v1/presets", json={"name": angle, "angle": angle})
+    assert preset.json()["angle"] == angle

@@ -35,7 +35,7 @@ describe('PresetsView', () => {
         angle: 'left45',
         effect: null,
         uses_angle_engine: true,
-        estimated_seconds_per_image: 780,
+        estimated_seconds_per_image: 900,
       }),
     ])
 
@@ -45,7 +45,7 @@ describe('PresetsView', () => {
     expect(wrapper.text()).toContain('Ámbar 66 %')
     expect(wrapper.text()).toContain('~2 s por imagen')
     expect(wrapper.text()).toContain('Ángulo 45° a la izquierda')
-    expect(wrapper.text()).toContain('~13 min por imagen')
+    expect(wrapper.text()).toContain('~15 min por imagen')
   })
 
   it('creates a preset with an angle and the effect', async () => {
@@ -56,7 +56,7 @@ describe('PresetsView', () => {
     await button(wrapper, 'Nuevo preset').trigger('click')
     await wrapper.get('#preset-name').setValue('Portada')
     await wrapper.get('#preset-angle').setValue('low30')
-    expect(wrapper.text()).toContain('13–26 min')
+    expect(wrapper.text()).toContain('8–17 min')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 

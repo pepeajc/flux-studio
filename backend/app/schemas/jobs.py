@@ -16,7 +16,16 @@ MAX_SEED = 2**32 - 1
 
 ModelPreference = Literal["auto", "quality", "fast", "angles", "cloud"]
 # Predefined camera angles of the angle engine (ADR 0013; keys of qwen_angles.ANGLES).
-CameraAngle = Literal["left45", "right45", "low30", "high30"]
+CameraAngle = Literal[
+    "left45",
+    "right45",
+    "low30",
+    "high30",
+    "high60",
+    "left45low30",
+    "right45low30",
+    "left45high30",
+]
 
 
 class ErrorInfo(BaseModel):

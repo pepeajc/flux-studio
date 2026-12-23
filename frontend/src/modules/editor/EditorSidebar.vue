@@ -165,8 +165,8 @@ const promptLength = computed(() => editor.prompt.length)
         el resultado con Fast o Quality.
       </p>
       <p class="notice">
-        Tarda entre 13 y 26 minutos por edición, según la memoria libre: usa más de la que tiene el
-        equipo (swap). Cierra otras aplicaciones antes.
+        Tarda unos 8–17 minutos por edición, según el tamaño y la memoria libre: usa más de la que
+        tiene el equipo (swap). Cierra otras aplicaciones antes.
       </p>
     </div>
 

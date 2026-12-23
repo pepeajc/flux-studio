@@ -60,7 +60,8 @@ const id = (name: string) => `${props.idPrefix}-${name}`
         </option>
       </select>
       <p v-if="draft.angle" class="hint warning">
-        El motor de ángulos tarda 13–26 min por imagen en este Mac y ocupa la cola mientras tanto.
+        El motor de ángulos tarda unos 8–17 min por imagen en este Mac y ocupa la cola mientras
+        tanto.
       </p>
     </div>
 

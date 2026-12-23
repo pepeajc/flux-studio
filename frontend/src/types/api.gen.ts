@@ -1007,7 +1007,7 @@ export interface components {
              * Angle
              * @description Camera angle. Required with `model_preference=angles`, refused otherwise.
              */
-            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            angle?: ("left45" | "right45" | "low30" | "high30" | "high60" | "left45low30" | "right45low30" | "left45high30") | null;
             /**
              * Effect
              * @description JSON: {palette | colors, intensity, foci}. Colour effect applied to the result, with any engine.
@@ -1450,7 +1450,7 @@ export interface components {
             engine: components["schemas"]["EngineInfo"] | null;
             lora?: components["schemas"]["GenerationLora"] | null;
             /** Angle */
-            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            angle?: ("left45" | "right45" | "low30" | "high30" | "high60" | "left45low30" | "right45low30" | "left45high30") | null;
             effect?: components["schemas"]["GenerationEffectSchema"] | null;
             /** Duration Ms */
             duration_ms: number | null;
@@ -1734,7 +1734,7 @@ export interface components {
          */
         PresetBody: {
             /** Angle */
-            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            angle?: ("left45" | "right45" | "low30" | "high30" | "high60" | "left45low30" | "right45low30" | "left45high30") | null;
             effect?: components["schemas"]["GenerationEffectSchema"] | null;
             /** Name */
             name: string;
@@ -1742,7 +1742,7 @@ export interface components {
         /** PresetResponse */
         PresetResponse: {
             /** Angle */
-            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            angle?: ("left45" | "right45" | "low30" | "high30" | "high60" | "left45low30" | "right45low30" | "left45high30") | null;
             effect?: components["schemas"]["GenerationEffectSchema"] | null;
             /** Id */
             id: string;
@@ -1769,7 +1769,7 @@ export interface components {
          */
         PresetSnapshotSchema: {
             /** Angle */
-            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            angle?: ("left45" | "right45" | "low30" | "high30" | "high60" | "left45low30" | "right45low30" | "left45high30") | null;
             effect?: components["schemas"]["GenerationEffectSchema"] | null;
             /** Preset Id */
             preset_id: string;
@@ -2140,7 +2140,7 @@ export interface components {
          */
         TreatmentSchema: {
             /** Angle */
-            angle?: ("left45" | "right45" | "low30" | "high30") | null;
+            angle?: ("left45" | "right45" | "low30" | "high30" | "high60" | "left45low30" | "right45low30" | "left45high30") | null;
             effect?: components["schemas"]["GenerationEffectSchema"] | null;
         };
         /** ValidationError */

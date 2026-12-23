@@ -8,7 +8,7 @@ Vocabulario común para código, UI y documentación. Usa estos nombres; si nece
 | **QUALITY** | Perfil prioritario para edición por instrucciones. Motor: FLUX 3 Image Klein q4 (ADR 0007); FLUX.1 Kontext [dev] se evaluó y se descartó. |
 | **FAST** | Perfil ligero para iterar. Motor: FLUX.2 Klein 4B destilado (Apache 2.0, verificado en la Fase 4). |
 | **TRAINING** | Modelo base para entrenar LoRAs; separado de los de inferencia. Hoy es FLUX.2 Klein Base 4B, que en el editor solo se usa para aplicar los adaptadores entrenados sobre él (ADR 0011). |
-| **ANGLES** | Perfil del motor de cambio de ángulo de cámara: Qwen-Image-Edit-2511 con Lightning y el LoRA de ángulos de fal (ADR 0013). Solo se elige a mano (nunca Auto), con uno de 4 **ángulos predefinidos** (45° a izquierda o derecha, 30° desde abajo o desde arriba); no usa la instrucción ni admite LoRA propios. ~13 min por edición en el M4. |
+| **ANGLES** | Perfil del motor de cambio de ángulo de cámara: Qwen-Image-Edit-2511 con Lightning y el LoRA de ángulos de fal (ADR 0013). Solo se elige a mano (nunca Auto), con uno de 8 **ángulos predefinidos** (45° a izquierda o derecha, 30° desde abajo o desde arriba, 60° desde arriba y tres combinados); no usa la instrucción ni admite LoRA propios. ~13 min por edición en el M4. |
 | **Auto** | Preferencia de motor que resuelve el backend: prioriza QUALITY, cae a FAST de forma explicada, nunca en silencio. |
 | **Model preference** | Lo que pide el usuario: `auto`, `quality`, `fast`, `angles` o `cloud`. Distinto del modelo realmente usado. |
 | **Nube** | Preferencia explícita que ejecuta FAST en Cloudflare Workers AI (ADR 0015). Nunca la elige Auto; la imagen sale del equipo y no admite LoRA ni ángulos. |

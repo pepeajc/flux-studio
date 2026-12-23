@@ -13,7 +13,8 @@ Prioridad: **Alta** (bloquea una fase o afecta a datos o seguridad) · **Media**
 
 | Id | Tarea | Origen | Cuándo | Prioridad |
 |---|---|---|---|---|
-| B-41 | **Lotes con ángulo y el editor**: un lote con ángulo ocupa la cola ~13–26 min por imagen y el editor espera detrás (ADR 0019, consecuencias). Si molesta: prioridad para las ediciones del editor o lotes solo de noche. | ADR 0019 | Si molesta | Baja |
+| B-41 | **Lotes con ángulo y el editor**: un lote con ángulo ocupa la cola ~8–17 min por imagen (estimado tras B-42) y el editor espera detrás (ADR 0019, consecuencias). Si molesta: prioridad para las ediciones del editor o lotes solo de noche. | ADR 0019 | Si molesta | Baja |
+| B-42 | **Ángulos cada 15° y receta más rápida**: hecha la receta sin predicción negativa (−35 % en el benchmark; falta confirmarla con un lote real). El LoRA solo conoce azimuts cada 45°; ni escribir los grados ni mezclar poses vecinas sirven; añadidas 4 poses entrenadas; falta probarlas con un lote real (`scripts/b42_angle_steps.py`, anexo 4 de B-23). | Conversación 2026-12-23 | En curso | Media |
 | B-07 | **Zoom con arrastre y rueda** en el lienzo y en el detalle (hoy solo «Ajustar» y «100 %»). Valorar una librería *headless* con ADR si no es trivial. | ADR 0005 | Cuando haya imágenes reales | Baja |
 | B-09 | **`npm audit`**: 5 *moderate* en dependencias de desarrollo (`minimatch` ← `editorconfig` ← `@vue/test-utils`). Actualizar cuando lo corrija upstream sin romper la compatibilidad. | Fase 0 | Cada fase | Baja |
 | B-10 | **psutil `memory_physical()`**: la documentación de su rama principal la propone como sustituta de `virtual_memory()`. Adaptar `services/system/resources.py` al actualizar psutil. | Fase 1 | Al actualizar psutil | Baja |

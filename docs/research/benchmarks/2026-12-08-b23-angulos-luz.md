@@ -164,3 +164,42 @@ conservar la escena de forma fiable. Mismo patrón que la medición sin LoRA (An
 recomienda ampliar el entrenamiento sin más pares buenos: el coste (~3,5 h y swap al límite) no
 compensa. Siguiente paso propuesto: Qwen-Image-Edit-2511 + LoRA de ángulos como motor (ADR 0013,
 propuesto).
+
+## Anexo 4 (2026-12-23) — Receta más rápida y ángulos intermedios (B-42)
+
+`scripts/b42_angle_steps.py`, foto `jugada-1` (1024×576), seed 42, receta del anexo 1, M4 24 GB con
+la app abierta sin trabajos. Resultados en `models/benchmarks/b42/`.
+
+**Predicción negativa sin uso.** mflux calcula dos predicciones por paso (`neg + g · (pos − neg)`,
+reescalada a la norma de `pos`); con fidelidad 1,0 el resultado es `pos`. Sin evaluar la segunda:
+
+| 45° izquierda | Tiempo (carga incluida) | Diferencia media de píxel |
+|---|---|---|
+| Anexo 1 (dos predicciones) | 777,7 s | — |
+| Una predicción | **506,8 s (−35 %)** | 0,397 sobre 255 |
+
+Pico MLX: 30,2 GB. Una sola foto; el ahorro con fotos de 0,8–1 MP está sin medir.
+
+**Grados escritos en la instrucción** (`front-left 30 degree view`, `front-left 15 degree view`; el
+LoRA solo se entrenó con azimuts cada 45°): «30» gira menos que 45° y conserva mejor la jugada, pero
+«15» gira **más** que «30» y aleja el plano. El número no controla el giro: descartado para 15°.
+
+**Mezcla de las dos poses vecinas** (ruido predicho para `front view` y `front-left quarter view`,
+con peso 1/3 y 2/3; dos predicciones por paso, 811–826 s): con 1/3 la cámara **no gira** (casi la
+foto original); con 2/3 gira casi como a 45° y aparecen una cara deformada y manos duplicadas. El
+giro salta de una pose a otra en vez de ser gradual. Descartado.
+
+**Conclusión:** con este LoRA no hay pasos de 15° fiables (una foto, una seed). Lo ampliable son sus
+poses entrenadas: azimut cada 45°, elevación −30/0/30/60° y tres distancias.
+
+**Más poses entrenadas** (receta rápida, 491–507 s cada una):
+
+| Pose | Resultado |
+|---|---|
+| 60° desde arriba (`high60`) | ✅ Picado claro; jugada y posturas conservadas |
+| 45° izquierda + desde abajo (`left45low30`) | ✅ Contrapicado; jugada conservada, cambia el dorsal |
+| 45° derecha + desde abajo (`right45low30`) | ⚠️ Buena vista de la bandeja; inventa figuras al fondo y dorsales |
+| 45° izquierda + desde arriba (`left45high30`) | ⚠️ Gira bien; el balón cambia de sitio |
+| 45° derecha + desde arriba | ❌ El defensor tapa al jugador con balón y las piernas se confunden |
+
+Añadidas las cuatro primeras. Una sola foto: con otras jugadas puede cambiar.

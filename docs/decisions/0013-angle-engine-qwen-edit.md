@@ -42,3 +42,5 @@ Añadir un motor de ángulo `qwen-edit-2511` a la cadena de proveedores, con las
 
 - Un motor nuevo con ~57 GB de pesos en `models/` y una dependencia de mflux con parches locales.
 - El uso diario de ángulos pasa a ser lento (≈13 min); conviene dejarlo como opción avanzada.
+  **2026-12-23 (B-42):** ≈8,5 min en la misma edición al no calcular la predicción negativa, que con
+  fidelidad 1,0 no aporta nada (anexo 4 del informe de B-23). Es otro parche local sobre mflux.

@@ -2,7 +2,8 @@
 
 The same play seen from another camera, keeping players and poses. Measured on the M4 24 GB
 (docs/research/benchmarks/2026-12-08-b23-angulos-luz.md, annex 1): 6 of 8 edits moved the camera
-and kept the play; ~13 min per edit with the load included and a 29.6 GB MLX peak (heavy swap).
+and kept the play, with a 29.6 GB MLX peak (heavy swap). A 1024x576 edit takes ~8.5 min with the
+load included since the unused negative prediction is skipped (B-42; 13 min before).
 FAST/QUALITY and an own LoRA on Klein Base did not (0 of 32; 1 of 2).
 
 The recipe is the measured one and is not adjustable:
@@ -14,6 +15,9 @@ The recipe is the measured one and is not adjustable:
   trained on. The user's instruction is not sent (it is not part of the measured recipe).
 - Low RAM frees the weights after each image, so the model is loaded for every edit and
   released afterwards; it never stays resident.
+
+mflux predicts a second (negative) noise in every step even with guidance 1.0, where it cancels
+out: `skip_unused_negative_noise` avoids computing it.
 
 Two mflux 0.24 gaps, both needed for the camera to move (docs/development.md):
 
@@ -42,12 +46,18 @@ from app.services.inference.mflux_engine import MfluxEditProvider, MfluxModel, f
 
 logger = logging.getLogger(__name__)
 
-# Closest of the LoRA's 96 poses to the requested ±30° (azimuth comes in 45° steps).
+# Trained poses of the LoRA (azimuth every 45°, elevation -30/0/30/60°). Angles in between do not
+# work, and `right45` + `elevated` is left out: the defender hid the player with the ball
+# (B-23 report, annex 4).
 ANGLES: dict[str, str] = {
     "left45": "<sks> front-left quarter view eye-level shot medium shot",
     "right45": "<sks> front-right quarter view eye-level shot medium shot",
     "low30": "<sks> front view low-angle shot medium shot",
     "high30": "<sks> front view elevated shot medium shot",
+    "high60": "<sks> front view high-angle shot medium shot",
+    "left45low30": "<sks> front-left quarter view low-angle shot medium shot",
+    "right45low30": "<sks> front-right quarter view low-angle shot medium shot",
+    "left45high30": "<sks> front-left quarter view elevated shot medium shot",
 }
 
 STEPS = 8  # Lightning 8-step
@@ -60,6 +70,7 @@ MEASURED_PEAK_BYTES = 29_600_000_000
 WEIGHTS_MARKER = "model_index.json"
 
 _PATCH_FLAG = "_flux_studio_modulation_patch"
+_GUIDANCE_PATCH_FLAG = "_flux_studio_guidance_patch"
 
 
 def output_size(width: int, height: int) -> tuple[int, int]:
@@ -96,6 +107,29 @@ def patch_modulation_mapping() -> None:
 
     QwenLoRAMapping.get_mapping = staticmethod(get_mapping)
     setattr(QwenLoRAMapping, _PATCH_FLAG, True)
+
+
+def skip_unused_negative_noise() -> None:
+    """With guidance 1.0, uses the positive noise as is (idempotent).
+
+    mflux computes `neg + guidance * (pos - neg)`, rescaled to the norm of `pos`: with guidance
+    1.0 that is `pos`. MLX is lazy, so a negative prediction nobody reads is never evaluated and
+    each step runs the transformer once instead of twice. M4, 2026-12-23: 507 s instead of 778 s
+    for the same edit, mean pixel difference 0.4/255 (B-23 report, annex 4).
+    """
+    from mflux.models.qwen.variants.txt2img.qwen_image import QwenImage
+
+    if getattr(QwenImage, _GUIDANCE_PATCH_FLAG, False):
+        return
+    original = QwenImage.compute_guided_noise
+
+    def compute_guided_noise(noise: Any, noise_negative: Any, guidance: float) -> Any:
+        if guidance == 1.0:
+            return noise
+        return original(noise, noise_negative, guidance)
+
+    QwenImage.compute_guided_noise = staticmethod(compute_guided_noise)
+    setattr(QwenImage, _GUIDANCE_PATCH_FLAG, True)
 
 
 class QwenAnglesProvider(MfluxEditProvider):
@@ -148,6 +182,7 @@ class QwenAnglesProvider(MfluxEditProvider):
         from mflux.models.qwen.variants.edit.qwen_image_edit import QwenImageEdit
 
         patch_modulation_mapping()
+        skip_unused_negative_noise()
         settings = self._settings
         model = QwenImageEdit(
             model_config=ModelConfig.qwen_image_edit_2511(),

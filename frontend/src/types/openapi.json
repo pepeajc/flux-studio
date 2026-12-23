@@ -3160,7 +3160,11 @@
                   "left45",
                   "right45",
                   "low30",
-                  "high30"
+                  "high30",
+                  "high60",
+                  "left45low30",
+                  "right45low30",
+                  "left45high30"
                 ]
               },
               {
@@ -4223,7 +4227,11 @@
                   "left45",
                   "right45",
                   "low30",
-                  "high30"
+                  "high30",
+                  "high60",
+                  "left45low30",
+                  "right45low30",
+                  "left45high30"
                 ]
               },
               {
@@ -4921,7 +4929,11 @@
                   "left45",
                   "right45",
                   "low30",
-                  "high30"
+                  "high30",
+                  "high60",
+                  "left45low30",
+                  "right45low30",
+                  "left45high30"
                 ]
               },
               {
@@ -4964,7 +4976,11 @@
                   "left45",
                   "right45",
                   "low30",
-                  "high30"
+                  "high30",
+                  "high60",
+                  "left45low30",
+                  "right45low30",
+                  "left45high30"
                 ]
               },
               {
@@ -5031,7 +5047,11 @@
                   "left45",
                   "right45",
                   "low30",
-                  "high30"
+                  "high30",
+                  "high60",
+                  "left45low30",
+                  "right45low30",
+                  "left45high30"
                 ]
               },
               {
@@ -5836,7 +5856,11 @@
                   "left45",
                   "right45",
                   "low30",
-                  "high30"
+                  "high30",
+                  "high60",
+                  "left45low30",
+                  "right45low30",
+                  "left45high30"
                 ]
               },
               {

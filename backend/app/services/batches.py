@@ -82,6 +82,10 @@ ANGLE_LABELS = {
     "right45": "45° a la derecha",
     "low30": "desde abajo (30°)",
     "high30": "desde arriba (30°)",
+    "high60": "desde muy arriba (60°)",
+    "left45low30": "45° a la izquierda, desde abajo",
+    "right45low30": "45° a la derecha, desde abajo",
+    "left45high30": "45° a la izquierda, desde arriba",
 }
 
 
