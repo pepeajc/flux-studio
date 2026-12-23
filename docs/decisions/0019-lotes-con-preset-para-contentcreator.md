@@ -53,7 +53,9 @@ ContentCreator solo elige el nombre de un preset, sube las imágenes y recoge lo
 ```text
 PresetResponse {
   id, name,
-  angle: "left45" | "right45" | "low30" | "high30" | null,
+  angle: "left45" | "right45" | "low30" | "high30"
+       | "high60" | "left45low30" | "right45low30" | "left45high30"  // B-42
+       | null,
   effect: GenerationEffectSchema | null,   // palette | colors, intensity, foci, protect_subject
   uses_angle_engine: bool,                 // para avisar del tiempo
   estimated_seconds_per_image: int,        // ~780 con ángulo; unos segundos sin él (medir)
