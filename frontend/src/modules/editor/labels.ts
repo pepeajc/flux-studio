@@ -12,13 +12,26 @@ export const preferenceLabel: Record<ModelPreference, string> = {
 }
 
 /** Predefined angles of the angle engine, in the order the selector shows them. */
-export const CAMERA_ANGLES: readonly CameraAngle[] = ['left45', 'right45', 'low30', 'high30']
+export const CAMERA_ANGLES: readonly CameraAngle[] = [
+  'left45',
+  'right45',
+  'low30',
+  'high30',
+  'high60',
+  'left45low30',
+  'right45low30',
+  'left45high30',
+]
 
 export const cameraAngleLabel: Record<CameraAngle, string> = {
   left45: '45° a la izquierda',
   right45: '45° a la derecha',
   low30: 'Desde abajo (30°)',
   high30: 'Desde arriba (30°)',
+  high60: 'Desde muy arriba (60°)',
+  left45low30: '45° a la izquierda, desde abajo',
+  right45low30: '45° a la derecha, desde abajo',
+  left45high30: '45° a la izquierda, desde arriba',
 }
 
 export const jobStatusLabel: Record<JobStatus, string> = {
