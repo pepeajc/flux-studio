@@ -89,6 +89,8 @@ class JobManager:
         self._pending: dict[str, _Pending] = {}
         self._live: dict[str, Job] = {}
         self._cancel_requested: set[str] = set()
+        # Outcome decided, final write in progress (B-18): too late to cancel.
+        self._finishing: set[str] = set()
         self._subscribers: dict[str, set[asyncio.Queue[Job]]] = {}
         self._worker: asyncio.Task[None] | None = None
 
@@ -133,8 +135,7 @@ class JobManager:
             if stored is None:
                 raise NotFoundError("Ese trabajo no existe.")
             raise AppError(ErrorKind.CONFLICT, "El trabajo ya ha terminado.", status_code=409)
-        if job.status.is_terminal:
-            # Finished but not yet dropped from memory (it is being persisted right now).
+        if job_id in self._finishing:
             raise AppError(ErrorKind.CONFLICT, "El trabajo ya ha terminado.", status_code=409)
 
         # The worker takes a job out of `_pending` synchronously when it picks it up, so this is
@@ -171,10 +172,15 @@ class JobManager:
         self._publish(job)
 
     async def _finish(self, job: Job, status: JobStatus, error: JobError | None = None) -> None:
-        job.status = status
-        job.error = error
-        job.finished_at = utc_now()
-        await asyncio.to_thread(save_job, self.db, job)
+        # Stored first, visible after: whoever reads a finished job (polling or SSE) must find it
+        # finished in SQLite too, which is what deleting from the history checks (B-18).
+        finished = dataclasses.replace(job, status=status, error=error, finished_at=utc_now())
+        self._finishing.add(job.id)
+        try:
+            await asyncio.to_thread(save_job, self.db, finished)
+        finally:
+            self._finishing.discard(job.id)
+        job.status, job.error, job.finished_at = status, error, finished.finished_at
         self._publish(job)
         self._live.pop(job.id, None)
         self._cancel_requested.discard(job.id)

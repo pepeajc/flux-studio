@@ -1,11 +1,13 @@
 """Job manager races, driven directly with a controllable provider."""
 
 import asyncio
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from app.core.errors import AppError
 from app.db.database import Database
 from app.db.repositories import get_job, insert_generation, save_job
 from app.domain.jobs import AssetKind, Generation, GenerationParameters, Job, JobStatus
@@ -254,3 +256,45 @@ async def test_stop_releases_the_sleep_guard_during_the_grace_period(tmp_path: P
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+@pytest.mark.anyio
+async def test_a_job_does_not_read_as_finished_before_it_is_stored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B-18: deleting from the history checks SQLite, so a client told "completed" while the
+    final write was still pending got a 409 for a job that had finished."""
+    saving, resume = threading.Event(), threading.Event()
+
+    def slow_final_save(db: Database, job: Job) -> None:
+        if job.status.is_terminal:
+            saving.set()
+            assert resume.wait(5)
+        save_job(db, job)
+
+    monkeypatch.setattr("app.services.jobs.manager.save_job", slow_final_save)
+    manager, db, files = await make_manager(tmp_path)
+    provider = GatedProvider()
+    provider.gate.set()
+    job, generation = new_job(db, files, "j1")
+    updates = manager.subscribe("j1")
+
+    await manager.submit(job, GenerationWork(db, files, generation, provider))
+    try:
+        assert await asyncio.to_thread(saving.wait, 5)
+        live = await manager.get("j1")
+        assert live is not None and not live.status.is_terminal
+        # Too late to cancel, even though it does not read as finished yet.
+        with pytest.raises(AppError) as error:
+            await manager.cancel("j1")
+        assert error.value.status_code == 409
+    finally:
+        resume.set()
+
+    async with asyncio.timeout(5):
+        while not (update := await updates.get()).status.is_terminal:
+            pass
+    assert update.status is JobStatus.COMPLETED
+    stored = get_job(db, "j1")
+    assert stored is not None and stored.status is JobStatus.COMPLETED
+    await manager.stop()

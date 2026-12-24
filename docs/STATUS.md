@@ -3,7 +3,7 @@
 > Documento vivo. Se actualiza al final de **cada** tarea (ver «Definición de terminado» en `AGENTS.md`).
 > Los agentes lo cargan automáticamente (Claude Code vía `CLAUDE.md`, opencode vía `opencode.json`).
 
-**Última actualización:** 2026-12-23 (B-42 en curso)
+**Última actualización:** 2026-12-24 (B-18 hecho; B-42 a falta de un lote real)
 **Fase activa:** ninguna — las 6 fases del plan están hechas. Lo siguiente sale de `docs/BACKLOG.md`.
 
 ## Siguiente paso
@@ -183,6 +183,7 @@ la API en <http://127.0.0.1:8000>. `make dev` queda para desarrollar.
 | 2026-12-17 | B-38: texto central opcional (`text`, `text_size`, `text_x`, `text_y`, `text_color`; Impact del sistema con contorno y sombra, se encoge si no cabe) en `/pronosticos/render` y `/batch`, y `both_orders` en el lote. Controles en la pantalla (texto, 3 deslizadores, color, «Usar «VS»», casilla de ambas órdenes). Sin dependencias ni migración. Tests: backend +9 / frontend +4; `make check` en verde. Verificado por la persona usuaria en el navegador. |
 | 2026-12-17 | B-39 restos: medido el par 2 (la paleta ya es la mejor posible; falta un foco, ADR 0017) y foco de color (`color` en el foco, Superponer con ese color, selector en `/efectos`, ADR 0018). Pelicans añadido a los logos (30 de 30). Proteger al jugador principal (`services/effects/subject.py`, Vision, caché de 8 fotos; `protect_subject` en `/effects/render`, `render-batch` y el efecto de la edición; deslizador en `/efectos` y casilla en el editor). Tests: backend +17 / frontend +6; `make check` en verde. Sin verificar en el navegador. |
 | 2026-12-17 | La persona usuaria verifica en el navegador B-39 (efectos: foco de color, proteger al jugador) y B-38 (texto central, ambas órdenes); pasan a «Hechas» en el backlog. Sin cambios de código. Siguiente: Fase 7 (B-31 espera ejemplos de encabezado; B-30 espera un estilo). |
+| 2026-12-24 | B-18: `JobManager._finish` guarda en SQLite antes de publicar el estado final (antes, borrar justo al terminar podía dar 409). Test que lo reproduce y 20 repeticiones de los tests de concurrencia sin fallos. Tests: 396 backend (+1) / 346 frontend. |
 | 2026-12-23 | B-42 (2.ª parte): 4 ángulos nuevos (`high60`, `left45low30`, `right45low30`, `left45high30`) en editor, presets y lotes; descartados los pasos de 15° y 45° derecha desde arriba (anexo 4 de B-23). Sin migración ni dependencias. Tests: 395 backend (+4) / 346 frontend. Sin probar desde la app. |
 | 2026-12-23 | B-42 (1.ª parte): `skip_unused_negative_noise()` en `qwen_angles.py` (−35 % en el M4, diferencia media 0,4/255), estimación de ángulos 780 → 900 s y textos de la UI a 8–17 min. Prueba de ángulos intermedios con `scripts/b42_angle_steps.py`. Sin dependencias nuevas. Tests: 391 backend (+2) / 346 frontend; lint, tipos y tests en verde. Sin probar aún con un lote real. |
 | 2026-12-22 | La persona usuaria verifica B-40 en el navegador («parece que todo funciona»); pasa a «Hechas» en el backlog. Sin cambios de código. |
